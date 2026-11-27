@@ -4,16 +4,19 @@
 
 const KEY = 'knee-mr-settings-v1';
 
-export const DEFAULT_ROD_LENGTH_M = 0.25; // used when landmarks.txt has no rod length yet
+export const DEFAULT_ROD_LENGTH_M = 0.165; // used when landmarks.txt has no rod length
+// Grip point (middle of handle) to controller front, found on the user's Quest 3: 165 mm slider - 120 mm ruler.
+export const GRIP_TO_FRONT_M = 0.045;
 
 export function defaults() {
   return {
     version: 1,
     rod: {
       lengthM: DEFAULT_ROD_LENGTH_M, // rod base -> rod tip
-      yawDeg: 0,                     // turn left/right (about the controller's up axis)
-      pitchDeg: 0,                   // tilt up/down
-      offsetM: [0, 0, 0],            // shift of the rod base from the controller grip point (x, y, z)
+      // defaults = the user's slider values for a rod fixed along the handle, out of the front (27 Nov 2026)
+      yawDeg: -10,                   // turn left/right (about the controller's up axis)
+      pitchDeg: -15,                 // tilt up/down
+      offsetM: [0.028, 0, 0],        // shift of the rod base from the controller grip point (x, y, z)
     },
     showControllers: false,          // draw the virtual controller over the real one
   };

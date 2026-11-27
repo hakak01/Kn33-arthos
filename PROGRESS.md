@@ -1,6 +1,6 @@
 # Progress
 
-## Session 1 — skeleton + rod (done, v1)
+## Session 1 — skeleton + rod (done, v1.1)
 
 **What works** (tested in a headless browser, and with Meta's Quest 3 emulator, IWER)
 - `models/knee.glb` (moved from `knee3DModel.glb`) loads at true scale: 98 × 150 × 187 mm, 40,178 triangles.
@@ -13,15 +13,14 @@
   - Panel buttons: Reset rod, Knee on/off (shows the scan in front of you to compare its size), Controllers on/off, Exit MR.
   - Left X = move the panel in front of you again. Hold B (or Y) for 1 s = exit MR.
 - Debug (page box and panel): FPS, right/left controller position (mm), rod tip position (mm), rod length and where it came from, knee size, version.
-- Rod length: read from `landmarks.txt` ("Controller to rod tip length = 120 mm"). If that line is blank, the default is 250 mm.
-  Values saved in the browser win over landmarks.txt. "Reset rod" goes back to landmarks.txt.
-  Note: the virtual rod starts at the middle of the handle, not at the front of the controller.
-  If you measured 120 mm from the front, the virtual tip may stop short. Fix it with Length or Shift.
+- Rod length = `landmarks.txt` value (120 mm, measured from the controller front) + 45 mm (grip point to front) = 165 mm.
+  The 45 mm comes from the user's own slider fit (165 − 120). If the landmarks line is blank, the default is 165 mm.
+  Values saved in the browser win over landmarks.txt. "Reset rod" goes back to landmarks.txt + 45 mm.
 - Settings are saved automatically in localStorage. Export/Import JSON move them between devices.
 
 **Tested on the real Quest 3 by the user:** works. The rod is fixed ALONG THE HANDLE and comes out of the FRONT.
 The default direction did not match: the virtual rod needed both Turn and Tilt (plus Shift/Length) to lie on the real rod.
-Waiting for the user's slider values (or exported JSON), to use as the new defaults.
+v1.1: the user's fitted values are now the defaults: Turn −10°, Tilt −15°, Shift X 28 mm, Shift Y/Z 0, Length 165 mm.
 
 **Notes**
 - The rod starts at the controller's grip point (middle of the handle). Length = grip point to tip.
@@ -31,5 +30,5 @@ Waiting for the user's slider values (or exported JSON), to use as the new defau
 - Pivot calibration: keep the tip in a small dimple and rock the controller. Solve for the tip offset and show the RMS error in mm.
 - Axis calibration: spin the rod inside a tube and fit the rod axis.
 - Save the result in settings (replaces the manual sliders). Show the tip error in mm.
-- Rod mount (from the user): along the handle, out of the front. Use this as the starting guess for calibration.
+- Rod mount (from the user): along the handle, out of the front. Starting guess for calibration: the v1.1 defaults above.
 - For session 3: landmarks.txt says dots 1–7 all show in the scan texture, and point 1 to point 2 = 50 mm (scale check).

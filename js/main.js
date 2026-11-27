@@ -9,9 +9,10 @@ import { Rod, ROD_PARAMS, setRodParam } from './rod.js';
 import { Panel } from './panel.js';
 import { Debug, mm } from './debug.js';
 
-const APP_VERSION = 'v1 · session 1';
+const APP_VERSION = 'v1.1 · session 1';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
+const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
 
 // ---------- renderer, scene, camera ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -45,14 +46,15 @@ async function readNotes() {
     const txt = await (await fetch('landmarks.txt', { cache: 'no-store' })).text();
     const m = txt.match(/rod tip length\s*=\s*([\d.]+)\s*mm/i);
     const v = m ? parseFloat(m[1]) : NaN;
-    if (Number.isFinite(v) && v > 0) notesLengthM = v / 1000;
+    // landmarks.txt is measured from the controller front; the virtual rod starts at the grip point
+    if (Number.isFinite(v) && v > 0) notesLengthM = (v + S.GRIP_TO_FRONT_M * 1000) / 1000; // mm sum first: no 0.16499…
   } catch (e) { console.warn('landmarks.txt not read', e); }
 }
 
 function resetRod() {
   S.settings.rod = S.defaults().rod;
   if (notesLengthM) S.settings.rod.lengthM = notesLengthM;
-  rodSource = notesLengthM ? 'landmarks.txt' : 'default, landmarks.txt blank';
+  rodSource = notesLengthM ? NOTES_SRC : 'default, landmarks.txt blank';
   S.changed();
 }
 
@@ -236,7 +238,7 @@ function refreshDebug() {
 // ---------- start ----------
 async function start() {
   await readNotes();
-  if (!S.info.saved && notesLengthM) { S.settings.rod.lengthM = notesLengthM; rodSource = 'landmarks.txt'; }
+  if (!S.info.saved && notesLengthM) { S.settings.rod.lengthM = notesLengthM; rodSource = NOTES_SRC; }
   else if (!S.info.saved) rodSource = 'default, landmarks.txt blank';
   rod.apply();
   panelDirty = true;
