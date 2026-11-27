@@ -1,34 +1,37 @@
 # Progress
 
-## Session 1 — skeleton + rod (done, v1.1)
+## Session 1 — skeleton + rod: DONE (app v1.1, 27 Nov 2026)
 
-**What works** (tested in a headless browser, and with Meta's Quest 3 emulator, IWER)
-- `models/knee.glb` (moved from `knee3DModel.glb`) loads at true scale: 98 × 150 × 187 mm, 40,178 triangles.
-- Phone/computer: 3D viewer. Drag to rotate, pinch or scroll to zoom, two fingers to pan.
-- "Enter MR" starts passthrough (immersive-ar) in the Quest Browser. On other devices the button is greyed out, with a note.
-- In MR:
-  - A thin 4 mm cyan rod with a yellow tip hangs from the RIGHT controller's grip.
-  - A floating panel has 6 sliders with −/+ buttons: Length, Turn, Tilt, Shift X/Y/Z (mm and degrees).
-  - Point the LEFT controller at the panel and pull the trigger to use it.
-  - Panel buttons: Reset rod, Knee on/off (shows the scan in front of you to compare its size), Controllers on/off, Exit MR.
-  - Left X = move the panel in front of you again. Hold B (or Y) for 1 s = exit MR.
-- Debug (page box and panel): FPS, right/left controller position (mm), rod tip position (mm), rod length and where it came from, knee size, version.
-- Rod length = `landmarks.txt` value (120 mm, measured from the controller front) + 45 mm (grip point to front) = 165 mm.
-  The 45 mm comes from the user's own slider fit (165 − 120). If the landmarks line is blank, the default is 165 mm.
-  Values saved in the browser win over landmarks.txt. "Reset rod" goes back to landmarks.txt + 45 mm.
-- Settings are saved automatically in localStorage. Export/Import JSON move them between devices.
+**Built**
+- index.html + js/ modules, Three.js r176 from CDN, GitHub Pages (main, root). Scan moved to `models/knee.glb`.
+- Outside MR: orbit viewer of the knee (98 × 150 × 187 mm, 40,178 triangles).
+- MR (immersive-ar passthrough): 4 mm virtual rod on the RIGHT grip.
+- Headset panel, used with the LEFT laser + trigger:
+  - 6 sliders with −/+ buttons: Length, Turn, Tilt, Shift X/Y/Z.
+  - Buttons: Reset rod, Knee on/off, Controllers on/off, Exit MR.
+- Controls in MR: X = bring the panel to you; hold B/Y for 1 s = exit.
+- Debug (page + panel): FPS, controller and rod-tip positions in mm, rod length and its source, knee size, version.
+- Settings saved in localStorage; Export/Import JSON.
+- Rod defaults (user's own fit): Length 165 mm, Turn −10°, Tilt −15°, Shift X 28 mm, Shift Y/Z 0.
+  Length = landmarks.txt (120 mm from the controller front) + 45 mm (grip point to front).
 
-**Tested on the real Quest 3 by the user:** works. The rod is fixed ALONG THE HANDLE and comes out of the FRONT.
-The default direction did not match: the virtual rod needed both Turn and Tilt (plus Shift/Length) to lie on the real rod.
-v1.1: the user's fitted values are now the defaults: Turn −10°, Tilt −15°, Shift X 28 mm, Shift Y/Z 0, Length 165 mm.
+**Tested**
+- Headless browser + Meta IWER Quest 3 emulator: all checks pass. These cover:
+  - load and orbit; sliders, save, reload, reset, export, import
+  - enter MR and passthrough; both hands found; laser presses panel buttons
+  - Exit button and hold-B exit; landmarks.txt length is read
+- Real Quest 3 (user): works. The rod overlapped the real rod after adjusting Turn, Tilt, Shift and Length.
 
-**Notes**
-- The rod starts at the controller's grip point (middle of the handle). Length = grip point to tip.
-- The knee in MR is NOT registered yet. It just floats in front of you, for a size check (registration is session 3).
+**Open problems**
+- The rod fit is by eye only; the tip error in mm is not known yet.
+- Changes to landmarks.txt are ignored once a browser has saved settings (press Reset rod).
+- The knee in MR is not registered (it floats, for a size check only).
+- The panel's readability and the FPS on the real headset have not been reported yet.
 
-## Next: Session 2 — rod tip + axis calibration
-- Pivot calibration: keep the tip in a small dimple and rock the controller. Solve for the tip offset and show the RMS error in mm.
-- Axis calibration: spin the rod inside a tube and fit the rod axis.
-- Save the result in settings (replaces the manual sliders). Show the tip error in mm.
-- Rod mount (from the user): along the handle, out of the front. Starting guess for calibration: the v1.1 defaults above.
-- For session 3: landmarks.txt says dots 1–7 all show in the scan texture, and point 1 to point 2 = 50 mm (scale check).
+## Next step: Session 2 — rod tip + axis calibration
+1. Pivot calibration:
+   - Put the rod tip in a small dimple and rock the controller for about 10 s.
+   - Solve for the tip position in grip coordinates (least squares) and show the RMS error in mm.
+2. Axis calibration: spin the rod inside a tube, then fit the rod axis direction.
+3. Save the result in settings; it replaces the manual sliders (keep them as a fallback).
+4. Starting guess: the v1.1 defaults. The rod is fixed along the handle and comes out of the front.
