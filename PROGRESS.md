@@ -13,8 +13,10 @@
   - Panel buttons: Reset rod, Knee on/off (shows the scan in front of you to compare its size), Controllers on/off, Exit MR.
   - Left X = move the panel in front of you again. Hold B (or Y) for 1 s = exit MR.
 - Debug (page box and panel): FPS, right/left controller position (mm), rod tip position (mm), rod length and where it came from, knee size, version.
-- Rod length: read from `landmarks.txt` ("Controller to rod tip length = ___ mm"). It is blank now, so the default is 250 mm.
+- Rod length: read from `landmarks.txt` ("Controller to rod tip length = 120 mm"). If that line is blank, the default is 250 mm.
   Values saved in the browser win over landmarks.txt. "Reset rod" goes back to landmarks.txt.
+  Note: the virtual rod starts at the middle of the handle, not at the front of the controller.
+  If you measured 120 mm from the front, the virtual tip may stop short. Fix it with Length or Shift.
 - Settings are saved automatically in localStorage. Export/Import JSON move them between devices.
 
 **Not tested yet:** on the real Quest 3 (needs you). In particular:
@@ -29,4 +31,5 @@
 - Pivot calibration: keep the tip in a small dimple and rock the controller. Solve for the tip offset and show the RMS error in mm.
 - Axis calibration: spin the rod inside a tube and fit the rod axis.
 - Save the result in settings (replaces the manual sliders). Show the tip error in mm.
-- Before session 2: fill in the rod length in landmarks.txt. Write down how the rod is fixed to the controller.
+- Before session 2: write down how the rod is fixed to the controller (along the handle? out of the front?).
+- For session 3: landmarks.txt says dots 1–7 all show in the scan texture, and point 1 to point 2 = 50 mm (scale check).
