@@ -1,5 +1,4 @@
 # Knee arthroscopy MR simulator (Meta Quest 3)
-
 The user is a surgeon with no coding experience. Use simple English. Explain anything they must do in short numbered steps.
 Full build plan and per-step details: SPEC.md (read only the section for the current step).
 
