@@ -10,7 +10,7 @@ export const GRIP_TO_FRONT_M = 0.045;
 
 export function defaults() {
   return {
-    version: 1,
+    version: 2,
     rod: {
       lengthM: DEFAULT_ROD_LENGTH_M, // rod base -> rod tip
       // defaults = the user's slider values for a rod fixed along the handle, out of the front (27 Nov 2026)
@@ -19,6 +19,17 @@ export function defaults() {
       offsetM: [0.028, 0, 0],        // shift of the rod base from the controller grip point (x, y, z)
     },
     showControllers: false,          // draw the virtual controller over the real one
+    // rod calibration (session 2). Grip frame of the right controller, metres.
+    calib: {
+      use: true,                     // false = use the manual sliders even when calibrated
+      hasTip: false, tipM: [0, 0, 0],      // rod tip in the grip frame
+      hasAxis: false, axis: [0, 0, -1],    // rod direction (unit), points controller -> tip
+      tipRmsMM: 0, swingDeg: 0, tipSamples: 0,
+      axisErrDeg: 0, twistDeg: 0, offAxisMM: 0,
+      date: '',                      // when it was calibrated
+    },
+    // One Euro smoothing of the right controller pose
+    filter: { on: true, minCutoffHz: 1.5, beta: 20 },
   };
 }
 

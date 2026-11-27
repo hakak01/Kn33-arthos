@@ -37,6 +37,7 @@
     .srow output { font-variant-numeric: tabular-nums; text-align: right; font-size: 0.9rem; }
     .srow input { width: 100%; }
     .btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .cal { font-size: 0.85rem; color: #9fe0b0; margin: 6px 0; line-height: 1.35; }
     .hint { font-size: 0.8rem; color: #8fa6b2; margin: 6px 0 0; line-height: 1.35; }
     #debug { align-self: flex-start; margin: 0; padding: 6px 10px; border-radius: 8px; background: #000a;
       color: #9fe0b0; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre; max-width: 100%; overflow: auto; }
@@ -66,16 +67,20 @@
 
   <section id="bottom">
     <details id="rodbox">
-      <summary>Rod settings (right controller)</summary>
+      <summary>Rod, calibration, settings (right controller)</summary>
+      <p id="calinfo" class="cal"></p>
+      <p class="hint">Manual sliders (used only when the rod is not calibrated):</p>
       <div id="sliders"></div>
       <div class="btnrow">
-        <button id="btnReset">Reset rod</button>
+        <button id="btnReset">Reset sliders</button>
+        <button id="btnClearCal">Clear calibration</button>
         <button id="btnExport">Export JSON</button>
         <button id="btnImport">Import JSON</button>
         <input id="fileImport" type="file" accept=".json,application/json" hidden>
       </div>
-      <p class="hint">Saved automatically in this browser. Export/Import moves settings between phone and Quest.
-        In the headset the same sliders are on the floating panel.</p>
+      <p class="hint">Saved automatically in this browser. Export/Import JSON saves or loads the calibration,
+        smoothing and slider settings together (e.g. to keep a backup, or move them between phone and Quest).
+        In the headset all of this is on the floating panel.</p>
     </details>
     <pre id="debug"></pre>
   </section>

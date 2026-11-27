@@ -2,6 +2,7 @@
 // Adapted from hakak01/hip-fracture-vr (js/xr.js). Walking and snap-turning were removed:
 // in mixed reality the virtual objects must stay locked to the real room.
 // Quest controller buttons: [0] trigger, [1] grip, [3] stick press, [4] A/X, [5] B/Y; axes[2], axes[3] = thumbstick.
+// Right trigger and A drive the rod calibration; the right thumbstick is kept for the light post.
 import * as THREE from 'three';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 
@@ -29,6 +30,9 @@ export class XRSystem {
     this.onConnect = null;    // (state) => {}  called when a controller appears
     this.onDisconnect = null; // (state) => {}
     this.onXButton = null;    // left X button pressed
+    this.onRightTrigger = null; // right trigger pressed (not while its laser is on a panel)
+    this.onAButton = null;      // right A button pressed
+    this.rPrev = { trig: false, a: false };
 
     const cmf = new XRControllerModelFactory();
     const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
@@ -83,6 +87,21 @@ export class XRSystem {
     s.panel = null; s.hit = null; s.dot.visible = false;
   }
 
+  /** Right trigger and A: call back once per press (on the press, not while held). */
+  rightButtons(gp, onPanel) {
+    const trig = !!(gp && gp.buttons[0] && gp.buttons[0].pressed);
+    const a = !!(gp && gp.buttons[4] && gp.buttons[4].pressed);
+    if (trig && !this.rPrev.trig && !onPanel && this.onRightTrigger) this.onRightTrigger();
+    if (a && !this.rPrev.a && this.onAButton) this.onAButton();
+    this.rPrev.trig = trig; this.rPrev.a = a;
+  }
+
+  /** Vibrate a controller (intensity 0..1, duration ms). Ignored if not supported. */
+  pulse(hand, intensity, ms) {
+    const s = this[hand], h = s && s.source && s.source.gamepad && s.source.gamepad.hapticActuators;
+    try { if (h && h[0]) h[0].pulse(intensity, ms); } catch (e) { /* no vibration here */ }
+  }
+
   /** Call every frame while in MR. */
   update() {
     const panels = this.getPanels().filter(p => p.mesh.visible);
@@ -115,6 +134,7 @@ export class XRSystem {
       }
       // the right hand holds the rod: show its laser only while it points at a panel
       s.ray.visible = s.hand === 'left' || !!h;
+      if (s.hand === 'right') this.rightButtons(gp, !!h);
     }
     // hold timer uses the real clock, so it works at any frame rate
     const now = performance.now() / 1000;

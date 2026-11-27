@@ -8,7 +8,8 @@ export class Panel {
    * @param {object} opt
    *  width, height: panel size in metres
    *  pxPerM: canvas pixels per metre (higher = sharper, smaller text)
-   *  items: [{type:'button'|'slider'|'label', x,y,w,h (px), label, active(), onPress(), value(), onChange(v)}]
+   *  items: [{type:'button'|'slider'|'label', x,y,w,h (px), label, active(), disabled(), onPress(), value(), onChange(v)}]
+   *  label, color and bg may be functions. Labels with wrap:true break into lines (also at '\n').
    */
   constructor({ width, height, items, pxPerM = 1000, bg = '#16252dee' }) {
     this.items = items;
@@ -29,10 +30,18 @@ export class Panel {
     this.draw();
   }
 
+  /** Show another set of items (a different tab). */
+  setItems(items) {
+    this.items = items;
+    this.hover.clear();
+    this.capture.clear();
+    this.draw();
+  }
+
   itemAt(uv) {
     const x = uv.x * this.canvas.width;
     const y = (1 - uv.y) * this.canvas.height;
-    return this.items.find(it => it.type !== 'label' && x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h) || null;
+    return this.items.find(it => it.type !== 'label' && !(it.disabled && it.disabled()) && x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h) || null;
   }
 
   sliderValue(it, uv) {
@@ -73,7 +82,8 @@ export class Panel {
 
   draw() {
     const c = this.ctx, W = this.canvas.width, H = this.canvas.height;
-    const text = it => (typeof it.label === 'function' ? it.label() : it.label);
+    const val = v => (typeof v === 'function' ? v() : v);
+    const text = it => val(it.label);
     c.clearRect(0, 0, W, H);
     roundRect(c, 0, 0, W, H, 22);
     c.fillStyle = this.bg; c.fill();
@@ -81,9 +91,13 @@ export class Panel {
     const hovered = new Set(this.hover.values());
     for (const it of this.items) {
       if (it.type === 'label') {
-        c.fillStyle = it.color || '#c8d8dc';
+        const bg = val(it.bg);
+        if (bg) { roundRect(c, it.x - 10, it.y, it.w + 20, it.h, 14); c.fillStyle = bg; c.fill(); }
+        c.fillStyle = val(it.color) || '#c8d8dc';
         c.font = `${it.weight || 500} ${it.size || 28}px system-ui, sans-serif`;
-        c.textAlign = it.align || 'left'; c.textBaseline = 'middle';
+        c.textAlign = it.align || 'left';
+        if (it.wrap) { drawWrapped(c, text(it) || '', it); continue; }
+        c.textBaseline = 'middle';
         c.fillText(text(it), it.align === 'center' ? it.x + it.w / 2 : it.x, it.y + it.h / 2);
         continue;
       }
@@ -106,6 +120,8 @@ export class Panel {
       }
       // button
       const active = it.active ? it.active() : false;
+      const off = it.disabled ? it.disabled() : false;
+      c.globalAlpha = off ? 0.35 : 1;
       roundRect(c, it.x, it.y, it.w, it.h, 16);
       c.fillStyle = this.pressedFlash === it ? '#2fa4c8' : active ? '#0a6f8f' : (it.color || '#24343c');
       c.fill();
@@ -116,9 +132,27 @@ export class Panel {
       c.font = `${it.weight || 600} ${it.size || 32}px system-ui, sans-serif`;
       c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText(text(it), it.x + it.w / 2, it.y + it.h / 2 + 1);
+      c.globalAlpha = 1;
     }
     this.texture.needsUpdate = true;
   }
+}
+
+/** Word-wrapped text from the top of the item; extra lines that do not fit are cut. */
+function drawWrapped(c, str, it) {
+  const lh = it.lineHeight || Math.round((it.size || 28) * 1.25);
+  const lines = [];
+  for (const para of String(str).split('\n')) {
+    let line = '';
+    for (const word of para.split(' ')) {
+      const t = line ? line + ' ' + word : word;
+      if (line && c.measureText(t).width > it.w) { lines.push(line); line = word; } else line = t;
+    }
+    lines.push(line);
+  }
+  c.textBaseline = 'top';
+  const pad = it.bg ? 10 : 0;
+  lines.slice(0, Math.floor((it.h - pad) / lh)).forEach((l, i) => c.fillText(l, it.x, it.y + pad + i * lh));
 }
 
 export function roundRect(c, x, y, w, h, r) {

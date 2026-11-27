@@ -1,15 +1,18 @@
 // Knee arthroscopy MR simulator: start-up and frame loop.
-// Outside MR: 3D viewer of the knee scan. In MR (Quest 3 passthrough): virtual rod on the right controller,
-// floating panel with rod sliders + debug text. All lengths in metres; the user sees mm.
+// Outside MR: 3D viewer of the knee scan. In MR (Quest 3 passthrough): virtual rod on the right controller
+// (calibrated tip + direction, or manual sliders), smoothed by a One Euro filter, and a floating 3-tab panel.
+// All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
 import { loadKnee, makeOrbit, frameKnee } from './viewer.js';
 import { XRSystem, arSupported } from './xr.js';
 import { Rod, ROD_PARAMS, setRodParam } from './rod.js';
-import { Panel } from './panel.js';
 import { Debug, mm } from './debug.js';
+import { Calibrator, calibSummary } from './calibration.js';
+import { PoseFilter } from './oneeuro.js';
+import { makeMenu, fmtParam } from './menu.js';
 
-const APP_VERSION = 'v1.1 · session 1';
+const APP_VERSION = 'v2.0 · session 2';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -37,7 +40,8 @@ const tmp = new THREE.Vector3();
 
 // ---------- settings ----------
 S.load();
-let notesLengthM = null;                                // rod length written in landmarks.txt (metres)
+let notesLengthM = null;                                // rod length written in landmarks.txt + grip-to-front (metres)
+let notesVisibleM = null;                               // the landmarks.txt length itself: controller front -> tip
 let rodSource = S.info.saved ? 'saved in this browser' : 'default';
 
 /** Read "Controller to rod tip length = ___ mm" from landmarks.txt. */
@@ -47,7 +51,10 @@ async function readNotes() {
     const m = txt.match(/rod tip length\s*=\s*([\d.]+)\s*mm/i);
     const v = m ? parseFloat(m[1]) : NaN;
     // landmarks.txt is measured from the controller front; the virtual rod starts at the grip point
-    if (Number.isFinite(v) && v > 0) notesLengthM = (v + S.GRIP_TO_FRONT_M * 1000) / 1000; // mm sum first: no 0.16499…
+    if (Number.isFinite(v) && v > 0) {
+      notesLengthM = (v + S.GRIP_TO_FRONT_M * 1000) / 1000; // mm sum first: no 0.16499…
+      notesVisibleM = v / 1000;
+    }
   } catch (e) { console.warn('landmarks.txt not read', e); }
 }
 
@@ -60,15 +67,48 @@ function resetRod() {
 
 // ---------- the rod and the XR system ----------
 const rod = new Rod();
-let panel = null;           // headset panel, made just below the panel code
+let panel = null;           // headset panel (js/menu.js)
 let knee = null;            // { group, sizeM, triangles }
 let placeFrames = 0;        // frames to wait before placing the panel in front of the headset
 let kneeInMR = false;
 
+// The rod hangs on a "mount" that follows the right grip, smoothed by the One Euro filter.
+// Calibration always reads the RAW grip pose.
+const rodMount = new THREE.Group();
+rodMount.visible = false;
+rodMount.add(rod.group);
+scene.add(rodMount);
+const poseFilter = new PoseFilter();
+
 const xr = new XRSystem(renderer, scene, () => (panel ? [panel] : []));
-xr.onConnect = s => { if (s.hand === 'right') s.grip.add(rod.group); };
-xr.onDisconnect = s => { if (rod.group.parent === s.grip) s.grip.remove(rod.group); };
 xr.onXButton = () => placeInFront(panel.mesh, 0.55, 0.28, 0.12);
+
+const calib = new Calibrator({
+  rawGrip: () => (xr.right && xr.right.grip.visible ? xr.right.grip : null),
+  tipWorld: v => rod.tipWorld(v),
+  dirWorld: v => rod.dirWorld(v),
+  haptic: (k, ms) => xr.pulse('right', k, ms),
+  onChange: () => { panelDirty = true; },
+});
+xr.onRightTrigger = () => { menu.setTab('cal'); calib.trigger(); };
+xr.onAButton = () => { menu.setTab('cal'); calib.next(); };
+
+/** Move the rod mount to the (smoothed) right grip. Call every frame in MR. */
+function updateRodMount(dt) {
+  const g = xr.right && xr.right.grip;
+  rodMount.visible = !!(g && g.visible);
+  if (!rodMount.visible) { poseFilter.reset(); return; }
+  const f = S.settings.filter;
+  if (f.on) {
+    poseFilter.update(g.position, g.quaternion, dt, f.minCutoffHz, f.beta, rod.leverM);
+    rodMount.position.copy(poseFilter.position);
+    rodMount.quaternion.copy(poseFilter.quaternion);
+  } else {
+    poseFilter.reset();
+    rodMount.position.copy(g.position);
+    rodMount.quaternion.copy(g.quaternion);
+  }
+}
 
 /** Put an object in front of the headset (metres: forward, to the left, down), upright and facing me. */
 function placeInFront(obj, fwd, left, down) {
@@ -83,46 +123,19 @@ function placeInFront(obj, fwd, left, down) {
   obj.lookAt(head.x, obj.position.y, head.z);
 }
 
-// ---------- headset panel (canvas: 600 px wide, 1800 px per metre -> 33 cm) ----------
-function makePanel() {
-  const items = [{ type: 'label', x: 20, y: 14, w: 560, h: 40, size: 30, weight: 700, color: '#ffffff', label: 'Arthroscope rod (right controller)' }];
-  ROD_PARAMS.forEach((p, i) => {
-    const y = 100 + i * 88;
-    const frac = () => (p.get(S.settings.rod) - p.min) / (p.max - p.min);
-    const step = d => () => { setRodParam(p, p.get(S.settings.rod) + d); rodSource = 'adjusted'; S.changed(); };
-    items.push(
-      { type: 'button', x: 20, y, w: 64, h: 46, label: '−', onPress: step(-1) },
-      { type: 'slider', x: 100, y, w: 400, h: 46, label: () => `${p.label}  ${fmt(p)}`, value: frac,
-        onChange: v => { setRodParam(p, p.min + v * (p.max - p.min)); rodSource = 'adjusted'; S.changed(); } },
-      { type: 'button', x: 516, y, w: 64, h: 46, label: '+', onPress: step(1) },
-    );
-  });
-  const bw = 180, by = 640;
-  items.push(
-    { type: 'button', x: 20, y: by, w: bw, h: 60, size: 24, label: 'Reset rod', onPress: resetRod },
-    { type: 'button', x: 210, y: by, w: bw, h: 60, size: 24, label: () => `Knee: ${kneeInMR ? 'on' : 'off'}`, active: () => kneeInMR, onPress: toggleKneeMR },
-    { type: 'button', x: 400, y: by, w: bw, h: 60, size: 24, label: () => `Controllers: ${S.settings.showControllers ? 'on' : 'off'}`,
-      active: () => S.settings.showControllers, onPress: () => { S.settings.showControllers = !S.settings.showControllers; S.changed(); } },
-  );
-  for (let i = 0; i < 7; i++) {
-    items.push({ type: 'label', x: 24, y: 724 + i * 30, w: 560, h: 30, size: 22, color: '#9fe0b0', label: () => debug.text()[i] || '' });
-  }
-  items.push(
-    { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 20, color: '#8fa6b2', label: 'Left trigger = press · X = panel here · hold B = exit' },
-    { type: 'button', x: 20, y: 980, w: 560, h: 76, size: 34, weight: 700, color: '#a31616', label: 'Exit MR', onPress: () => xr.exit() },
-  );
-  const p = new Panel({ width: 600 / 1800, height: 1076 / 1800, pxPerM: 1800, items });
-  p.mesh.visible = false;
-  scene.add(p.mesh);
-  return p;
-}
-
-panel = makePanel();
-
-function fmt(p) {
-  const v = Math.round(p.get(S.settings.rod));
-  return p.unit === '°' ? `${v}°` : `${v} mm`;
-}
+// ---------- headset panel (3 tabs, js/menu.js) ----------
+let panelDirty = false;
+const menu = makeMenu({
+  calib, debug,
+  exit: () => xr.exit(),
+  resetRod: () => resetRod(),
+  toggleKnee: () => toggleKneeMR(),
+  kneeOn: () => kneeInMR,
+  adjusted: () => { rodSource = 'adjusted'; },
+});
+panel = menu.panel;
+panel.mesh.visible = false;
+scene.add(panel.mesh);
 
 function toggleKneeMR() {
   if (!knee) return;
@@ -147,31 +160,48 @@ function buildPageSliders() {
     minus.onclick = () => set(p.get(S.settings.rod) - 1);
     plus.onclick = () => set(p.get(S.settings.rod) + 1);
     box.appendChild(row);
-    return () => { input.value = Math.round(p.get(S.settings.rod)); out.textContent = fmt(p); };
+    return () => { input.value = Math.round(p.get(S.settings.rod)); out.textContent = fmtParam(p, S.settings.rod); };
   });
   return () => rows.forEach(r => r());
 }
 const refreshPageSliders = buildPageSliders();
 
 $('btnReset').onclick = resetRod;
+$('btnClearCal').onclick = () => {
+  if (!confirm('Clear the rod calibration? The manual sliders will be used until you calibrate again.')) return;
+  S.settings.calib = S.defaults().calib;
+  S.changed();
+  calib.reset();
+  status('Calibration cleared.');
+};
 $('btnExport').onclick = () => S.exportJSON();
 $('btnImport').onclick = () => $('fileImport').click();
 $('fileImport').onchange = async e => {
   const f = e.target.files[0];
   if (!f) return;
-  try { await S.importJSON(f); rodSource = 'imported'; status('Settings imported.'); } catch (err) { status('Import failed: ' + err.message); }
+  try { await S.importJSON(f); rodSource = 'imported'; calib.reset(); status('Settings imported.'); } catch (err) { status('Import failed: ' + err.message); }
   e.target.value = '';
 };
 
-let panelDirty = false;
 S.onChange(() => {
   rod.apply();
   refreshPageSliders();
+  $('calinfo').textContent = calibText();
   xr.showModels(S.settings.showControllers);
   panelDirty = true;
 });
 
 function status(text) { $('status').textContent = text; }
+
+/** Calibration summary for the web page. */
+function calibText() {
+  const c = S.settings.calib;
+  if (!c.hasTip) return 'Not calibrated: the rod uses the manual sliders. Calibrate in MR (panel tab "Calibrate").';
+  const tip = c.tipM.map(x => Math.round(x * 1000)).join(', ');
+  const dir = c.hasAxis ? `direction error ${c.axisErrDeg.toFixed(2)}° (twist ${c.twistDeg}°)` : 'direction from sliders';
+  return `Calibrated ${c.date}: tip error ${c.tipRmsMM.toFixed(2)} mm RMS (${c.tipSamples} samples, swing ${c.swingDeg}°), ` +
+    `${dir}. Tip at (${tip}) mm from the grip.${c.use ? '' : ' Switched OFF: manual sliders in use.'}`;
+}
 
 // ---------- entering and leaving MR ----------
 let saved = null; // the 3D viewer's camera, restored after MR
@@ -192,6 +222,7 @@ renderer.xr.addEventListener('sessionstart', () => {
   controls.enabled = false;
   if (knee) knee.group.visible = kneeInMR;
   panel.mesh.visible = true;
+  poseFilter.reset();
   placeFrames = 10;                   // wait until the headset pose is known, then place the panel
   $('btnEnter').hidden = true;
   $('btnExit').hidden = false;
@@ -200,6 +231,8 @@ renderer.xr.addEventListener('sessionstart', () => {
 renderer.xr.addEventListener('sessionend', () => {
   scene.background = BG;
   panel.mesh.visible = false;
+  rodMount.visible = false;
+  if (calib.isRecording()) calib.stop();
   if (knee) { knee.group.visible = true; knee.group.position.set(0, 0, 0); knee.group.rotation.set(0, 0, 0); }
   kneeInMR = false;
   if (saved) {
@@ -227,7 +260,11 @@ function refreshDebug() {
   debug.set('rctrl', `R ctrl  ${pos(xr.right)}`);
   debug.set('tip', `Rod tip ${xr.right ? mm(rod.tipWorld(tmp)) : '—'}`);
   debug.set('lctrl', `L ctrl  ${pos(xr.left)}`);
-  debug.set('rod', `Rod ${Math.round(S.settings.rod.lengthM * 1000)} mm (${rodSource})`);
+  debug.set('rod', rod.mode === 'manual' ? `Rod ${Math.round(S.settings.rod.lengthM * 1000)} mm (sliders, ${rodSource})`
+    : `Rod: tip ${Math.round(rod.leverM * 1000)} mm from grip (${rod.mode})`);
+  debug.set('cal', calibSummary());
+  const f = S.settings.filter;
+  debug.set('filt', `Smoothing ${f.on ? `on · ${f.minCutoffHz.toFixed(1)} Hz · beta ${f.beta}` : 'off'}`);
   const s = knee && knee.sizeM;
   debug.set('knee', s ? `Knee ${Math.round(s.x * 1000)} × ${Math.round(s.y * 1000)} × ${Math.round(s.z * 1000)} mm, ${knee.triangles} triangles` : 'Knee loading…');
   debug.set('ver', `${APP_VERSION} · ${inMR ? 'MR' : '3D viewer'}`);
@@ -238,11 +275,13 @@ function refreshDebug() {
 // ---------- start ----------
 async function start() {
   await readNotes();
+  rod.visibleLenM = notesVisibleM;
   if (!S.info.saved && notesLengthM) { S.settings.rod.lengthM = notesLengthM; rodSource = NOTES_SRC; }
   else if (!S.info.saved) rodSource = 'default, landmarks.txt blank';
   rod.apply();
   panelDirty = true;
   refreshPageSliders();
+  $('calinfo').textContent = calibText();
   xr.showModels(S.settings.showControllers);
 
   knee = await loadKnee(KNEE_URL, f => { $('loadtext').textContent = `Loading knee… ${Math.round(f * 100)}%`; });
@@ -258,11 +297,16 @@ async function start() {
     controls.update();
   }
 
-  renderer.setAnimationLoop(() => {
+  let liveDrawT = 0;
+  renderer.setAnimationLoop(time => {
     const dt = Math.min(clock.getDelta(), 0.1);
     if (renderer.xr.isPresenting) {
-      xr.update();
+      xr.update();                    // buttons, laser (the grips were updated by three.js just before)
+      updateRodMount(dt);
+      calib.update(time / 1000);      // records the raw grip while a calibration step runs
       if (placeFrames > 0 && --placeFrames === 0) placeInFront(panel.mesh, 0.55, 0.28, 0.12);
+      // live numbers on the panel: redraw 10 times a second while recording
+      if (calib.isRecording() && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -278,4 +322,5 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, xr, settings: S.settings, get panel() { return panel; }, get knee() { return knee; }, debug };
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, menu, poseFilter, S,
+  get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; }, debug };

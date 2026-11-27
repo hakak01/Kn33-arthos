@@ -5,7 +5,7 @@ Units: code in metres. Show mm and degrees to the user.
 
 ## Fixed setup (all steps)
 - Sawbones knee (femur + tibia, tied with ropes) fixed on a board at 90° flexion.
-- Real rod on the RIGHT controller, fixed along the handle, out of the front = arthroscope.
+- Real rod clamped OBLIQUELY to the RIGHT controller = arthroscope. Position and direction come from calibration (step 2).
 - Right thumbstick X rotates the 30° lens (light post).
 - Scan: `models/knee.glb`, true scale, about 98 × 150 × 187 mm, 40k triangles.
 - Landmarks 1–7 are pencil dots on the real knee (see `landmarks.txt`).
@@ -17,40 +17,39 @@ See PROGRESS.md.
 
 ---
 
-## Step 2 — Rod tip + axis calibration (CURRENT)
+## Step 2 — Rod tip + rod direction calibration: BUILT (v2.0), real-headset test pending
 
-**Goal:** know the rod tip position and rod direction in controller coordinates, with an error in mm. This replaces the manual sliders (keep them as a fallback).
+**Setup:** rod clamped OBLIQUELY to the right controller (not parallel). Rough lengths in `landmarks.txt`.
+Thumbstick is kept for the light post: calibration uses the right trigger and A only.
 
-**A. Pivot calibration (tip position)**
-1. User puts the rod tip in a small dimple on the board and keeps it still.
-2. User rocks the controller in all directions for about 10 s.
-3. App records the right-grip pose every frame (about 600 samples).
-4. App solves by least squares: tip offset in grip coordinates (p_tip) and the fixed pivot point in room coordinates (p_pivot), so that `R_i · p_tip + t_i = p_pivot` for every sample i.
-5. Show: tip offset (x, y, z in mm), pivot point, **RMS error in mm**.
-6. Reject if samples are too few, or the rocking angle is too small (under 30° spread). Show a clear message.
+**A. Tip (pivot) calibration** — `js/calibmath.js solvePivot`
+1. Rod tip in a bottle cap. Right trigger = start. Swing the controller in a cone ~10 s. Trigger = stop.
+2. Records the RAW right-grip pose each frame (first/last 0.25 s dropped).
+3. Least squares: Rᵢ·tip + tᵢ = pivot. One outlier pass (> 3× median residual, min 2 mm).
+4. Shows RMS error in mm (good < 1.5, fair < 3, rejected > 5), samples used, swing angle.
+5. Rejected if swing < 15° ("Swing wider") or < 200 samples.
 
-**B. Axis calibration (rod direction)**
-1. User puts the rod in a tube (or any straight hole) and spins the controller around the rod's long axis for about 10 s, keeping the rod in the tube.
-2. App finds the one direction a_grip (in grip coordinates) that stays fixed in the room while the controller turns. Solve by least squares (the axis of rotation).
-3. Show: axis direction as Turn and Tilt in degrees, **RMS angle error in degrees**.
-4. Rod length = distance from grip origin to tip along the axis (from A).
+**B. Rod direction (spin)** — `solveAxis`
+1. Rod through a short still tube (pen cap / syringe barrel). Trigger, twist the rod on its own axis ~10 s, trigger.
+2. Axis = grip direction that stays fixed in the room (smallest eigenvector of Σ(Rᵢ−R̄)ᵀ(Rᵢ−R̄)); line through the calibrated tip.
+3. Shows direction error in degrees (good < 1°, fair < 2°), twist range, and "tip off the axis" in mm as a cross-check.
+4. Rejected if twist < 60° or not a clean twist (error > 5°).
 
-**C. Save and use**
-- Save p_tip and a_grip in `js/settings.js` (localStorage). Include them in Export/Import JSON.
-- `js/rod.js` uses the calibrated values when present; otherwise the v1.1 slider values.
-- Buttons in the page and the headset panel: "Pivot calibrate", "Axis calibrate", "Use calibration on/off", "Clear calibration".
-- Debug panel: show calibration status, RMS errors, sample count.
+**C. Use** — rod drawn from the calibrated tip back along the axis; visible length = landmarks.txt length.
+Tip sphere: green = calibrated, yellow = manual sliders. "Rod: calibrated/manual" toggle. Sliders stay as fallback.
 
-**D. Files**
-- New: `js/calibrate.js` (sample recording, least-squares solvers, no UI).
-- Edit: `js/rod.js`, `js/settings.js`, `js/main.js` (wiring, panel buttons, bump APP_VERSION), `index.html` (buttons).
+**D. Wander test** — tip on a pencil dot, trigger, tilt around it, trigger. Live "now / max mm / tilt°". Target max < 2 mm.
 
-**E. Done when**
-- Pivot RMS error is shown in mm after a real calibration; target under 2 mm.
-- Axis RMS error is shown in degrees; target under 2°.
-- Saved values survive a page reload and Export/Import.
-- Tested with the IWER emulator using a simulated pivot motion (known answer).
-- PROGRESS.md updated.
+**E. Smoothing** — One Euro filter on the right grip pose (`js/oneeuro.js`), on/off, min cutoff (Hz) and beta.
+Speed = max(grip speed, turn speed × tip distance). Calibration always uses the raw pose.
+
+**F. Saving** — `settings.calib` and `settings.filter` in localStorage; Export/Import JSON; loaded on start;
+"Recalibrate" (headset) and "Clear calibration" (page).
+
+**G. Headset panel** (`js/menu.js`): tabs Calibrate (big step text, live line, coloured result) | Smoothing | Manual rod.
+
+**Done when:** tip RMS shown in mm, direction error in degrees, wander test < 2 mm on the real Quest,
+values survive reload and Export/Import. Emulator + maths tests pass (see PROGRESS.md).
 
 ---
 
@@ -93,6 +92,5 @@ See PROGRESS.md.
 ---
 
 ## Open questions
-- Is there a dimple and a tube of the right size for step 2?
 - Fiducial limit for step 8: 3 mm OK?
 - Source and licence of the Open Knee(s) meshes (step 5).

@@ -1,6 +1,7 @@
 # Knee arthroscopy MR simulator (Meta Quest 3)
 
 The user is a surgeon with no coding experience. Use simple English. Explain anything they must do in short numbered steps.
+Full build plan and per-step details: SPEC.md (read only the section for the current step).
 
 ## Stack
 - index.html + small ES-module JS files in /js. No build step, no npm, no bundler.
@@ -20,7 +21,8 @@ The user is a surgeon with no coding experience. Use simple English. Explain any
 
 ## Fixed v1 setup
 - Sawbones knee (femur + tibia tied with ropes) fixed on a board at 90° flexion.
-- Real rod on the RIGHT controller (fixed along the handle, out of the front) = arthroscope. Right thumbstick X rotates the 30° lens (light post).
+- Real rod clamped OBLIQUELY to the RIGHT controller = arthroscope. Tip + direction come from calibration (js/calibration.js).
+  Right thumbstick X rotates the 30° lens (light post): never use the thumbstick for anything else. Calibration uses right trigger + A.
 - Scan: models/knee.glb, true scale in metres (KIRI Engine). Size about 98 × 150 × 187 mm, 40k triangles.
 - User notes: landmarks.txt (rod length from controller front, landmarks 1–7, scale check). App rod length = that + 45 mm (GRIP_TO_FRONT_M).
 - Quest buttons in code: buttons[0] trigger, [1] grip, [3] stick press, [4] A/X, [5] B/Y; axes[2], axes[3] stick.
@@ -37,15 +39,21 @@ The user is a surgeon with no coding experience. Use simple English. Explain any
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
-- js/main.js: renderer, scene, frame loop, headset panel layout; wires all modules.
+- js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
+- js/menu.js: headset panel layout, 3 tabs (Calibrate, Smoothing, Manual rod).
 - js/viewer.js: loads the knee; orbit viewer outside MR.
 - js/xr.js: enter/exit MR, controllers by handedness, laser to panels, hold B/Y to exit.
 - js/panel.js: canvas panel shown in the headset (from hip-fracture-vr).
-- js/rod.js: virtual rod on the right grip; ROD_PARAMS drive both the page and headset sliders.
+- js/rod.js: virtual rod; calibrated tip/axis if present, else ROD_PARAMS sliders (page + headset).
+- js/calibration.js: calibration steps in MR (tip pivot, rod direction spin, wander test), texts, saving.
+- js/calibmath.js: pure-JS solvers (pivot, axis, 3×3 eigen); testable in Node.
+- js/oneeuro.js: One Euro filter for the right grip pose.
 - js/settings.js: localStorage + Export/Import JSON.  js/debug.js: debug text.
 - tools/glb_summary.py: model summary without opening its contents.
 
 ## Testing
 - The test container cannot reach jsDelivr: serve three from `npm pack three@0.176.0` via Playwright routing.
 - Emulate a Quest 3 with IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
-- `window.__app` exposes scene, camera, xr, rod, panel, settings for console checks.
+- IWER button ids: 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). Controller models
+  load from the internet and fail in the container: ignore ERR_TUNNEL_CONNECTION_FAILED.
+- `window.__app` exposes scene, camera, xr, rod, rodMount, calib, menu, panel, settings, S for console checks.

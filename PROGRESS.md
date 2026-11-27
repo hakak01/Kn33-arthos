@@ -28,10 +28,36 @@
 - The knee in MR is not registered (it floats, for a size check only).
 - The panel's readability and the FPS on the real headset have not been reported yet.
 
-## Next step: Session 2 — rod tip + axis calibration
-1. Pivot calibration:
-   - Put the rod tip in a small dimple and rock the controller for about 10 s.
-   - Solve for the tip position in grip coordinates (least squares) and show the RMS error in mm.
-2. Axis calibration: spin the rod inside a tube, then fit the rod axis direction.
-3. Save the result in settings; it replaces the manual sliders (keep them as a fallback).
-4. Starting guess: the v1.1 defaults. The rod is fixed along the handle and comes out of the front.
+## Session 2 — rod tip + rod direction calibration: BUILT (app v2.0, 27 Nov 2026)
+
+**Built**
+- Rod is now clamped obliquely; its tip and direction are measured, not set by eye.
+- Headset panel has 3 tabs: **Calibrate** (big step-by-step text) | **Smoothing** | **Manual rod** (old sliders, fallback).
+- Buttons: right trigger = start/stop recording; A = accept / next. Thumbstick untouched (light post). Vibration on start, at 10 s, on stop.
+- Step 1 Rod tip (pivot): tip in a bottle cap, swing a cone ~10 s. Least squares + one outlier pass. Shows RMS mm
+  (good < 1.5), samples, swing angle. Rejects swing < 15°, < 200 samples, RMS > 5 mm.
+- Step 2 Rod direction (spin): rod in a short still tube, twist ~10 s. Axis through the calibrated tip. Shows error in degrees,
+  twist range, "tip off the axis" mm. Rejects twist < 60° or a messy twist.
+- Rod drawn from the calibrated tip along the axis (visible length = landmarks.txt 120 mm). Tip sphere green = calibrated, yellow = manual.
+- Wander test: tip on a pencil dot, tilt around it; live "now / max mm / tilt°", target max < 2 mm.
+- One Euro smoothing of the right grip (on/off, Steady 1.5 Hz, Speed response 20). Calibration uses the raw pose.
+- Saved in localStorage, loaded on start; Export/Import JSON includes it; Recalibrate (headset), Clear calibration (page).
+- New files: js/calibration.js, js/calibmath.js, js/oneeuro.js, js/menu.js, tests/.
+
+**Tested (in the container, not yet on the real Quest)**
+- tests/calibmath.test.mjs (made-up poses, known answer): tip found within 0.04 mm with 0.3 mm noise;
+  outliers dropped; small cone rejected; oblique axis found within 0.02°; small twist and cone motion rejected.
+- tests/mr.test.cjs (Chromium + IWER Quest 3 emulator, scripted motion): all 21 checks pass — rejection, tip RMS 0.5 mm,
+  tip sphere on the cap (< 1 mm), drawn rod direction 0.0°, wander 1.0 mm (smoothing off) / 0.6 mm (on),
+  saved, reload, export, clear, import, no page errors.
+
+**Open problems**
+- Not tested on the real headset yet: real tracking noise, the bottle cap and tube, panel readability, FPS.
+- Thresholds (15° swing, 60° twist, 2 mm wander) may need tuning after the first real runs.
+
+## Next step: Session 3 — landmark picking + registration
+0. First report the real Quest results of session 2 (tip RMS, direction error, wander mm, smoothing on/off).
+1. Mark landmarks 1–7 on knee.glb once (click in the orbit viewer), save them.
+2. In MR touch each pencil dot with the calibrated tip, trigger to record.
+3. Rigid registration (no scaling); show error per point and RMS in mm; lock the model to the real knee.
+4. Optional: surface refine with extra tip touches (ICP).
