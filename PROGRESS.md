@@ -30,8 +30,34 @@ Real Quest 3: tip 2.04 mm RMS (target < 1.5), direction 1.47°, wander max 2.5 m
 - Femur + tibia treated as one rigid piece: if they move on the board, register again.
 - Tip calibration 2.04 mm RMS adds directly to registration error; recalibrate if the dot errors are high.
 
+## Session 4 — arthroscope view on a virtual OR monitor: BUILT (v4.0, 27 Nov 2026)
+**Built** (new js/scope.js, panel tab "Scope")
+- Camera on the calibrated rod tip, 30° lens (button: 30° / 70° / 0°). Right thumbstick X turns the light post
+  (120°/s, clock-hour readout, saved). Image "up" stays with the controller, like the camera head.
+- Lens looks AWAY from the light post by default; panel button flips it (scopes differ — check yours).
+- Scope sees only its own copy of the scan, lit only by a spot light from the tip (room lights do not reach it).
+- Fisheye picture (FOV 100°, slider 60–120°), round black mask, vignetting, notch at the light post side.
+  Sliders: field of view, light (20–300 %), monitor width (300–1200 mm).
+- OR monitor (600 mm wide): appears 1 m in front of you; move it with the left laser + hold LEFT grip; "Monitor here".
+  Saved next to the registered knee (comes back with it), else in the room. Corner text: lens, post, FOV,
+  tip → bone mm; warnings (rod not calibrated, knee not registered, rod not tracked).
+- Right trigger / A do nothing on the Scope tab (no accidental calibration).
+
+**Tested (container only)**
+- scope.test (IWER Quest 3 emulator): 20/20 pass — camera on the tip (0.000 mm), view 30.00° off the rod axis,
+  stick right turns the post clockwise and the view turns the same angle, away/toward switch flips the view,
+  lit bone vs black empty space, light slider works, monitor grab moves it and saves it, back at the same place
+  (0.00 mm) after exit + re-enter, settings survive reload + Export JSON.
+- Session 2 + 3 tests still pass (they switch the scope off: the software emulator runs ~10 fps with it on).
+- Real Quest 3: NOT yet tested. Frame rate with the extra scope render is unknown (watch FPS, target ≥ 72).
+
+**Open problems**
+- The scan is the outside of the dry Sawbones: the joint space inside may be poorly captured by the photo scan.
+- Field of view 100° is a guess; set it to match your real scope (in water it looks narrower).
+- If the tip goes into the scan (registration error), the view shows the bone from the inside.
+
 ## Next step
-1. On the real Quest, test session 3 and report: dot RMS + worst dot, scale check, tip-to-bone on 4–5 bare spots
-   (not dots), surface refine before → after, and whether the knee comes back after exit + re-enter MR.
-2. Fix anything found, then Session 4: arthroscope view on a virtual OR monitor
-   (30° lens turned by right thumbstick X, fisheye, round mask, light from the tip). Read SPEC.md Step 4 only.
+1. On the real Quest: test sessions 3 and 4. Report: FPS with the scope on, does the monitor view follow the rod
+   smoothly, light post direction feels right (stick right = clockwise), lens away/toward the post matches your scope,
+   monitor stays put after exit + re-enter MR. (Session 3 checks from before still pending.)
+2. Fix anything found, then Session 5: soft tissue (Open Knee(s)). Read SPEC.md Step 5 only.

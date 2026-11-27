@@ -33,6 +33,9 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   const loaded = () => page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 60000 });
 
   await page.goto(PAGE);
+  // the software-rendered emulator is slow: the session-4 scope view would halve its frame rate, so it is off here
+  await page.waitForFunction(() => window.__app && __app.settings, null, { timeout: 60000 });
+  await page.evaluate(() => { __app.settings.scope.on = false; __app.S.changed(); });
   await loaded();
 
   // ---------- 1. mark the dots on the scan with real taps ----------

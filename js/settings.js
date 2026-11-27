@@ -45,6 +45,17 @@ export function defaults() {
       relP: [0, 0, 0], relQ: [0, 0, 0, 1], // scan pose relative to that anchor
     },
     kneeLook: 'see',                  // knee in MR: 'off' | 'see' (see-through) | 'solid'
+    // session 4: arthroscope view and the virtual OR monitor
+    scope: {
+      on: true,                       // render the scope view
+      lensDeg: 30,                    // lens angle (0, 30 or 70)
+      lensAway: true,                 // true: the lens looks away from the light post (post up = looking down)
+      postDeg: 0,                     // light post, clockwise seen from behind the scope, 0 = up (12 o'clock)
+      fovDeg: 100,                    // lens field of view (whole circle)
+      lightPct: 100,                  // tip light brightness
+      // monitor pose: rel 'knee' = in the scan frame (comes back with the registration), 'room' = MR floor frame
+      monitor: { has: false, rel: 'room', p: [0, 0, 0], q: [0, 0, 0, 1], widthM: 0.6 },
+    },
   };
 }
 

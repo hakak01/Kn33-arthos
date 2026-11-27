@@ -1,6 +1,7 @@
-// The headset panel ("MR menu"): 4 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
+// The headset panel ("MR menu"): 5 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
 //  Calibrate:  big step-by-step instructions, live numbers, result, buttons.
 //  Register:   touch dots 1–7, fit, error per dot, surface refine, knee look.
+//  Scope:      arthroscope view (light post, lens, field of view, light) and the OR monitor.
 //  Smooth:     One Euro filter on/off and its two settings, debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
 import { Panel } from './panel.js';
@@ -8,6 +9,7 @@ import { ROD_PARAMS, setRodParam } from './rod.js';
 import { calibSummary } from './calibration.js';
 import { DOT_IDS } from './landmarks.js';
 import * as S from './settings.js';
+import { postClock } from './scope.js';
 
 const W = 600, H = 1076, PX_PER_M = 1800;
 const LOOK = { off: 'off', see: 'see-thru', solid: 'solid' };
@@ -26,7 +28,22 @@ export function fmtParam(p, obj) {
   if (p.unit === '°') return `${Math.round(v)}°`;
   if (p.unit === 'mm') return `${Math.round(v)} mm`;
   if (p.unit === 'Hz') return `${v.toFixed(1)} Hz`;
+  if (p.unit === '%') return `${Math.round(v)} %`;
   return `${Math.round(v)}`;
+}
+
+/** Scope settings shown as sliders (settings.scope). */
+export const SCOPE_PARAMS = [
+  { label: 'Field of view', unit: '°', min: 60, max: 120, step: 5, get: s => s.fovDeg, set: (s, v) => { s.fovDeg = v; } },
+  { label: 'Light', unit: '%', min: 20, max: 300, step: 10, get: s => s.lightPct, set: (s, v) => { s.lightPct = v; } },
+  { label: 'Monitor width', unit: 'mm', min: 300, max: 1200, step: 50,
+    get: s => s.monitor.widthM * 1000, set: (s, v) => { s.monitor.widthM = v / 1000; } },
+];
+
+function setScopeParam(p, v) {
+  const r = Math.round(v / p.step) * p.step;
+  p.set(S.settings.scope, Math.min(p.max, Math.max(p.min, r)));
+  S.changed();
 }
 
 function setFilterParam(p, v) {
@@ -36,7 +53,7 @@ function setFilterParam(p, v) {
 }
 
 /**
- * @param ctx { calib, reg, debug, exit(), resetRod(), toggleKnee(), kneeOn(), kneeLook(), adjusted() }
+ * @param ctx { calib, reg, debug, exit(), resetRod(), toggleKnee(), kneeOn(), kneeLook(), adjusted(), monitorHere(), monitorText() }
  * @returns { panel, setTab(name), tab() }
  */
 export function makeMenu(ctx) {
@@ -45,9 +62,9 @@ export function makeMenu(ctx) {
   const view = () => calib.view();
 
   // ---------- shared top and bottom ----------
-  const tabs = [['cal', 'Calibrate'], ['reg', 'Register'], ['smooth', 'Smooth'], ['rod', 'Manual']];
+  const tabs = [['cal', 'Calibrate'], ['reg', 'Register'], ['scope', 'Scope'], ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
-    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 142, y: 14, w: 134, h: 58, size: 24, weight: 700,
+    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 113, y: 14, w: 107, h: 58, size: 21, weight: 700,
       label: name, active: () => tab === key, onPress: () => setTab(key) })),
     { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 19, color: '#8fa6b2',
       label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
@@ -105,6 +122,39 @@ export function makeMenu(ctx) {
     { type: 'button', x: 400, y: 856, w: 180, h: 58, size: 23, label: 'Keep dots fit', disabled: () => reg.step !== 'refined', onPress: () => reg.keepDotsOnly() },
   ];
 
+  // ---------- Scope tab (arthroscope view + OR monitor) ----------
+  const sc = () => S.settings.scope;
+  const toggleScope = key => () => { sc()[key] = !sc()[key]; S.changed(); };
+  const scopeItems = [
+    { type: 'label', x: 24, y: 82, w: 552, h: 42, size: 32, weight: 700, color: '#ffffff', label: () => `Arthroscope ${sc().lensDeg}°` },
+    { type: 'label', x: 24, y: 128, w: 552, h: 132, size: 25, lineHeight: 32, wrap: true, color: '#e6eef2',
+      label: 'Right thumbstick left/right = turn the light post. Move the monitor: point the left laser at it, ' +
+        'hold the LEFT grip button, move, let go (saved).' },
+    { type: 'label', x: 24, y: 262, w: 552, h: 34, size: 24, weight: 700, color: '#7fd0ef',
+      label: () => `Light post ${postClock(sc().postDeg)} → lens looks to ${postClock(sc().postDeg + (sc().lensAway ? 180 : 0))}` },
+    { type: 'button', x: 20, y: 306, w: 275, h: 62, size: 25, weight: 700, label: () => `Scope view: ${sc().on ? 'ON' : 'OFF'}`,
+      active: () => sc().on, onPress: toggleScope('on') },
+    { type: 'button', x: 305, y: 306, w: 275, h: 62, size: 25, label: 'Light post to 12',
+      onPress: () => { sc().postDeg = 0; S.changed(); } },
+    { type: 'button', x: 20, y: 378, w: 180, h: 58, size: 23, label: () => `Lens: ${sc().lensDeg}°`,
+      onPress: () => { const L = [30, 70, 0]; sc().lensDeg = L[(L.indexOf(sc().lensDeg) + 1) % L.length]; S.changed(); } },
+    { type: 'button', x: 210, y: 378, w: 180, h: 58, size: 23, label: 'Monitor here', onPress: ctx.monitorHere },
+    { type: 'button', x: 400, y: 378, w: 180, h: 58, size: 23, label: () => `Knee: ${LOOK[ctx.kneeLook()]}`, active: ctx.kneeOn, onPress: ctx.toggleKnee },
+    { type: 'button', x: 20, y: 446, w: 560, h: 50, size: 23,
+      label: () => `Lens looks ${sc().lensAway ? 'AWAY from' : 'TOWARD'} the light post`, onPress: toggleScope('lensAway') },
+    { type: 'label', x: 24, y: 502, w: 552, h: 28, size: 20, color: '#8fa6b2', label: () => ctx.monitorText() },
+  ];
+  SCOPE_PARAMS.forEach((p, i) => {
+    const y = 568 + i * 80;
+    scopeItems.push(
+      { type: 'button', x: 20, y, w: 64, h: 44, label: '−', onPress: () => setScopeParam(p, p.get(sc()) - p.step) },
+      { type: 'slider', x: 100, y, w: 400, h: 44, label: () => `${p.label}  ${fmtParam(p, sc())}`,
+        value: () => (p.get(sc()) - p.min) / (p.max - p.min), onChange: v => setScopeParam(p, p.min + v * (p.max - p.min)) },
+      { type: 'button', x: 516, y, w: 64, h: 44, label: '+', onPress: () => setScopeParam(p, p.get(sc()) + p.step) },
+    );
+  });
+  scopeItems.push(...debugLines(792, 4));
+
   // ---------- Smoothing tab ----------
   const smoothItems = [
     { type: 'button', x: 20, y: 96, w: 560, h: 70, size: 30, weight: 700,
@@ -149,7 +199,7 @@ export function makeMenu(ctx) {
     ...debugLines(690, 8),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

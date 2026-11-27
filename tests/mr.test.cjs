@@ -28,6 +28,9 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   page.on('console', m => { if (m.type() === 'error' && !/ERR_TUNNEL_CONNECTION_FAILED/.test(m.text())) errors.push(m.text()); });
 
   await page.goto(PAGE);
+  // the software-rendered emulator is slow: the session-4 scope view would halve its frame rate, so it is off here
+  await page.waitForFunction(() => window.__app && __app.settings, null, { timeout: 60000 });
+  await page.evaluate(() => { __app.settings.scope.on = false; __app.S.changed(); });
   await page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 60000 });
   ok(await page.evaluate(() => /Not calibrated/.test(document.getElementById('calinfo').textContent)), 'page shows "Not calibrated" at first');
   await page.click('#btnEnter');

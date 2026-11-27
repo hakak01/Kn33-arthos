@@ -1,7 +1,8 @@
 // Knee arthroscopy MR simulator: start-up and frame loop.
 // Outside MR: 3D viewer of the knee scan; tap to mark the 7 pencil dots on it (js/landmarks.js).
 // In MR (Quest 3 passthrough): virtual rod on the right controller (calibrated tip + direction, or manual sliders),
-// smoothed by a One Euro filter; registration of the scan to the real knee (js/registration.js); a 4-tab panel.
+// smoothed by a One Euro filter; registration of the scan to the real knee (js/registration.js); a 5-tab panel;
+// the arthroscope view (30° lens at the rod tip) on a virtual OR monitor (js/scope.js).
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
@@ -14,8 +15,9 @@ import { PoseFilter } from './oneeuro.js';
 import { makeMenu, fmtParam } from './menu.js';
 import { Landmarks, parseNotes, DOT_IDS } from './landmarks.js';
 import { Registrar, regSummary } from './registration.js';
+import { Scope, postClock } from './scope.js';
 
-const APP_VERSION = 'v3.0 · session 3';
+const APP_VERSION = 'v4.0 · session 4';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -86,6 +88,9 @@ rodMount.add(rod.group);
 scene.add(rodMount);
 const poseFilter = new PoseFilter();
 
+// the arthroscope: camera + light at the rod tip, picture on the OR monitor
+const scope = new Scope({ renderer, scene, rod });
+
 const xr = new XRSystem(renderer, scene, () => (panel ? [panel] : []));
 xr.onXButton = () => placeInFront(panel.mesh, 0.55, 0.28, 0.12);
 
@@ -106,10 +111,12 @@ const reg = new Registrar({
   onChange: () => { panelDirty = true; refreshRegInfo(); },
 });
 
-// right trigger and A go to the Register tab when it is open (or busy), else to the calibration
+// right trigger and A go to the Register tab when it is open (or busy), else to the calibration.
+// On the Scope tab they do nothing (so a trigger press while scoping does not start a calibration).
 const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isBusy());
-xr.onRightTrigger = () => { if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); } };
-xr.onAButton = () => { if (regActive()) reg.next(); else { menu.setTab('cal'); calib.next(); } };
+const scopeQuiet = () => menu.tab() === 'scope' && !calib.isRecording() && !reg.isBusy();
+xr.onRightTrigger = () => { if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); } };
+xr.onAButton = () => { if (scopeQuiet()) return; if (regActive()) reg.next(); else { menu.setTab('cal'); calib.next(); } };
 
 // orange balls: where the rod tip touched each dot in this MR session
 const touchMarks = DOT_IDS.map(() => {
@@ -155,7 +162,71 @@ function placeInFront(obj, fwd, left, down) {
   obj.lookAt(head.x, obj.position.y, head.z);
 }
 
-// ---------- headset panel (3 tabs, js/menu.js) ----------
+// ---------- the OR monitor: where I left it (saved), else in front of me ----------
+// Saved relative to the registered knee when there is one (it then comes back with the knee's anchor),
+// else in the MR floor frame (which can shift between MR sessions).
+let grab = null;  // left controller holding the monitor: { s, off: monitor position in the controller frame }
+const monitor = scope.monitor;
+
+function saveMonitor() {
+  const m = S.settings.scope.monitor;
+  monitor.updateMatrixWorld();
+  let M = monitor.matrixWorld.clone();
+  m.rel = reg.T ? 'knee' : 'room';
+  if (reg.T) { knee.group.updateMatrixWorld(true); M = knee.model.matrixWorld.clone().invert().multiply(M); }
+  const p = new THREE.Vector3(), q = new THREE.Quaternion();
+  M.decompose(p, q, new THREE.Vector3());
+  m.p = p.toArray().map(x => +x.toFixed(5)); m.q = q.toArray().map(x => +x.toFixed(6)); m.has = true;
+  S.changed();
+}
+
+/** Put the monitor at its saved place. False if there is none (or it needs the registration, not there yet). */
+function loadMonitor() {
+  const m = S.settings.scope.monitor;
+  if (!m.has || (m.rel === 'knee' && !(reg.T && knee))) return false;
+  const M = new THREE.Matrix4().compose(new THREE.Vector3(...m.p), new THREE.Quaternion(...m.q).normalize(), new THREE.Vector3(1, 1, 1));
+  if (m.rel === 'knee') { knee.group.updateMatrixWorld(true); M.premultiply(knee.model.matrixWorld); }
+  M.decompose(monitor.position, monitor.quaternion, new THREE.Vector3()); // the size (scale) stays
+  return true;
+}
+
+function monitorHere() { placeInFront(monitor, 1.0, -0.25, 0); saveMonitor(); }
+
+function monitorText() {
+  const m = S.settings.scope.monitor;
+  if (!m.has) return 'Monitor: not saved yet (it shows in front of you).';
+  return m.rel === 'knee' ? 'Monitor: saved next to the knee (follows the registration).' : 'Monitor: saved in the room (knee not registered).';
+}
+
+// left grip button with the left laser on the monitor: grab it; let go: save
+xr.onLeftSqueeze = (down, s) => {
+  if (!down) { if (grab) { grab = null; saveMonitor(); } return; }
+  if (!monitor.visible) return;
+  xr.raycaster.setFromXRController(s.ctrl);
+  if (!xr.raycaster.intersectObjects(scope.grabMeshes, false).length) return;
+  s.ctrl.updateMatrixWorld();
+  grab = { s, off: s.ctrl.worldToLocal(monitor.position.clone()) };
+  xr.pulse('left', 0.4, 40);
+};
+
+/** While held: the monitor moves with the left controller, stays upright and faces me. */
+function dragMonitor() {
+  if (!grab.s.source) { grab = null; saveMonitor(); return; }
+  const p = grab.s.ctrl.localToWorld(grab.off.clone()), head = camera.getWorldPosition(new THREE.Vector3());
+  monitor.position.copy(p);
+  monitor.lookAt(head.x, p.y, head.z);
+}
+
+/** Warnings and live numbers for the monitor corners. */
+function updateScopeInfo() {
+  const c = S.settings.calib;
+  scope.rodLost = !rodMount.visible;
+  scope.warn = !(c.use && c.hasTip) ? ['Rod not', 'calibrated'] : !reg.T ? ['Knee not', 'registered'] : [];
+  scope.boneMM = reg.T && reg.tipNow ? reg.tipNow.mm : null;
+  scope.drawInfo();
+}
+
+// ---------- headset panel (5 tabs, js/menu.js) ----------
 let panelDirty = false;
 const menu = makeMenu({
   calib, reg, debug,
@@ -165,6 +236,8 @@ const menu = makeMenu({
   kneeOn: () => !!(knee && knee.group.visible && renderer.xr.isPresenting),
   kneeLook: () => (reg.T || kneeFloat ? S.settings.kneeLook : 'off'),
   adjusted: () => { rodSource = 'adjusted'; },
+  monitorHere: () => monitorHere(),
+  monitorText: () => monitorText(),
 });
 panel = menu.panel;
 panel.mesh.visible = false;
@@ -244,6 +317,7 @@ $('fileImport').onchange = async e => {
 
 S.onChange(() => {
   rod.apply();
+  scope.applySettings();
   refreshPageSliders();
   $('calinfo').textContent = calibText();
   xr.showModels(S.settings.showControllers);
@@ -295,6 +369,8 @@ renderer.xr.addEventListener('sessionstart', () => {
   kneeFloat = false;
   applyKnee();
   panel.mesh.visible = true;
+  monitor.visible = true;
+  grab = null;
   poseFilter.reset();
   placeFrames = 10;                   // wait until the headset pose is known, then place the panel
   $('btnEnter').hidden = true;
@@ -304,6 +380,8 @@ renderer.xr.addEventListener('sessionstart', () => {
 renderer.xr.addEventListener('sessionend', () => {
   scene.background = BG;
   panel.mesh.visible = false;
+  monitor.visible = false;
+  grab = null;
   rodMount.visible = false;
   if (calib.isRecording()) calib.stop();
   reg.sessionEnd();
@@ -340,6 +418,8 @@ function refreshDebug() {
   debug.set('cal', calibSummary());
   debug.set('reg', regSummary(inMR ? reg.statusText() : ''));
   const f = S.settings.filter;
+  const sc = S.settings.scope;
+  debug.set('scope', `Scope ${sc.on ? 'on' : 'off'} · ${sc.lensDeg}° · post ${postClock(sc.postDeg)} · FOV ${sc.fovDeg}° · monitor ${Math.round(sc.monitor.widthM * 1000)} mm`);
   debug.set('filt', `Smoothing ${f.on ? `on · ${f.minCutoffHz.toFixed(1)} Hz · beta ${f.beta}` : 'off'}`);
   const s = knee && knee.sizeM;
   debug.set('knee', s ? `Knee ${Math.round(s.x * 1000)} × ${Math.round(s.y * 1000)} × ${Math.round(s.z * 1000)} mm, ${knee.triangles} triangles` : 'Knee loading…');
@@ -365,6 +445,7 @@ async function start() {
   knee = await loadKnee(KNEE_URL, f => { $('loadtext').textContent = `Loading knee… ${Math.round(f * 100)}%`; });
   scene.add(knee.group);
   kneeToViewer(knee);
+  scope.setKnee(knee);
   landmarks = new Landmarks({ knee, camera, dom: renderer.domElement, names: notes.names, ruler: notes.ruler });
   landmarks.buildPage({ buttons: $('lmbuttons'), hint: $('lmhint'), scale: $('lmscale'), clear: $('btnLmClear') });
   frameKnee(camera, controls, knee.sizeM);
@@ -384,18 +465,25 @@ async function start() {
     if (renderer.xr.isPresenting) {
       xr.update();                    // buttons, laser (the grips were updated by three.js just before)
       updateRodMount(dt);
+      if (scope.turnPost(xr.rightStickX, dt)) S.changed(); // right thumbstick X = light post (saved when let go)
       calib.update(time / 1000);      // records the raw grip while a calibration step runs
       reg.update(time / 1000, renderer.xr.getFrame(), renderer.xr.getReferenceSpace()); // dots, surface, anchor
       if (reg.T) { kneeToRoom(knee, reg.T); kneeFloat = false; } // locked to the real knee
       if (knee.group.visible !== (S.settings.kneeLook !== 'off' && (!!reg.T || kneeFloat))) applyKnee();
       updateTouchMarks();
-      if (placeFrames > 0 && --placeFrames === 0) placeInFront(panel.mesh, 0.55, 0.28, 0.12);
+      if (placeFrames > 0 && --placeFrames === 0) {
+        placeInFront(panel.mesh, 0.55, 0.28, 0.12);
+        if (!loadMonitor()) placeInFront(monitor, 1.0, -0.25, 0);
+      }
+      if (grab) dragMonitor();
+      else if (placeFrames === 0 && S.settings.scope.monitor.rel === 'knee') loadMonitor(); // follows the knee anchor
+      scope.render();                 // the arthroscope picture, before the headset view
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register tab
       if ((calib.isRecording() || menu.tab() === 'reg') && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
-    if (debug.tick(dt)) refreshDebug();
+    if (debug.tick(dt)) { refreshDebug(); if (renderer.xr.isPresenting) updateScopeInfo(); }
     if (panelDirty) { panelDirty = false; panel.draw(); }
     renderer.render(scene, camera);
   });
@@ -407,6 +495,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, menu, poseFilter, S, controls,
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, menu, poseFilter, S, controls, scope, monitor,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };

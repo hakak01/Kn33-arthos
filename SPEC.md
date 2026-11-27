@@ -64,11 +64,19 @@ values survive reload and Export/Import. Emulator + maths tests pass (see PROGRE
   refused if it moves > 1.5 mm; Horn fit; surface refine = ICP with the dots kept at 20 % of the weight;
   saved + a Quest persistent anchor at the knee; live "tip to bone surface" mm readout as a check.
 
-## Step 4 — Arthroscope view on a virtual OR monitor
+## Step 4 — Arthroscope view on a virtual OR monitor: BUILT (v4.0), real-headset test pending
 - Virtual camera at the rod tip, looking along the rod, tilted 30° off-axis; right stick X rotates it around the rod (light post).
 - Render to a texture: fisheye distortion, round mask, light cone from the tip.
 - Show it on a virtual monitor in the room (movable, saved position).
 - Done when: the monitor shows the view from the tip and it follows the real rod.
+- As built (v4.0, js/scope.js): camera on the rod tip; lens 30° (or 0°/70°), image "up" fixed to the controller
+  (like the camera head), so turning the post sweeps the view. Lens looks AWAY from the post by default; a panel
+  switch flips it (scopes differ, e.g. "reverse light post" models). Stick right = post clockwise seen from behind,
+  120°/s; shown as a clock hour. Scope sees only layer 4: a solid copy of the scan (smooth normals, slight shine)
+  lit only by a spot light at the tip (fades out by 120 mm). 1024² texture → equidistant fisheye (FOV 100°,
+  60–120°), round mask, vignetting, notch at the post side. Monitor 600 mm wide (300–1200), corner text: lens, post,
+  FOV, tip→bone mm, warnings. Move: left laser on it + hold LEFT grip; saved next to the registered knee
+  (else in the room). Panel tab "Scope".
 
 ## Step 5 — Soft tissue
 - Add models from Open Knee(s): cartilage, menisci, ACL, PCL, fat pad, synovium.

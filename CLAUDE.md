@@ -39,11 +39,12 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
 - js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
-- js/menu.js: headset panel layout, 4 tabs (Calibrate, Register, Smooth, Manual).
+- js/menu.js: headset panel layout, 5 tabs (Calibrate, Register, Scope, Smooth, Manual).
+- js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor.
 - js/viewer.js: loads the knee (BVH for picking + nearest surface point); orbit viewer; knee pose/look helpers.
 - js/landmarks.js: dots 1–7 tapped on the scan (outside MR), markers, ruler check.  js/regmath.js: Horn fit, scale, ICP.
 - js/registration.js: MR registration (touch dots, fit, surface refine, live tip-to-bone), anchor save/restore.
-- js/xr.js: enter/exit MR, controllers, laser to panels, hold B/Y to exit.  js/panel.js: canvas headset panel.
+- js/xr.js: enter/exit MR, controllers, laser to panels, hold B/Y to exit, right stick X, left squeeze.  js/panel.js: canvas headset panel.
 - js/rod.js: virtual rod; calibrated tip/axis if present, else ROD_PARAMS sliders (page + headset).
 - js/calibration.js: calibration steps in MR (tip pivot, rod direction spin, wander test), texts, saving.
 - js/calibmath.js: pure-JS solvers (pivot, axis, 3×3 eigen).  js/oneeuro.js: One Euro filter for the right grip.
@@ -52,8 +53,9 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 ## Testing
 - Container cannot reach jsDelivr: serve three + three-mesh-bvh from `npm pack` folders (`<dir>/pkgs/<name>-<version>/package`)
   via Playwright routing. Serve the repo with `python3 -m http.server`.
-- Node: `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`, same for regmath. Browser: `node tests/mr.test.cjs <dir> <url>`, reg.test.cjs.
+- Node: `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`, same for regmath. Browser: `node tests/mr.test.cjs <dir> <url>`, reg, scope.
+  Emulator is software-rendered (~10 fps): mr/reg tests switch the scope view off.
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).
-- `window.__app` exposes scene, camera, xr, rod, calib, reg, landmarks, menu, panel, settings, S for console checks.
+- `window.__app` exposes scene, camera, xr, rod, calib, reg, scope, monitor, landmarks, menu, panel, settings, S.

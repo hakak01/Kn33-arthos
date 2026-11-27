@@ -2,7 +2,8 @@
 // Adapted from hakak01/hip-fracture-vr (js/xr.js). Walking and snap-turning were removed:
 // in mixed reality the virtual objects must stay locked to the real room.
 // Quest controller buttons: [0] trigger, [1] grip, [3] stick press, [4] A/X, [5] B/Y; axes[2], axes[3] = thumbstick.
-// Right trigger and A drive the rod calibration; the right thumbstick is kept for the light post.
+// Right trigger and A drive the rod calibration; the right thumbstick X turns the light post (rightStickX).
+// Left grip button (squeeze) grabs the OR monitor.
 import * as THREE from 'three';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 
@@ -33,6 +34,8 @@ export class XRSystem {
     this.onRightTrigger = null; // right trigger pressed (not while its laser is on a panel)
     this.onAButton = null;      // right A button pressed
     this.rPrev = { trig: false, a: false };
+    this.rightStickX = 0;       // right thumbstick left/right, -1..1 (light post)
+    this.onLeftSqueeze = null;  // (down: boolean, state) => {}  left grip button pressed / released
 
     const cmf = new XRControllerModelFactory();
     const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
@@ -64,6 +67,8 @@ export class XRSystem {
       });
       ctrl.addEventListener('selectstart', () => { if (s.hit) s.hit.panel.pointerDown(i, s.hit.uv); });
       ctrl.addEventListener('selectend', () => { if (s.panel) s.panel.pointerUp(i); });
+      ctrl.addEventListener('squeezestart', () => { if (s.hand === 'left' && this.onLeftSqueeze) this.onLeftSqueeze(true, s); });
+      ctrl.addEventListener('squeezeend', () => { if (s.hand === 'left' && this.onLeftSqueeze) this.onLeftSqueeze(false, s); });
       return s;
     });
   }
@@ -108,6 +113,7 @@ export class XRSystem {
     const panels = this.getPanels().filter(p => p.mesh.visible);
     const meshes = panels.map(p => p.mesh);
     let holdExit = false;
+    this.rightStickX = 0;
     for (const s of this.controllers) {
       if (!s.source) continue;
       const gp = s.source.gamepad;
@@ -135,7 +141,10 @@ export class XRSystem {
       }
       // the right hand holds the rod: show its laser only while it points at a panel
       s.ray.visible = s.hand === 'left' || !!h;
-      if (s.hand === 'right') this.rightButtons(gp, !!h);
+      if (s.hand === 'right') {
+        this.rightButtons(gp, !!h);
+        this.rightStickX = gp && gp.axes.length > 2 ? gp.axes[2] || 0 : 0;
+      }
     }
     // hold timer uses the real clock, so it works at any frame rate
     const now = performance.now() / 1000;
