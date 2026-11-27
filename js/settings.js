@@ -30,6 +30,21 @@ export function defaults() {
     },
     // One Euro smoothing of the right controller pose
     filter: { on: true, minCutoffHz: 1.5, beta: 20 },
+    // session 3: the 7 pencil dots marked on the scan (scan file's own frame, metres)
+    landmarks: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(i => [`l${i}`, { set: false, p: [0, 0, 0] }])),
+    // session 3: registration = where the scan sits in the room (room = R·p + t, MR 'local-floor' frame)
+    reg: {
+      has: false, R: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0],
+      method: '',                     // 'dots' or 'dots + surface'
+      rmsMM: 0, maxMM: 0, n: 0,       // dot fit error
+      errMM: [-1, -1, -1, -1, -1, -1, -1], // per dot, -1 = not used
+      scale: 1,                       // scan size check (room / scan), not applied
+      surfBeforeMM: 0, surfAfterMM: 0, surfN: 0,
+      date: '',
+      anchorId: '',                   // saved Quest anchor at the knee (empty = none)
+      relP: [0, 0, 0], relQ: [0, 0, 0, 1], // scan pose relative to that anchor
+    },
+    kneeLook: 'see',                  // knee in MR: 'off' | 'see' (see-through) | 'solid'
   };
 }
 

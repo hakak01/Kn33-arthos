@@ -42,6 +42,10 @@
     #debug { align-self: flex-start; margin: 0; padding: 6px 10px; border-radius: 8px; background: #000a;
       color: #9fe0b0; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre; max-width: 100%; overflow: auto; }
 
+    .lmgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 6px 0; }
+    .lmgrid button { font-size: 0.95rem; font-weight: 700; padding: 8px 0; }
+    .lmgrid button.done { border-color: #2f9bff; }
+    .lmgrid button.armed { background: #6b5a00; border-color: #ffe14d; font-weight: 700; }
     #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #0f1a20; }
     @media (max-width: 420px) { .srow { grid-template-columns: 6.2em 2.2em 1fr 2.2em 4.2em; } }
   </style>
@@ -50,7 +54,8 @@
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.176.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.176.0/examples/jsm/"
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.176.0/examples/jsm/",
+        "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.1/build/index.module.js"
       }
     }
   </script>
@@ -66,6 +71,19 @@
   </header>
 
   <section id="bottom">
+    <details id="lmbox">
+      <summary>Landmarks on the scan (pencil dots 1–7)</summary>
+      <p id="lmhint" class="cal"></p>
+      <div id="lmbuttons" class="lmgrid"></div>
+      <p id="lmscale" class="hint"></p>
+      <p id="reginfo" class="cal"></p>
+      <div class="btnrow">
+        <button id="btnLmClear">Clear dots</button>
+        <button id="btnClearReg">Clear registration</button>
+      </div>
+      <p class="hint">Tap the centre of each pencil dot (zoom in). A drag still turns the view. Saved in this browser;
+        Export JSON (below) to move the dots to the Quest.</p>
+    </details>
     <details id="rodbox">
       <summary>Rod, calibration, settings (right controller)</summary>
       <p id="calinfo" class="cal"></p>

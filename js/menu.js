@@ -1,13 +1,16 @@
-// The headset panel ("MR menu"): 3 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
+// The headset panel ("MR menu"): 4 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
 //  Calibrate:  big step-by-step instructions, live numbers, result, buttons.
-//  Smoothing:  One Euro filter on/off and its two settings, debug lines.
-//  Manual rod: the session-1 sliders (fallback), debug lines.
+//  Register:   touch dots 1–7, fit, error per dot, surface refine, knee look.
+//  Smooth:     One Euro filter on/off and its two settings, debug lines.
+//  Manual:     the session-1 rod sliders (fallback), debug lines.
 import { Panel } from './panel.js';
 import { ROD_PARAMS, setRodParam } from './rod.js';
 import { calibSummary } from './calibration.js';
+import { DOT_IDS } from './landmarks.js';
 import * as S from './settings.js';
 
 const W = 600, H = 1076, PX_PER_M = 1800;
+const LOOK = { off: 'off', see: 'see-thru', solid: 'solid' };
 
 /** Smoothing settings shown as sliders. */
 export const FILTER_PARAMS = [
@@ -33,27 +36,27 @@ function setFilterParam(p, v) {
 }
 
 /**
- * @param ctx { calib, debug, exit(), resetRod(), toggleKnee(), kneeOn(), adjusted() }
+ * @param ctx { calib, reg, debug, exit(), resetRod(), toggleKnee(), kneeOn(), kneeLook(), adjusted() }
  * @returns { panel, setTab(name), tab() }
  */
 export function makeMenu(ctx) {
-  const { calib, debug } = ctx;
+  const { calib, reg, debug } = ctx;
   let tab = 'cal';
   const view = () => calib.view();
 
   // ---------- shared top and bottom ----------
-  const tabs = [['cal', 'Calibrate'], ['smooth', 'Smoothing'], ['rod', 'Manual rod']];
+  const tabs = [['cal', 'Calibrate'], ['reg', 'Register'], ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
-    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 193, y: 14, w: 174, h: 58, size: 26, weight: 700,
+    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 142, y: 14, w: 134, h: 58, size: 24, weight: 700,
       label: name, active: () => tab === key, onPress: () => setTab(key) })),
     { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 19, color: '#8fa6b2',
-      label: 'R trigger = start/stop · A = next · X = panel here · hold B = exit' },
+      label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
     { type: 'button', x: 20, y: 980, w: 560, h: 76, size: 34, weight: 700, color: '#a31616', label: 'Exit MR', onPress: ctx.exit },
   ];
   const debugLines = (y0, n) => Array.from({ length: n }, (_, i) =>
     ({ type: 'label', x: 24, y: y0 + i * 30, w: 560, h: 30, size: 21, color: '#9fe0b0', label: () => debug.text()[i] || '' }));
   const toggles = (y, h) => [
-    { type: 'button', x: 20, y, w: 275, h, size: 24, label: () => `Knee: ${ctx.kneeOn() ? 'on' : 'off'}`, active: ctx.kneeOn, onPress: ctx.toggleKnee },
+    { type: 'button', x: 20, y, w: 275, h, size: 24, label: () => `Knee: ${LOOK[ctx.kneeLook()]}`, active: ctx.kneeOn, onPress: ctx.toggleKnee },
     { type: 'button', x: 305, y, w: 275, h, size: 24, label: () => `Controllers: ${S.settings.showControllers ? 'on' : 'off'}`,
       active: () => S.settings.showControllers, onPress: () => { S.settings.showControllers = !S.settings.showControllers; S.changed(); } },
   ];
@@ -76,6 +79,30 @@ export function makeMenu(ctx) {
       active: () => S.settings.calib.use && S.settings.calib.hasTip,
       onPress: () => { S.settings.calib.use = !S.settings.calib.use; S.changed(); } },
     { type: 'label', x: 24, y: 874, w: 560, h: 28, size: 20, color: '#9fe0b0', label: () => `${debug.text()[0]} · ${calibSummary()}` },
+  ];
+
+  // ---------- Register tab ----------
+  const rv = () => reg.view();
+  const regItems = [
+    { type: 'label', x: 24, y: 82, w: 552, h: 42, size: 32, weight: 700, color: '#ffffff', label: () => rv().title },
+    { type: 'label', x: 24, y: 128, w: 552, h: 136, size: 27, lineHeight: 33, wrap: true, color: '#e6eef2', label: () => rv().text },
+    { type: 'label', x: 24, y: 266, w: 552, h: 34, size: 24, weight: 700, color: () => rv().liveColor, label: () => rv().live },
+    ...DOT_IDS.map((i, k) => ({ type: 'button', align: 'left', x: 20, y: 304 + k * 38, w: 560, h: 34, size: 22, weight: 500,
+      label: () => reg.row(i).text, right: () => reg.row(i).right, rightColor: () => reg.row(i).color,
+      active: () => reg.row(i).now, onPress: () => reg.selectDot(i) })),
+    { type: 'label', x: 24, y: 574, w: 552, h: 30, size: 22, weight: 700, color: () => rv().msgColor, label: () => rv().msg },
+    { type: 'label', x: 30, y: 606, w: 540, h: 98, size: 23, lineHeight: 29, weight: 700, wrap: true,
+      color: () => rv().resultColor, bg: () => (rv().result ? '#0b1418' : null), label: () => rv().result },
+    { type: 'button', x: 20, y: 712, w: 275, h: 68, size: 28, weight: 700, label: () => rv().trig || '—',
+      disabled: () => !rv().trig, active: () => reg.isBusy(), onPress: () => reg.trigger() },
+    { type: 'button', x: 305, y: 712, w: 275, h: 68, size: 28, weight: 700, label: () => rv().a || '—',
+      disabled: () => !rv().a, onPress: () => reg.next() },
+    { type: 'button', x: 20, y: 790, w: 180, h: 58, size: 23, label: 'Redo previous', onPress: () => reg.redoPrev() },
+    { type: 'button', x: 210, y: 790, w: 180, h: 58, size: 23, label: 'Skip this dot', disabled: () => reg.step !== 'dots' || !reg.cur, onPress: () => reg.skip() },
+    { type: 'button', x: 400, y: 790, w: 180, h: 58, size: 23, label: 'Start over', onPress: () => reg.startOver() },
+    { type: 'button', x: 20, y: 856, w: 180, h: 58, size: 23, label: 'Surface refine', disabled: () => !reg.T, onPress: () => reg.surfaceMode() },
+    { type: 'button', x: 210, y: 856, w: 180, h: 58, size: 23, label: () => `Knee: ${LOOK[ctx.kneeLook()]}`, active: ctx.kneeOn, onPress: ctx.toggleKnee },
+    { type: 'button', x: 400, y: 856, w: 180, h: 58, size: 23, label: 'Keep dots fit', disabled: () => reg.step !== 'refined', onPress: () => reg.keepDotsOnly() },
   ];
 
   // ---------- Smoothing tab ----------
@@ -122,7 +149,7 @@ export function makeMenu(ctx) {
     ...debugLines(690, 8),
   );
 
-  const pages = { cal: [...calItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

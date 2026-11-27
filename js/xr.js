@@ -70,7 +70,8 @@ export class XRSystem {
 
   /** Start passthrough MR. Must be called from a button press. */
   async enter() {
-    const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['local-floor'] });
+    // anchors: lets the registered knee stay on the real knee across MR sessions (Quest Browser)
+    const session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['local-floor', 'anchors'] });
     this.renderer.xr.setReferenceSpaceType('local-floor');
     await this.renderer.xr.setSession(session);
     this.session = session;

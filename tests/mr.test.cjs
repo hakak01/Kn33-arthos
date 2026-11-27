@@ -1,11 +1,10 @@
 // Browser test: Quest 3 emulator (IWER) runs the calibration steps with scripted controller motion.
 // Run: serve the repo (python3 -m http.server 8123), then
-//   node tests/mr.test.cjs <dir with pkgs/three-0.176.0 and pkgs/iwer-2.8.0 from `npm pack`> http://localhost:8123/index.html
+//   node tests/mr.test.cjs <dir with pkgs/three-0.176.0, pkgs/three-mesh-bvh-0.9.1, pkgs/iwer-2.8.0 from `npm pack`> http://localhost:8123/index.html
 // Pictures of the headset panel are written into that dir.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const S = process.argv[2], PAGE = process.argv[3];
-const THREE_DIR = path.join(S, 'pkgs/three-0.176.0/package');
 const IWER = fs.readFileSync(path.join(S, 'pkgs/iwer-2.8.0/package/build/iwer.min.js'), 'utf8');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0;
@@ -14,9 +13,12 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 }, acceptDownloads: true });
-  await ctx.route('https://cdn.jsdelivr.net/npm/three@0.176.0/**', r => {
-    const rel = new URL(r.request().url()).pathname.replace('/npm/three@0.176.0/', '');
-    r.fulfill({ path: path.join(THREE_DIR, rel), contentType: 'application/javascript' });
+  // jsDelivr is blocked here: serve three and three-mesh-bvh from the `npm pack` folders (pkgs/<name>-<version>/package)
+  await ctx.route('https://cdn.jsdelivr.net/npm/**', r => {
+    const m = new URL(r.request().url()).pathname.match(/^\/npm\/([^@]+)@([^/]+)\/(.*)$/);
+    const dir = m && path.join(S, 'pkgs', `${m[1]}-${m[2]}`, 'package');
+    if (!dir || !fs.existsSync(dir)) return r.continue(); // e.g. controller models: internet (blocked here)
+    r.fulfill({ path: path.join(dir, m[3]), contentType: 'application/javascript' });
   });
   await ctx.addInitScript(IWER + `;window.__dev = new IWER.XRDevice(IWER.metaQuest3); __dev.installRuntime({ forceInstall: true });`);
   const page = await ctx.newPage();
@@ -159,7 +161,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   const after = await page.evaluate(() => ({ c: __app.settings.calib, mode: __app.rod.mode, info: document.getElementById('calinfo').textContent, step: __app.calib.step }));
   ok(after.c.hasAxis && after.mode === 'calibrated' && after.step === 'done', 'calibration loaded after reload');
   console.log('   page: ' + after.info);
-  await page.click('summary');
+  await page.click('#rodbox summary');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnExport')]);
   const file = path.join(S, 'export.json');
   await dl.saveAs(file);

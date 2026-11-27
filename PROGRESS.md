@@ -62,9 +62,49 @@
 - Not yet reported: panel readability, FPS.
 - Thresholds (15° swing, 60° twist, 2 mm wander) may need tuning after the first real runs.
 
-## Next step: Session 3 — landmark picking + registration
-0. First report the real Quest results of session 2 (tip RMS, direction error, wander mm, smoothing on/off).
-1. Mark landmarks 1–7 on knee.glb once (click in the orbit viewer), save them.
-2. In MR touch each pencil dot with the calibrated tip, trigger to record.
-3. Rigid registration (no scaling); show error per point and RMS in mm; lock the model to the real knee.
-4. Optional: surface refine with extra tip touches (ICP).
+## Session 3 — landmark picking + registration: BUILT (app v3.0, 27 Nov 2026)
+
+**Session 2 results confirmed by the user at the start:** tip 2.04 mm RMS, direction 1.47°, wander max 2.5 mm.
+
+**Built**
+- Web page box **"Landmarks on the scan"**: press 1–7, tap the pencil dot on the 3D knee (a drag still turns the view).
+  Numbered blue markers. Scale check line: dot 1 → 2 on the scan vs the 50 mm ruler in landmarks.txt.
+  Dots saved in the scan file's own frame (localStorage, Export/Import JSON).
+- Headset panel tab **Register** (4 tabs now: Calibrate | Register | Smooth | Manual):
+  - Touch dot N with the rod tip, right trigger: tip averaged over 0.5 s (raw grip pose); refused if it moved > 1.5 mm.
+    Goes to the next dot by itself; fits when all marked dots are touched, or A with ≥ 3 dots.
+  - Rigid fit (Horn quaternion method, no scaling). Shows error per dot (green < 2, yellow < 3, red ≥ 3 mm), RMS, worst,
+    and a scan size check (best-fit scale, not applied). Tap a dot's row to touch it again. Redo previous, Skip, Start over.
+  - Live line: **"Tip to bone surface: x.x mm"** (and distance to a dot within 10 mm): touch any bone to check the fit.
+  - **Surface refine** (A or button): trigger, slide the tip over bare bone ~20 s, trigger. ICP (points every 2 mm,
+    outliers > 5 mm dropped, dots kept at 20 % of the weight). Shows surface error and dot RMS before → after,
+    how far the scan moved. A = keep, "Keep dots fit" = discard.
+  - Knee button: off / see-thru / solid. Orange balls = where the tip touched in this MR session.
+- Saved: pose, errors, date, method, and a **Quest persistent anchor** at the knee. Next MR session: knee is put back
+  from the anchor (status "found by its anchor"); if not found: "Saved fit, NOT checked".
+- Page: registration summary line, "Clear registration" and "Clear dots" buttons. Debug line "Reg: RMS … mm".
+- New files: js/landmarks.js, js/registration.js, js/regmath.js, tests/regmath.test.mjs, tests/reg.test.cjs.
+  New CDN library: three-mesh-bvh 0.9.1 (fast tap picking, nearest point on the bone).
+
+**Tested (in the container, not yet on the real Quest)**
+- tests/regmath.test.mjs (known answer): exact fit; 1 mm noise → pose within 0.6 mm (mean of 200 trials);
+  a slipped dot shows as the worst; < 3 dots and dots in a line refused; 2 % scale found; ICP from 3 mm / 2° off
+  → 0.12 mm / 0.12°; with 2 mm dot noise refine improves 1.21 → 0.65 mm (20/20 trials).
+- tests/reg.test.cjs (Chromium + IWER Quest 3): all 29 checks pass (3 runs): real taps mark 7 dots on the surface;
+  a drag does not; a slipping tip is refused; skip/redo; 7-dot fit RMS 0.5 mm, knee within 0.3 mm of the truth;
+  live tip-to-bone < 1.5 mm; anchor saved and the knee restored by it in a new MR session (0.000 mm);
+  surface refine 1.7 → 0.3 mm, knee 1.15 → 0.44 mm from the truth; knee look cycle; reload, export, clear, import;
+  no page errors. tests/mr.test.cjs (session 2) and calibmath still pass.
+
+**Open problems / to check on the real Quest**
+- Does the Quest Browser restore the anchor in a new MR session? (Works in the emulator only so far.)
+- Is 1.5 mm "hold still" too strict for a real hand? (Can be raised in js/registration.js, STILL_MM.)
+- Dot error RMS (fiducial error) is not the error inside the joint (target error). Step 8 will measure that.
+- After surface refine the dot RMS may go up a little: that is expected (the dots have touch error too).
+- Femur and tibia are treated as one rigid piece (tied with ropes). If they move on the board, register again.
+
+## Next step: Session 4 — arthroscope view on a virtual OR monitor
+0. First report the real Quest results of session 3 (dot RMS and worst dot, scale check, surface refine before → after,
+   tip-to-bone on a few bare spots, anchor found after leaving and re-entering MR?).
+1. Second camera at the rod tip, 30° lens turned by the right thumbstick X (light post).
+2. Fisheye + round mask, light from the tip, shown on a virtual monitor in the room.

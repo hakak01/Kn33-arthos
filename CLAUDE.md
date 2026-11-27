@@ -5,7 +5,7 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 
 ## Stack
 - index.html + small ES-module JS files in /js. No build step, no npm, no bundler.
-- Three.js from CDN via the import map in index.html (jsDelivr, pinned three@0.176.0).
+- Three.js from CDN via the import map in index.html (jsDelivr, pinned three@0.176.0, three-mesh-bvh@0.9.1).
 - WebXR `immersive-ar` (passthrough) in the Meta Quest 3 Browser. Hosted on GitHub Pages (main branch, root).
 - Reuse XR setup (enter/exit buttons, controllers, in-headset panel) from hakak01/hip-fracture-vr where useful.
 
@@ -40,8 +40,11 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
 - js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
-- js/menu.js: headset panel layout, 3 tabs (Calibrate, Smoothing, Manual rod).
-- js/viewer.js: loads the knee; orbit viewer outside MR.
+- js/menu.js: headset panel layout, 4 tabs (Calibrate, Register, Smooth, Manual).
+- js/viewer.js: loads the knee (BVH for picking + nearest surface point); orbit viewer; knee pose/look helpers.
+- js/landmarks.js: dots 1–7 marked on the scan by tapping (outside MR), markers, ruler scale check.
+- js/registration.js: MR registration steps (touch dots, fit, surface refine, live tip-to-bone), anchor save/restore.
+- js/regmath.js: pure-JS Horn fit, scale check, ICP; testable in Node.
 - js/xr.js: enter/exit MR, controllers by handedness, laser to panels, hold B/Y to exit.
 - js/panel.js: canvas panel shown in the headset (from hip-fracture-vr).
 - js/rod.js: virtual rod; calibrated tip/axis if present, else ROD_PARAMS sliders (page + headset).
@@ -52,7 +55,12 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 - tools/glb_summary.py: model summary without opening its contents.
 
 ## Testing
-- The test container cannot reach jsDelivr: serve three from `npm pack three@0.176.0` via Playwright routing.
+- The test container cannot reach jsDelivr: serve three and three-mesh-bvh from `npm pack` folders
+  (`<dir>/pkgs/<name>-<version>/package`) via Playwright routing.
+- Tests: `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`, `node tests/regmath.test.mjs "$PWD/js/regmath.js"`,
+  `node tests/mr.test.cjs <dir> <url>`, `node tests/reg.test.cjs <dir> <url>` (serve the repo with python3 -m http.server).
+- IWER's grip pose is offset from the controller pose you set: tests that set the calibration directly must convert
+  (see tests/reg.test.cjs).
 - Emulate a Quest 3 with IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
 - IWER button ids: 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). Controller models
   load from the internet and fail in the container: ignore ERR_TUNNEL_CONNECTION_FAILED.

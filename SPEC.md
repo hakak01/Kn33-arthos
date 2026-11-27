@@ -53,13 +53,16 @@ values survive reload and Export/Import. Emulator + maths tests pass (see PROGRE
 
 ---
 
-## Step 3 — Landmark picking + registration
+## Step 3 — Landmark picking + registration: BUILT (v3.0), real-headset test pending
 - User touches landmarks 1–7 on the real knee with the rod tip. Trigger records each point.
 - Matching 7 points on `knee.glb` are marked once (by clicking on the model in the orbit viewer outside MR) and saved.
 - Rigid registration of the model to the room (Horn/Kabsch, no scaling). Show fiducial error in mm per point and RMS.
 - Optional: surface refine (ICP) using extra tip touches on the bone surface. Show the new error.
 - The knee model is then locked to the real knee. Save the registration.
 - Done when: RMS error is shown in mm and the model sits on the real knee in MR.
+- As built (v3.0): dots marked by tapping the scan (page box "Landmarks on the scan"); tip averaged 0.5 s per dot,
+  refused if it moves > 1.5 mm; Horn fit; surface refine = ICP with the dots kept at 20 % of the weight;
+  saved + a Quest persistent anchor at the knee; live "tip to bone surface" mm readout as a check.
 
 ## Step 4 — Arthroscope view on a virtual OR monitor
 - Virtual camera at the rod tip, looking along the rod, tilted 30° off-axis; right stick X rotates it around the rod (light post).

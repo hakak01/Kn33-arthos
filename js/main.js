@@ -1,18 +1,21 @@
 // Knee arthroscopy MR simulator: start-up and frame loop.
-// Outside MR: 3D viewer of the knee scan. In MR (Quest 3 passthrough): virtual rod on the right controller
-// (calibrated tip + direction, or manual sliders), smoothed by a One Euro filter, and a floating 3-tab panel.
+// Outside MR: 3D viewer of the knee scan; tap to mark the 7 pencil dots on it (js/landmarks.js).
+// In MR (Quest 3 passthrough): virtual rod on the right controller (calibrated tip + direction, or manual sliders),
+// smoothed by a One Euro filter; registration of the scan to the real knee (js/registration.js); a 4-tab panel.
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
-import { loadKnee, makeOrbit, frameKnee } from './viewer.js';
+import { loadKnee, makeOrbit, frameKnee, kneeToViewer, kneeToRoom, setKneeLook } from './viewer.js';
 import { XRSystem, arSupported } from './xr.js';
 import { Rod, ROD_PARAMS, setRodParam } from './rod.js';
 import { Debug, mm } from './debug.js';
 import { Calibrator, calibSummary } from './calibration.js';
 import { PoseFilter } from './oneeuro.js';
 import { makeMenu, fmtParam } from './menu.js';
+import { Landmarks, parseNotes, DOT_IDS } from './landmarks.js';
+import { Registrar, regSummary } from './registration.js';
 
-const APP_VERSION = 'v2.0 · session 2';
+const APP_VERSION = 'v3.0 · session 3';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -43,11 +46,13 @@ S.load();
 let notesLengthM = null;                                // rod length written in landmarks.txt + grip-to-front (metres)
 let notesVisibleM = null;                               // the landmarks.txt length itself: controller front -> tip
 let rodSource = S.info.saved ? 'saved in this browser' : 'default';
+let notes = parseNotes('');                             // dot names + ruler check from landmarks.txt
 
 /** Read "Controller to rod tip length = ___ mm" from landmarks.txt. */
 async function readNotes() {
   try {
     const txt = await (await fetch('landmarks.txt', { cache: 'no-store' })).text();
+    notes = parseNotes(txt);
     const m = txt.match(/rod tip length\s*=\s*([\d.]+)\s*mm/i);
     const v = m ? parseFloat(m[1]) : NaN;
     // landmarks.txt is measured from the controller front; the virtual rod starts at the grip point
@@ -69,8 +74,9 @@ function resetRod() {
 const rod = new Rod();
 let panel = null;           // headset panel (js/menu.js)
 let knee = null;            // { group, sizeM, triangles }
+let landmarks = null;       // dots on the scan (page picking + markers), after the knee loads
 let placeFrames = 0;        // frames to wait before placing the panel in front of the headset
-let kneeInMR = false;
+let kneeFloat = false;      // not registered: knee shown floating in front of me (size check)
 
 // The rod hangs on a "mount" that follows the right grip, smoothed by the One Euro filter.
 // Calibration always reads the RAW grip pose.
@@ -90,8 +96,34 @@ const calib = new Calibrator({
   haptic: (k, ms) => xr.pulse('right', k, ms),
   onChange: () => { panelDirty = true; },
 });
-xr.onRightTrigger = () => { menu.setTab('cal'); calib.trigger(); };
-xr.onAButton = () => { menu.setTab('cal'); calib.next(); };
+
+const reg = new Registrar({
+  rawGrip: () => (xr.right && xr.right.grip.visible ? xr.right.grip : null),
+  tipLocal: v => rod.tipLocal(v),
+  closest: p => knee.closest(p),
+  names: notes.names,
+  haptic: (k, ms) => xr.pulse('right', k, ms),
+  onChange: () => { panelDirty = true; refreshRegInfo(); },
+});
+
+// right trigger and A go to the Register tab when it is open (or busy), else to the calibration
+const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isBusy());
+xr.onRightTrigger = () => { if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); } };
+xr.onAButton = () => { if (regActive()) reg.next(); else { menu.setTab('cal'); calib.next(); } };
+
+// orange balls: where the rod tip touched each dot in this MR session
+const touchMarks = DOT_IDS.map(() => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.0015, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff8a2a, depthTest: false }));
+  m.renderOrder = 9; m.visible = false; scene.add(m);
+  return m;
+});
+function updateTouchMarks() {
+  DOT_IDS.forEach((i, k) => {
+    const p = reg.touched.get(i);
+    touchMarks[k].visible = !!p && renderer.xr.isPresenting;
+    if (p) touchMarks[k].position.fromArray(p);
+  });
+}
 
 /** Move the rod mount to the (smoothed) right grip. Call every frame in MR. */
 function updateRodMount(dt) {
@@ -126,23 +158,42 @@ function placeInFront(obj, fwd, left, down) {
 // ---------- headset panel (3 tabs, js/menu.js) ----------
 let panelDirty = false;
 const menu = makeMenu({
-  calib, debug,
+  calib, reg, debug,
   exit: () => xr.exit(),
   resetRod: () => resetRod(),
   toggleKnee: () => toggleKneeMR(),
-  kneeOn: () => kneeInMR,
+  kneeOn: () => !!(knee && knee.group.visible && renderer.xr.isPresenting),
+  kneeLook: () => (reg.T || kneeFloat ? S.settings.kneeLook : 'off'),
   adjusted: () => { rodSource = 'adjusted'; },
 });
 panel = menu.panel;
 panel.mesh.visible = false;
 scene.add(panel.mesh);
 
+/** Knee button: off -> see-through -> solid -> off. Not registered: the knee floats in front of me. */
 function toggleKneeMR() {
   if (!knee) return;
-  kneeInMR = !kneeInMR;
-  knee.group.visible = kneeInMR;
-  if (kneeInMR) placeInFront(knee.group, 0.45, 0, 0.3);
-  panel.draw();
+  const order = ['off', 'see', 'solid'];
+  if (!reg.T && !kneeFloat) {
+    kneeFloat = true;
+    if (S.settings.kneeLook === 'off') S.settings.kneeLook = 'see';
+    kneeToViewer(knee);
+    placeInFront(knee.group, 0.45, 0, 0.3);
+  } else {
+    S.settings.kneeLook = order[(order.indexOf(S.settings.kneeLook) + 1) % 3];
+    if (!reg.T && S.settings.kneeLook === 'off') kneeFloat = false;
+  }
+  S.changed();
+  applyKnee();
+}
+
+/** Show the knee in MR as set: registered (locked to the real knee) or floating. */
+function applyKnee() {
+  if (!knee || !renderer.xr.isPresenting) return;
+  const look = S.settings.kneeLook;
+  knee.group.visible = look !== 'off' && (!!reg.T || kneeFloat);
+  setKneeLook(knee, look === 'solid' ? 'solid' : 'see');
+  panelDirty = true;
 }
 
 // ---------- web page controls ----------
@@ -174,12 +225,20 @@ $('btnClearCal').onclick = () => {
   calib.reset();
   status('Calibration cleared.');
 };
+$('btnClearReg').onclick = () => {
+  if (!confirm('Clear the registration (the scan position on the real knee)? The dots on the scan are kept.')) return;
+  reg.dropAnchor();
+  S.settings.reg = S.defaults().reg;
+  S.changed();
+  reg.reset();
+  status('Registration cleared.');
+};
 $('btnExport').onclick = () => S.exportJSON();
 $('btnImport').onclick = () => $('fileImport').click();
 $('fileImport').onchange = async e => {
   const f = e.target.files[0];
   if (!f) return;
-  try { await S.importJSON(f); rodSource = 'imported'; calib.reset(); status('Settings imported.'); } catch (err) { status('Import failed: ' + err.message); }
+  try { await S.importJSON(f); rodSource = 'imported'; calib.reset(); reg.reset(); status('Settings imported.'); } catch (err) { status('Import failed: ' + err.message); }
   e.target.value = '';
 };
 
@@ -188,10 +247,22 @@ S.onChange(() => {
   refreshPageSliders();
   $('calinfo').textContent = calibText();
   xr.showModels(S.settings.showControllers);
+  if (landmarks) landmarks.refresh();
+  refreshRegInfo();
   panelDirty = true;
 });
 
 function status(text) { $('status').textContent = text; }
+
+/** Registration summary for the web page. */
+function refreshRegInfo() {
+  const r = S.settings.reg;
+  $('reginfo').textContent = r.has
+    ? `Registered ${r.date} (${r.method}): dot error ${r.rmsMM.toFixed(1)} mm RMS, worst ${r.maxMM.toFixed(1)} mm, ${r.n} dots.` +
+      (r.surfN ? ` Surface ${r.surfBeforeMM.toFixed(1)} → ${r.surfAfterMM.toFixed(1)} mm.` : '') +
+      ` Scan size check ${((r.scale - 1) * 100).toFixed(1)} %.${r.anchorId ? ' Anchor saved.' : ''}`
+    : 'Not registered yet: in MR use the panel tab "Register".';
+}
 
 /** Calibration summary for the web page. */
 function calibText() {
@@ -220,7 +291,9 @@ renderer.xr.addEventListener('sessionstart', () => {
   saved = { pos: camera.position.clone(), quat: camera.quaternion.clone(), fov: camera.fov };
   scene.background = null;            // passthrough: the real room shows behind
   controls.enabled = false;
-  if (knee) knee.group.visible = kneeInMR;
+  reg.sessionStart(renderer.xr.getSession());
+  kneeFloat = false;
+  applyKnee();
   panel.mesh.visible = true;
   poseFilter.reset();
   placeFrames = 10;                   // wait until the headset pose is known, then place the panel
@@ -233,8 +306,10 @@ renderer.xr.addEventListener('sessionend', () => {
   panel.mesh.visible = false;
   rodMount.visible = false;
   if (calib.isRecording()) calib.stop();
-  if (knee) { knee.group.visible = true; knee.group.position.set(0, 0, 0); knee.group.rotation.set(0, 0, 0); }
-  kneeInMR = false;
+  reg.sessionEnd();
+  updateTouchMarks();
+  if (knee) { knee.group.visible = true; kneeToViewer(knee); setKneeLook(knee, 'solid'); }
+  kneeFloat = false;
   if (saved) {
     camera.position.copy(saved.pos); camera.quaternion.copy(saved.quat);
     camera.fov = saved.fov; camera.zoom = 1;
@@ -263,6 +338,7 @@ function refreshDebug() {
   debug.set('rod', rod.mode === 'manual' ? `Rod ${Math.round(S.settings.rod.lengthM * 1000)} mm (sliders, ${rodSource})`
     : `Rod: tip ${Math.round(rod.leverM * 1000)} mm from grip (${rod.mode})`);
   debug.set('cal', calibSummary());
+  debug.set('reg', regSummary(inMR ? reg.statusText() : ''));
   const f = S.settings.filter;
   debug.set('filt', `Smoothing ${f.on ? `on · ${f.minCutoffHz.toFixed(1)} Hz · beta ${f.beta}` : 'off'}`);
   const s = knee && knee.sizeM;
@@ -284,8 +360,13 @@ async function start() {
   $('calinfo').textContent = calibText();
   xr.showModels(S.settings.showControllers);
 
+  reg.names = notes.names;
+  refreshRegInfo();
   knee = await loadKnee(KNEE_URL, f => { $('loadtext').textContent = `Loading knee… ${Math.round(f * 100)}%`; });
   scene.add(knee.group);
+  kneeToViewer(knee);
+  landmarks = new Landmarks({ knee, camera, dom: renderer.domElement, names: notes.names, ruler: notes.ruler });
+  landmarks.buildPage({ buttons: $('lmbuttons'), hint: $('lmhint'), scale: $('lmscale'), clear: $('btnLmClear') });
   frameKnee(camera, controls, knee.sizeM);
   $('loading').hidden = true;
 
@@ -304,9 +385,13 @@ async function start() {
       xr.update();                    // buttons, laser (the grips were updated by three.js just before)
       updateRodMount(dt);
       calib.update(time / 1000);      // records the raw grip while a calibration step runs
+      reg.update(time / 1000, renderer.xr.getFrame(), renderer.xr.getReferenceSpace()); // dots, surface, anchor
+      if (reg.T) { kneeToRoom(knee, reg.T); kneeFloat = false; } // locked to the real knee
+      if (knee.group.visible !== (S.settings.kneeLook !== 'off' && (!!reg.T || kneeFloat))) applyKnee();
+      updateTouchMarks();
       if (placeFrames > 0 && --placeFrames === 0) placeInFront(panel.mesh, 0.55, 0.28, 0.12);
-      // live numbers on the panel: redraw 10 times a second while recording
-      if (calib.isRecording() && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      // live numbers on the panel: redraw 10 times a second while recording, or on the Register tab
+      if ((calib.isRecording() || menu.tab() === 'reg') && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -322,5 +407,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, menu, poseFilter, S,
-  get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; }, debug };
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, menu, poseFilter, S, controls,
+  get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
+  get landmarks() { return landmarks; }, debug };

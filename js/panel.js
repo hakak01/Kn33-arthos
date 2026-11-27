@@ -10,6 +10,7 @@ export class Panel {
    *  pxPerM: canvas pixels per metre (higher = sharper, smaller text)
    *  items: [{type:'button'|'slider'|'label', x,y,w,h (px), label, active(), disabled(), onPress(), value(), onChange(v)}]
    *  label, color and bg may be functions. Labels with wrap:true break into lines (also at '\n').
+ *  Buttons with align:'left' are list rows: label on the left, `right` text (colour `rightColor`) on the right.
    */
   constructor({ width, height, items, pxPerM = 1000, bg = '#16252dee' }) {
     this.items = items;
@@ -130,8 +131,16 @@ export class Panel {
       c.stroke();
       c.fillStyle = '#ffffff';
       c.font = `${it.weight || 600} ${it.size || 32}px system-ui, sans-serif`;
-      c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(text(it), it.x + it.w / 2, it.y + it.h / 2 + 1);
+      c.textBaseline = 'middle';
+      if (it.align === 'left') {        // list row: text on the left, optional coloured text on the right
+        c.textAlign = 'left';
+        c.fillText(text(it), it.x + 14, it.y + it.h / 2 + 1);
+        const right = val(it.right);
+        if (right) { c.textAlign = 'right'; c.fillStyle = val(it.rightColor) || '#c8d8dc'; c.fillText(right, it.x + it.w - 14, it.y + it.h / 2 + 1); }
+      } else {
+        c.textAlign = 'center';
+        c.fillText(text(it), it.x + it.w / 2, it.y + it.h / 2 + 1);
+      }
       c.globalAlpha = 1;
     }
     this.texture.needsUpdate = true;
