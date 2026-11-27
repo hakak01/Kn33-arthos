@@ -5,7 +5,7 @@ Fixed on a board at 90 degrees flexion.
 Scan: knee.glb (KIRI Engine Photo Scan, rescaled to true size in KIRI).
 
 Arthroscope: rod fixed to the RIGHT Quest 3 controller.
-Controller to rod tip length = ___ mm
+Controller to rod tip length = 120 mm
 Thumbstick = light post (rotates the 30 degree lens).
 
 LANDMARKS (each marked with a pencil dot on the real knee)
@@ -19,7 +19,7 @@ Tibia:
   6 = Medial condyle of tibia
   7 = Tibial tubercle
 
-Pencil dots that show in the scan texture: ___ (write the numbers)
+Pencil dots that show in the scan texture: 1,2,3,4,5,6,7
 
 SCALE CHECK (real distance measured with a ruler, used in KIRI Measure/Rescale)
-  Point 1 to point 2 = ___ mm
+  Point 1 to point 2 = 50 mm
