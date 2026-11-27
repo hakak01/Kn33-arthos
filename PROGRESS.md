@@ -54,7 +54,8 @@
 **Real Quest 3 results (user)**
 - Run 1 (bottle cap): tip 4.61 mm RMS, direction 1.45°, tip at (55, −38, −169) mm from grip. Cap too flat: tip slid.
 - Run 2 (recalibrated): tip 2.04 mm RMS, direction 1.47°, tip at (52, −45, −168) mm from grip.
-- The tip moved 7.7 mm between run 1 and run 2: repeatability not yet confirmed. Wander test result not yet reported.
+- The tip moved 7.7 mm between run 1 and run 2: repeatability not yet confirmed.
+- Wander test after run 2: max 2.5 mm (target < 2 mm; "max" is the single worst frame). Accepted for now; go on to step 3.
 
 **Open problems**
 - Tip RMS 2.0 mm is above the 1.5 mm target. Check repeatability (a 3rd run) and the wander test before step 3.
