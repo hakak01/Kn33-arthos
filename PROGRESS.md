@@ -51,8 +51,14 @@
   tip sphere on the cap (< 1 mm), drawn rod direction 0.0°, wander 1.0 mm (smoothing off) / 0.6 mm (on),
   saved, reload, export, clear, import, no page errors.
 
+**Real Quest 3 results (user)**
+- Run 1 (bottle cap): tip 4.61 mm RMS, direction 1.45°, tip at (55, −38, −169) mm from grip. Cap too flat: tip slid.
+- Run 2 (recalibrated): tip 2.04 mm RMS, direction 1.47°, tip at (52, −45, −168) mm from grip.
+- The tip moved 7.7 mm between run 1 and run 2: repeatability not yet confirmed. Wander test result not yet reported.
+
 **Open problems**
-- Not tested on the real headset yet: real tracking noise, the bottle cap and tube, panel readability, FPS.
+- Tip RMS 2.0 mm is above the 1.5 mm target. Check repeatability (a 3rd run) and the wander test before step 3.
+- Not yet reported: panel readability, FPS.
 - Thresholds (15° swing, 60° twist, 2 mm wander) may need tuning after the first real runs.
 
 ## Next step: Session 3 — landmark picking + registration
