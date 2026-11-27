@@ -19,9 +19,9 @@
   If you measured 120 mm from the front, the virtual tip may stop short. Fix it with Length or Shift.
 - Settings are saved automatically in localStorage. Export/Import JSON move them between devices.
 
-**Not tested yet:** on the real Quest 3 (needs you). In particular:
-- Does the rod's default direction (grip −Z, "forward out of the fist") match how you fixed the real rod?
-- Is the panel text easy to read?
+**Tested on the real Quest 3 by the user:** works. The rod is fixed ALONG THE HANDLE and comes out of the FRONT.
+The default direction did not match: the virtual rod needed both Turn and Tilt (plus Shift/Length) to lie on the real rod.
+Waiting for the user's slider values (or exported JSON), to use as the new defaults.
 
 **Notes**
 - The rod starts at the controller's grip point (middle of the handle). Length = grip point to tip.
@@ -31,5 +31,5 @@
 - Pivot calibration: keep the tip in a small dimple and rock the controller. Solve for the tip offset and show the RMS error in mm.
 - Axis calibration: spin the rod inside a tube and fit the rod axis.
 - Save the result in settings (replaces the manual sliders). Show the tip error in mm.
-- Before session 2: write down how the rod is fixed to the controller (along the handle? out of the front?).
+- Rod mount (from the user): along the handle, out of the front. Use this as the starting guess for calibration.
 - For session 3: landmarks.txt says dots 1–7 all show in the scan texture, and point 1 to point 2 = 50 mm (scale check).

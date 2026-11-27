@@ -20,7 +20,7 @@ The user is a surgeon with no coding experience. Use simple English. Explain any
 
 ## Fixed v1 setup
 - Sawbones knee (femur + tibia tied with ropes) fixed on a board at 90° flexion.
-- Real rod on the RIGHT controller = arthroscope. Right thumbstick X rotates the 30° lens (light post).
+- Real rod on the RIGHT controller (fixed along the handle, out of the front) = arthroscope. Right thumbstick X rotates the 30° lens (light post).
 - Scan: models/knee.glb, true scale in metres (KIRI Engine). Size about 98 × 150 × 187 mm, 40k triangles.
 - User notes: landmarks.txt (rod length, landmarks 1–7, scale check). The app reads the rod length line.
 - Quest buttons in code: buttons[0] trigger, [1] grip, [3] stick press, [4] A/X, [5] B/Y; axes[2], axes[3] stick.
