@@ -48,7 +48,7 @@ Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 - reg.test.cjs (IWER): all pass. Point refine after a poor dot fit (2 mm touch errors, knee 1.2 mm / 2.75° off):
   34 points (18 femur, 16 tibia), "Undo point", mean 1.5 → 0.1 mm, femur 0.1 / tibia 0.1 mm, knee back within 1 mm
   of the truth; saved, survives reload / export / import, anchor restore.
-- scope.test.cjs: all pass (camera on the tip, 30° view, light post, monitor). mr.test.cjs: see below.
+- scope.test.cjs and mr.test.cjs: all pass (camera on the tip, 30° view, light post, monitor; calibration 0.52 mm).
 - Node: sdf.test, calibmath, regmath, parts.test.mjs: all pass.
 - Speed: one SDF lookup 0.075 µs in Node; the stop rule needs ~100 per frame (≈ 0.01 ms). File parse 3 ms.
 - Real Quest 3: NOT yet tested.
