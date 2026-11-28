@@ -1,6 +1,6 @@
 # Progress
 
-**Status (28 Nov 2026, end of session): v6.0 on the branch.** Sessions 1–5a done. REALISM PLAN (SPEC.md) Phase 1
+**Status (28 Nov 2026, end of session): v6.0 on the branch, pull request #1 to main open.** Sessions 1–5a done. REALISM PLAN (SPEC.md) Phase 1
 "stop rule" BUILT: the scope lens never enters bone; joint SDF; closed bones; point refine; joint envelope; debug
 overlay. Waiting for the user's Quest test of v6.0; then Phase 2 (atlas knee).
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
@@ -223,6 +223,7 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
 - Tests: parts.test.cjs with the 13 parts: all pass (Photo view; scope tip 1.41 mm outside the bone).
 
 ## Next step
+0. Pull request #1 (branch ccr-db570e1b-bd0cvj -> main) opened 28 Nov 2026: the user merges it so GitHub Pages serves v6.0.
 1. On the Quest (v6.0): test Phase 1 (steps in the session message / SPEC.md Phase 1): calibrate, dots, point refine,
    debug overlay, push the scope into bone, envelope. Report the numbers (point refine femur/tibia mm).
 2. Then REALISM PLAN Phase 2: atlas knee (Open Knee(s)). Read SPEC.md REALISM PLAN Phase 2 only.
