@@ -1,5 +1,5 @@
 // Rod calibration in MR, step by step. Uses the RAW right-grip pose (not the smoothed one).
-// Step 1 Rod tip: tip in a bottle cap, swing the controller in a cone (pivot calibration).
+// Step 1 Rod tip: tip in a small dent (or a bottle cap), swing the controller in a cone (pivot calibration).
 // Step 2 Rod direction: rod in a short still tube, twist it around its own axis.
 // Then: Wander test: tip on a pencil dot, tilt around it, see how far the tip sphere moves.
 // Right trigger = start / stop recording. A = accept / next. The thumbstick is not used (light post).
@@ -14,9 +14,9 @@ const WANDER_GOOD_MM = 2, WANDER_OK_MM = 3, WANDER_MIN_TILT = 15;
 export const COLORS = { good: '#3fe07a', ok: '#ffc04d', bad: '#ff6b6b', info: '#9fe0ff', text: '#e6eef2' };
 
 const INSTRUCTIONS = {
-  tip: ['1. Rest the rod tip in the bottle cap.',
+  tip: ['1. Rest the rod tip in a small dent (or a bottle cap).',
         '2. Press the RIGHT TRIGGER to start.',
-        '3. Swing the controller in a wide cone for about 10 s. Keep the tip in the cap.',
+        '3. Swing the controller in a wide cone for about 10 s. Keep the tip in the dent.',
         '4. Press the trigger again to stop.'],
   axis: ['1. Put the rod through the short tube. Hold the tube still.',
          '2. Press the RIGHT TRIGGER to start.',

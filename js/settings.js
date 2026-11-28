@@ -39,7 +39,8 @@ export function defaults() {
       rmsMM: 0, maxMM: 0, n: 0,       // dot fit error
       errMM: [-1, -1, -1, -1, -1, -1, -1], // per dot, -1 = not used
       scale: 1,                       // scan size check (room / scan), not applied
-      surfBeforeMM: 0, surfAfterMM: 0, surfN: 0,
+      surfBeforeMM: 0, surfAfterMM: 0, surfN: 0,  // point refine: mean distance of the touched points to the bone, before → after
+      surfFemurMM: -1, surfTibiaMM: -1,             // point refine: mean after, femur points / tibia points (-1 = none)
       date: '',
       anchorId: '',                   // saved Quest anchor at the knee (empty = none)
       relP: [0, 0, 0], relQ: [0, 0, 0, 1], // scan pose relative to that anchor
@@ -53,6 +54,10 @@ export function defaults() {
       postDeg: 0,                     // light post, clockwise seen from behind the scope, 0 = up (12 o'clock)
       fovDeg: 100,                    // lens field of view (whole circle)
       lightPct: 100,                  // tip light brightness
+      // Phase 1 stop rule (js/sdf.js): the lens stays 0.5 mm outside bone; the view stays inside the joint
+      menisciStop: true,              // the menisci (real silicone) also stop the lens
+      envelopeMM: 15,                 // joint envelope: the lens stays within this distance of bone
+      debug: false,                   // debug overlay on the monitor
       // monitor pose: rel 'knee' = in the scan frame (comes back with the registration), 'room' = MR floor frame
       monitor: { has: false, rel: 'room', p: [0, 0, 0], q: [0, 0, 0, 1], widthM: 0.6 },
     },

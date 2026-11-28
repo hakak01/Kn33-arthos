@@ -1,7 +1,9 @@
 // Registration in MR: put the scan exactly on the real knee.
 // 1. Touch pencil dots 1–7 with the calibrated rod tip (right trigger; the tip is averaged over 0.5 s).
 // 2. Rigid fit (Horn, no scaling): error per dot and RMS in mm. The scan locks onto the real knee.
-// 3. Optional surface refine: slide the tip over bare bone, ICP, keep it or go back to the dots-only fit.
+// 3. Point refine (Phase 1): touch 30–40 points on condyles, trochlea and plateau (trigger each, 0.5 s still);
+//    ICP onto the scanned bone surfaces the scope shows (femur, tibia, patella parts, placed on knee.glb = today's
+//    90° setup); mean error before → after, femur and tibia points separately; keep it or go back to the dots fit.
 // 4. Saved in localStorage, plus a Quest anchor at the knee so the next MR session finds the same place.
 // Uses the RAW right-grip pose (not the smoothed one), like the calibration.
 import * as THREE from 'three';
@@ -13,8 +15,8 @@ import { COLORS } from './calibration.js';
 const TRIM_S = 0.15;          // ignore the trigger-press jolt
 const HOLD_S = 0.5;           // then average the tip this long
 const STILL_MM = 1.5;         // the tip must stay within this while averaging
-const SURF_STEP_M = 0.002;    // surface refine: keep a point every 2 mm of tip travel
-const SURF_MAX = 3000, SURF_MAX_S = 90;
+const PTS_MIN = 20;           // point refine: fit from 20 points (aim for 30–40)
+const MOVED_MM = 1;           // femur and tibia points differ more than this: the knee may have moved on the board
 const GOOD_MM = 2, OK_MM = 3; // colours: green < 2 mm, yellow < 3 mm, red ≥ 3 mm
 export const errColor = e => (e < GOOD_MM ? COLORS.good : e < OK_MM ? COLORS.ok : COLORS.bad);
 
@@ -35,6 +37,7 @@ export class Registrar {
    * @param o.rawGrip  () => right grip { position, quaternion } or null
    * @param o.tipLocal (v) => rod tip in the grip frame (calibrated)
    * @param o.closest  (p) => nearest scan-surface point to scan point p (arrays, metres)
+   * @param o.boneOf   (p) => 'femur' | 'tibia' | 'patella' | '' for scan point p (point counter, per-bone error)
    * @param o.names    names of dots 1–7
    * @param o.haptic   (intensity, ms) => vibrate the right controller
    * @param o.onChange () => redraw the panel
@@ -51,7 +54,7 @@ export class Registrar {
   // ---------- state ----------
   startOver(quiet) {
     this.step = settings.reg.has && quiet ? 'result' : 'dots';
-    this.phase = 'ready';   // 'ready' | 'hold' (averaging a dot) | 'rec' (surface points)
+    this.phase = 'ready';   // 'ready' | 'hold' (averaging the tip: a dot or a refine point)
     this.touched = new Map(); this.skipped = new Set();
     this.cur = this.firstOpen();
     this.surf = []; this.refine = null; this.msg = ''; this.msgColor = COLORS.info;
@@ -87,9 +90,11 @@ export class Registrar {
       this.phase = 'hold'; this.t0 = null; this.samples = [];
       this.say(`Hold still… recording dot ${this.cur}`, COLORS.info);
       this.haptic(0.4, 40);
-    } else if (this.step === 'surface' || this.step === 'refined') {
-      if (this.phase === 'rec') this.stopSurface();
-      else { this.step = 'surface'; this.phase = 'rec'; this.surf = []; this.t0 = null; this.refine = null; this.haptic(0.6, 80); this.say('', COLORS.info); }
+    } else if ((this.step === 'surface' || this.step === 'refined') && this.phase === 'ready') {
+      if (this.step === 'refined') { this.step = 'surface'; this.surf = []; this.refine = null; }   // again: new points
+      this.phase = 'hold'; this.t0 = null; this.samples = [];
+      this.say(`Hold still… recording point ${this.surf.length + 1}`, COLORS.info);
+      this.haptic(0.4, 40);
     }
     this.onChange();
   }
@@ -99,7 +104,12 @@ export class Registrar {
     if (this.step === 'dots') this.solveDots();
     else if (this.step === 'result') this.surfaceMode();
     else if (this.step === 'refined' && this.refine && this.refine.ok) this.keepRefined();
-    else if (this.step === 'surface') { this.step = 'result'; this.onChange(); }
+    else if (this.step === 'surface') {
+      if (this.surf.length >= PTS_MIN) this.fitPoints();
+      else if (!this.surf.length) this.step = 'result';
+      else this.say(`Need at least ${PTS_MIN} points (have ${this.surf.length}).`, COLORS.ok);
+      this.onChange();
+    }
   }
 
   /** Touch a dot again (a row on the panel, or "Redo previous"). */
@@ -111,6 +121,12 @@ export class Registrar {
   }
 
   redoPrev() {
+    if (this.step === 'surface' && !this.isBusy()) {   // point refine: drop the last point
+      const p = this.surf.pop();
+      if (p) this.say(`Point ${this.surf.length + 1} removed.`, COLORS.info);
+      this.onChange();
+      return;
+    }
     const done = [...this.touched.keys()];
     if (done.length) this.selectDot(done[done.length - 1]);
   }
@@ -160,24 +176,51 @@ export class Registrar {
     this.onChange();
   }
 
-  stopSurface() {
-    this.phase = 'ready';
-    this.haptic(0.6, 80);
+  /** ICP of the touched points onto the bone surfaces (dots kept at 20 % weight). */
+  fitPoints() {
     const { P, Q } = this.pairs();
     const t0 = performance.now();
     const r = icp(this.surf, this.closest, this.T, { P, Q });
     r.ms = performance.now() - t0;
+    if (r.ok) {                                  // mean error of the femur points and of the tibia points, after
+      const by = { femur: [], tibia: [] };
+      for (const q of this.surf) {
+        const p = applyInv(r.T, q), c = this.closest(p), d = Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+        const b = this.boneOf(p);
+        if (by[b] && d <= 0.005) by[b].push(d * 1000);
+      }
+      const mean = a => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : -1);
+      r.femurMM = mean(by.femur); r.tibiaMM = mean(by.tibia); r.nFemur = by.femur.length; r.nTibia = by.tibia.length;
+      r.moved = r.nFemur >= 5 && r.nTibia >= 5 && Math.abs(r.femurMM - r.tibiaMM) > MOVED_MM;
+    }
     this.refine = r;
     this.step = 'refined';
-    if (!r.ok) this.say(r.reason, COLORS.bad);
-    else this.say('', COLORS.info);
+    this.haptic(1, 120);
+    this.say(r.ok ? '' : r.reason, r.ok ? COLORS.info : COLORS.bad);
+  }
+
+  /** A refine point was recorded (room point). */
+  addPoint(c) {
+    this.surf.push(c.toArray());
+    const b = this.boneOf(applyInv(this.T, c.toArray()));
+    this.haptic(0.8, 60);
+    this.say(`Point ${this.surf.length} recorded${b ? ` (${b})` : ''}.`, COLORS.good);
+    this.onChange();
+  }
+
+  /** Touched points per bone (with the current fit), e.g. "femur 12 · tibia 9". */
+  pointCount() {
+    const n = {};
+    for (const q of this.surf) { const b = this.boneOf(applyInv(this.T, q)) || 'other'; n[b] = (n[b] || 0) + 1; }
+    return Object.entries(n).map(([k, v]) => `${k} ${v}`).join(' · ') || 'none yet';
   }
 
   keepRefined() {
     const r = this.refine, { ids } = this.pairs();
     const errMM = DOT_IDS.map(i => { const k = ids.indexOf(i); return k < 0 || !r.dots ? -1 : +r.dots.errMM[k].toFixed(2); });
-    this.accept(r.T, { method: 'dots + surface', rmsMM: r.dots ? +r.dots.rmsMM.toFixed(2) : 0, maxMM: r.dots ? +r.dots.maxMM.toFixed(2) : 0,
-      n: ids.length, errMM, surfBeforeMM: +r.beforeMM.toFixed(2), surfAfterMM: +r.afterMM.toFixed(2), surfN: r.used });
+    this.accept(r.T, { method: 'dots + points', rmsMM: r.dots ? +r.dots.rmsMM.toFixed(2) : 0, maxMM: r.dots ? +r.dots.maxMM.toFixed(2) : 0,
+      n: ids.length, errMM, surfBeforeMM: +r.beforeMeanMM.toFixed(2), surfAfterMM: +r.afterMeanMM.toFixed(2), surfN: r.used,
+      surfFemurMM: +r.femurMM.toFixed(2), surfTibiaMM: +r.tibiaMM.toFixed(2) });
     this.refine = null; this.step = 'result';
     this.say('Refined fit kept and saved.', COLORS.good);
     this.onChange();
@@ -265,7 +308,6 @@ export class Registrar {
   update(timeS, frame, refSpace) {
     this.updateAnchor(frame, refSpace);
     if (this.phase === 'hold') this.updateHold(timeS);
-    else if (this.phase === 'rec') this.updateSurface(timeS);
     if (!this.lastLive || timeS - this.lastLive > 0.1) { this.lastLive = timeS; this.updateLive(); }
   }
 
@@ -279,22 +321,13 @@ export class Registrar {
     const c = this.samples.reduce((s, v) => s.add(v), new THREE.Vector3()).divideScalar(this.samples.length);
     const moveMM = Math.max(...this.samples.map(v => v.distanceTo(c))) * 1000;
     if (moveMM > STILL_MM) { this.say(`The tip moved ${moveMM.toFixed(1)} mm. Hold still and press again.`, COLORS.bad); this.haptic(1, 300); this.onChange(); return; }
+    if (this.step === 'surface') { this.addPoint(c); return; }
     const i = this.cur;
     this.touched.set(i, c.toArray());
     this.haptic(0.8, 60);
     this.cur = this.firstOpen(i);
     this.say(`Dot ${i} recorded (still within ${moveMM.toFixed(1)} mm).`, COLORS.good);
     if (!this.cur) this.solveDots(); else this.onChange();
-  }
-
-  updateSurface(timeS) {
-    if (this.t0 === null) this.t0 = timeS;
-    const tip = this.rawTip();
-    if (tip && timeS - this.t0 > TRIM_S) {
-      const last = this.surf[this.surf.length - 1];
-      if (!last || Math.hypot(tip.x - last[0], tip.y - last[1], tip.z - last[2]) >= SURF_STEP_M) this.surf.push(tip.toArray());
-    }
-    if (this.surf.length >= SURF_MAX || timeS - this.t0 > SURF_MAX_S) { this.stopSurface(); this.onChange(); }
   }
 
   /** Live line: tip to bone surface, and to the nearest dot. */
@@ -346,19 +379,21 @@ export class Registrar {
     } else if (this.step === 'result') {
       v.title = `Registered · ${r.method}`;
       v.text = `${this.statusText()}.\nTouch the bone anywhere: the live line shows how far the tip is from the scan surface.`;
-      v.a = 'Surface refine (A)';
+      v.a = 'Point refine (A)';
     } else if (this.step === 'surface') {
-      v.title = 'Surface refine';
-      v.text = this.phase === 'rec' ? `Recording: ${this.surf.length} points. Slide the tip slowly over bare bone, many areas, both bones. Trigger = stop.`
-        : 'Press the trigger, then slide the tip slowly over bare bone for about 20 s (femur and tibia, not the ropes). Trigger again to stop.';
-      v.trig = this.phase === 'rec' ? 'Stop (trigger)' : 'Start (trigger)';
-      v.a = this.phase === 'rec' ? '' : 'Back (A)';
+      const n = this.surf.length;
+      v.title = `Point refine · ${n} points`;
+      v.text = `Touch bare bone, hold still, press the trigger: one point each. Spread 30–40 points over both condyles, ` +
+        `the trochlea and both sides of the plateau. Now: ${this.pointCount()}.`;
+      v.trig = this.phase === 'hold' ? 'Hold still…' : `Record point ${n + 1}`;
+      v.a = n >= PTS_MIN ? `Fit ${n} points (A)` : n ? '' : 'Back (A)';
     } else if (this.step === 'refined') {
       const f = this.refine;
-      v.title = 'Surface refine result';
+      v.title = 'Point refine result';
       if (f && f.ok) {
-        const dots = f.dots ? `Dots RMS ${r.rmsMM.toFixed(1)} → ${f.dots.rmsMM.toFixed(1)} mm` : '';
-        v.text = `Surface error ${f.beforeMM.toFixed(1)} → ${f.afterMM.toFixed(1)} mm (${f.used} of ${f.n} points)\n${dots}\n` +
+        const mm = x => (x < 0 ? '—' : `${x.toFixed(1)} mm`);
+        v.text = `Mean error ${f.beforeMeanMM.toFixed(1)} → ${f.afterMeanMM.toFixed(1)} mm (${f.used} of ${f.n} points)\n` +
+          `Femur points ${mm(f.femurMM)} · tibia points ${mm(f.tibiaMM)}${f.moved ? ' → knee moved on the board?' : ''}\n` +
           `The scan moved ${f.moveMM.toFixed(1)} mm, turned ${f.turnDeg.toFixed(1)}°.`;
         v.a = 'Keep refined (A)';
       } else v.text = f ? f.reason : '';
@@ -366,7 +401,7 @@ export class Registrar {
     }
     if (r.has && this.step !== 'dots') {
       v.result = `Dot error RMS ${r.rmsMM.toFixed(1)} mm · worst ${r.maxMM.toFixed(1)} mm · ${r.n} dots` +
-        (r.surfN ? `\nSurface ${r.surfBeforeMM.toFixed(1)} → ${r.surfAfterMM.toFixed(1)} mm (${r.surfN} pts)` : '') +
+        (r.surfN ? `\nPoints mean ${r.surfBeforeMM.toFixed(1)} → ${r.surfAfterMM.toFixed(1)} mm (${r.surfN} pts)` : '') +
         `\nScan size check ${((r.scale - 1) * 100).toFixed(1)} % (not applied) · ${r.date}`;
       v.resultColor = errColor(r.rmsMM);
     }

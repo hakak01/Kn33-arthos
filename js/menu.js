@@ -1,7 +1,8 @@
 // The headset panel ("MR menu"): 6 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
 //  Calibrate:  big step-by-step instructions, live numbers, result, buttons.
-//  Register:   touch dots 1–7, fit, error per dot, surface refine, knee look.
-//  Scope:      arthroscope view (light post, lens, field of view, light) and the OR monitor.
+//  Register:   touch dots 1–7, fit, error per dot, point refine (30–40 touched points, ICP), knee look.
+//  Scope:      arthroscope view (light post, lens, field of view, light), OR monitor, stop rule (Phase 1):
+//              debug overlay, menisci stop the lens, joint envelope size.
 //  Parts:      inside parts from the second scan: show/hide, use in the scope, patella placed by hand.
 //  Smooth:     One Euro filter on/off and its two settings, debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
@@ -38,6 +39,7 @@ export function fmtParam(p, obj) {
 export const SCOPE_PARAMS = [
   { label: 'Field of view', unit: '°', min: 60, max: 120, step: 5, get: s => s.fovDeg, set: (s, v) => { s.fovDeg = v; } },
   { label: 'Light', unit: '%', min: 20, max: 300, step: 10, get: s => s.lightPct, set: (s, v) => { s.lightPct = v; } },
+  { label: 'Joint envelope', unit: 'mm', min: 5, max: 25, step: 1, get: s => s.envelopeMM, set: (s, v) => { s.envelopeMM = v; } },
   { label: 'Monitor width', unit: 'mm', min: 300, max: 1200, step: 50,
     get: s => s.monitor.widthM * 1000, set: (s, v) => { s.monitor.widthM = v / 1000; } },
 ];
@@ -117,10 +119,10 @@ export function makeMenu(ctx) {
       disabled: () => !rv().trig, active: () => reg.isBusy(), onPress: () => reg.trigger() },
     { type: 'button', x: 305, y: 712, w: 275, h: 68, size: 28, weight: 700, label: () => rv().a || '—',
       disabled: () => !rv().a, onPress: () => reg.next() },
-    { type: 'button', x: 20, y: 790, w: 180, h: 58, size: 23, label: 'Redo previous', onPress: () => reg.redoPrev() },
+    { type: 'button', x: 20, y: 790, w: 180, h: 58, size: 23, label: () => (reg.step === 'surface' ? 'Undo point' : 'Redo previous'), onPress: () => reg.redoPrev() },
     { type: 'button', x: 210, y: 790, w: 180, h: 58, size: 23, label: 'Skip this dot', disabled: () => reg.step !== 'dots' || !reg.cur, onPress: () => reg.skip() },
     { type: 'button', x: 400, y: 790, w: 180, h: 58, size: 23, label: 'Start over', onPress: () => reg.startOver() },
-    { type: 'button', x: 20, y: 856, w: 180, h: 58, size: 23, label: 'Surface refine', disabled: () => !reg.T, onPress: () => reg.surfaceMode() },
+    { type: 'button', x: 20, y: 856, w: 180, h: 58, size: 23, label: 'Point refine', disabled: () => !reg.T, onPress: () => reg.surfaceMode() },
     { type: 'button', x: 210, y: 856, w: 180, h: 58, size: 23, label: () => `Knee: ${LOOK[ctx.kneeLook()]}`, active: ctx.kneeOn, onPress: ctx.toggleKnee },
     { type: 'button', x: 400, y: 856, w: 180, h: 58, size: 23, label: 'Keep dots fit', disabled: () => reg.step !== 'refined', onPress: () => reg.keepDotsOnly() },
   ];
@@ -146,9 +148,13 @@ export function makeMenu(ctx) {
     { type: 'button', x: 20, y: 446, w: 560, h: 50, size: 23,
       label: () => `Lens looks ${sc().lensAway ? 'AWAY from' : 'TOWARD'} the light post`, onPress: toggleScope('lensAway') },
     { type: 'label', x: 24, y: 502, w: 552, h: 28, size: 20, color: '#8fa6b2', label: () => ctx.monitorText() },
+    { type: 'button', x: 20, y: 536, w: 275, h: 46, size: 22, label: () => `Debug overlay: ${sc().debug ? 'ON' : 'off'}`,
+      active: () => sc().debug, onPress: toggleScope('debug') },
+    { type: 'button', x: 305, y: 536, w: 275, h: 46, size: 22, label: () => `Menisci stop lens: ${sc().menisciStop ? 'ON' : 'off'}`,
+      active: () => sc().menisciStop, onPress: toggleScope('menisciStop') },
   ];
   SCOPE_PARAMS.forEach((p, i) => {
-    const y = 568 + i * 80;
+    const y = 624 + i * 78;
     scopeItems.push(
       { type: 'button', x: 20, y, w: 64, h: 44, label: '−', onPress: () => setScopeParam(p, p.get(sc()) - p.step) },
       { type: 'slider', x: 100, y, w: 400, h: 44, label: () => `${p.label}  ${fmtParam(p, sc())}`,
@@ -156,7 +162,6 @@ export function makeMenu(ctx) {
       { type: 'button', x: 516, y, w: 64, h: 44, label: '+', onPress: () => setScopeParam(p, p.get(sc()) + p.step) },
     );
   });
-  scopeItems.push(...debugLines(792, 4));
 
   // ---------- Parts tab (inside parts from the second scan) ----------
   const pt = () => S.settings.parts, parts = ctx.parts;

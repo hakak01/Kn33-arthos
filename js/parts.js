@@ -2,15 +2,22 @@
 // Made by tools/parts/build.mjs into models/parts/*.glb + manifest.json, already in knee.glb's scan frame,
 // so they follow the knee registration exactly like knee.glb does (they hang in the scope's kneeWrap).
 // Two looks in the scope: plain colours, or "Photo" = the inside scan's own photo texture (realism is session 5b).
-// Each part has a BVH so the scope tip can stop at its surface (js/scope.js). Each part can be hidden; the patella can be nudged by hand
-// (offset saved in settings.parts.patella, in the scan frame; the sliders work in room axes).
+// Phase 1: bones are closed meshes (tools/parts/sdf.mjs): front faces drawn normally, back faces (seen only from inside
+// a bone) in flat opaque bone colour. The stop rule uses the joint SDF (js/sdf.js, loaded here). The point refine
+// (js/registration.js) uses closestBone(): the scanned bone surfaces only, not the guessed hole patches.
+// Each part can be hidden; the patella can be nudged by hand (offset saved in settings.parts.patella, in the scan frame;
+// the sliders work in room axes; the patella's SDF field follows it through patInv).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { settings } from './settings.js';
 import { SCOPE_LAYER } from './scope.js';
+import { loadSDF } from './sdf.js';
 
 const BASE = 'models/parts/';
+const TOUCH = ['femur', 'tibia', 'patella'];   // bones the rod tip can touch (point refine)
+const INSIDE = 0x9c8d70;                       // fail-safe colour of the inside of a bone
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
+const hit = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
 
 export class Parts {
   constructor() {
@@ -20,6 +27,9 @@ export class Parts {
     this.meshes = {};                   // key -> mesh
     this.patCentre = new THREE.Vector3();
     this.photoMaps = {};                // one shared photo texture per scan ('open', 'knee')
+    this.touch = {};                    // key -> geometry of the scanned bone surface only (with a BVH)
+    this.sdf = null;                    // joint SDF (js/sdf.js), if the manifest has one
+    this.patInv = new THREE.Matrix4();  // scan frame -> the patella's own (build) frame
   }
 
   /** Load manifest + part files. Resolves false if there are no parts (the scope then shows the plain bone). */
@@ -35,16 +45,29 @@ export class Parts {
       gltf.scene.traverse(o => { if (o.isMesh && !src) src = o; });
       const geo = src.geometry;
       geo.computeVertexNormals();                 // smooth shading (the scan has no normals)
-      if (geo.computeBoundsTree) geo.computeBoundsTree();   // fast ray tests: the scope tip stops at the surface
-      const colour = new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.5, metalness: 0, side: THREE.DoubleSide });
+      if (TOUCH.includes(p.key) && geo.index && geo.computeBoundsTree) {   // scanned triangles only (patches come last)
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', geo.attributes.position);
+        g.setIndex(new THREE.BufferAttribute(geo.index.array.slice(0, (p.closed ? p.capStart : geo.index.count / 3) * 3), 1));
+        g.computeBoundsTree();
+        this.touch[p.key] = g;
+      }
+      const side = p.closed ? THREE.FrontSide : THREE.DoubleSide;   // closed bone: the inside is drawn separately
+      const colour = new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.5, metalness: 0, side });
       // all parts use the same inside-scan photo: keep ONE copy (11 copies would fill the Quest's memory)
       // (one per scan: parts made from knee.glb carry knee.glb's photo)
       let map = src.material.map || null;
       const scan = p.photo || 'open', shared = this.photoMaps[scan];
       if (map && shared) { map.dispose(); if (map.image && map.image.close) map.image.close(); map = shared; }
       else if (map) this.photoMaps[scan] = map;
-      const photo = map ? new THREE.MeshStandardMaterial({ map, roughness: 0.45, metalness: 0, side: THREE.DoubleSide }) : colour;
+      const photo = map ? new THREE.MeshStandardMaterial({ map, roughness: 0.45, metalness: 0, side }) : colour;
       const mesh = new THREE.Mesh(geo, colour);
+      if (p.closed) {                             // fail-safe: from inside a bone you see flat opaque bone colour
+        const inside = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: INSIDE, side: THREE.BackSide }));
+        inside.matrixAutoUpdate = false;
+        mesh.add(inside);
+        mesh.userData.inside = inside;
+      }
       mesh.userData.looks = { colour, photo };
       mesh.name = p.key;
       mesh.matrixAutoUpdate = false;
@@ -53,8 +76,24 @@ export class Parts {
       if (p.key === 'patella') { geo.computeBoundingBox(); geo.boundingBox.getCenter(this.patCentre); }
       if (onProgress) onProgress(++k / this.manifest.parts.length);
     }
+    if (this.manifest.sdf) this.sdf = await loadSDF(BASE + this.manifest.sdf.file).catch(err => { console.warn('SDF not loaded', err); return null; });
     this.apply();
     return true;
+  }
+
+  /** Nearest point on the scanned bone surfaces (femur, tibia, patella) to scan point p: { p, d, key }, or null. */
+  closestBone(p) {
+    let best = null;
+    for (const [key, g] of Object.entries(this.touch)) {
+      v.fromArray(p);
+      if (key === 'patella') v.applyMatrix4(this.patInv);
+      g.boundsTree.closestPointToPoint(v, hit);
+      if (best && hit.distance >= best.d) continue;
+      const c = hit.point.clone();
+      if (key === 'patella') c.applyMatrix4(this.meshes.patella.matrix);
+      best = { p: c.toArray(), d: hit.distance, key };
+    }
+    return best;
   }
 
   /** Read settings.parts: which parts show, in the scope and/or the room view, patella offset. */
@@ -64,6 +103,7 @@ export class Parts {
       const on = s.show[key] !== false;
       mesh.material = s.photo ? mesh.userData.looks.photo : mesh.userData.looks.colour;
       mesh.layers.mask = on ? ((s.useInScope ? 1 << SCOPE_LAYER : 0) | (s.room ? 1 : 0)) : 0;  // layer 0 = room view
+      if (mesh.userData.inside) mesh.userData.inside.layers.mask = mesh.layers.mask;
     }
     const pat = this.meshes.patella;
     if (pat) {
@@ -73,6 +113,7 @@ export class Parts {
         .premultiply(new THREE.Matrix4().makeRotationFromQuaternion(q.fromArray(P.q).normalize()))
         .premultiply(new THREE.Matrix4().makeTranslation(c.x + P.offM[0], c.y + P.offM[1], c.z + P.offM[2]));
       pat.matrixWorldNeedsUpdate = true;
+      this.patInv.copy(pat.matrix).invert();
     }
   }
 

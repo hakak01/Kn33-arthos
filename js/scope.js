@@ -5,29 +5,36 @@
 // - The image "up" stays with the controller (like the camera head), so turning the post sweeps the view.
 // - The scope sees ONLY objects on SCOPE_LAYER: a solid copy of the knee scan (smooth normals, a little shine)
 //   and its own light, a spot light from the tip. The room lights, rod, panel and monitor are not seen.
-// - The scope tip cannot pass through bone or any structure the scope sees: it stops 1.5 mm before the surface
-//   and slides along it (updateTip). The drawn rod in the room still follows the real rod.
+// - Phase 1 stop rule (updateTip, js/sdf.js): the lens never enters bone. Inside or closer than 0.5 mm to bone
+//   (femur, tibia, patella) or a meniscus, the camera is pulled back along the shaft to 0.5 mm outside, smoothed.
+//   The view stays inside the joint (envelope: within envelopeMM of bone, soft push back). Soft parts (ACL, PCL,
+//   capsule, fat pad…) do not stop it: they have no real counterpart (Phase 3 makes them bend away).
+//   The drawn rod in the room still follows the real rod.
 // - The picture is rendered to a texture, then shown on the monitor with a fisheye (equidistant) lens mapping,
 //   a round black mask, lens vignetting and a small notch at the light post side.
 // Code in metres; the user sees mm and degrees.
 import * as THREE from 'three';
 import { settings } from './settings.js';
+import { pullBack, gradient } from './sdf.js';
 
 export const SCOPE_LAYER = 4;          // three.js uses layers 1 and 2 for the two eyes in XR
 const RT_SIZE = 1024;                  // render texture, pixels per side
 const POST_SPEED_DPS = 120;            // light post turn speed at full thumbstick (degrees per second)
 const DEADZONE = 0.15;                 // thumbstick dead zone
-const NEAR_M = 0.001, FAR_M = 0.4;     // camera sees from 1 mm to 400 mm
+const NEAR_M = 0.0005, FAR_M = 0.15;   // camera sees from 0.5 mm to 150 mm
 const LIGHT_RANGE_M = 0.12;            // the tip light fades to nothing by 120 mm
 const LIGHT_PER_PCT = 0.0008;          // spot light intensity per % brightness (100 % ≈ well lit at 20 mm)
 const BASE_W = 0.6;                    // monitor geometry is built 600 mm wide, then scaled
 const ASPECT = 16 / 9;
 const D2R = THREE.MathUtils.DEG2RAD;
 const BLACK = new THREE.Color(0x000000);
-const SKIN_M = 0.0015;                 // the scope tip stops 1.5 mm before a surface
-const RESET_M = 0.04;                  // tip more than 40 mm from the real tip (e.g. lost tracking): start again ...
-const ENTER_M = 0.15;                  // ... from 150 mm back along the rod (outside the knee)
-const _t = new THREE.Vector3(), _d = new THREE.Vector3();
+const GAP_M = 0.0005;                  // stop rule: the lens stays 0.5 mm outside bone
+const MAX_BACK_M = 0.04;               // never pulled back more than 40 mm
+const TAU_IN = 0.04, TAU_OUT = 0.12;   // pull-back smoothing (s): fast when it must pull back, slow to let go
+const TAU_ENV = 0.15;                  // envelope push smoothing (s): soft
+const OUT_M = 0.02;                    // real tip > 20 mm beyond the envelope = the scope is outside the joint
+const _t = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3();
+const f1 = x => (x === null || !Number.isFinite(x) ? '—' : x.toFixed(1));
 
 /** Light post angle (degrees, clockwise seen from behind the scope, 0 = up) as a clock hour, e.g. "3 o'clock". */
 export function postClock(deg) {
@@ -42,12 +49,12 @@ export class Scope {
     this.scene = scene;
     this.rod = rod;
     this.rodLost = false;     // right controller not tracked: picture dimmed, big warning
-    this.proxy = null;        // where the scope tip is (room): the real tip, but stopped at surfaces
-    this.blocked = false;     // the tip is touching a surface now
-    this.onTouch = null;      // called when the tip starts touching (e.g. a short buzz)
-    this.ray = new THREE.Raycaster();
-    this.ray.layers.set(SCOPE_LAYER);   // only what the scope sees (hidden parts are not obstacles)
-    this.ray.firstHitOnly = true;
+    // stop rule state (scan frame): smoothed pull-back along the shaft (m), smoothed envelope push
+    this.backS = 0; this.push = new THREE.Vector3(); this.toScan = new THREE.Matrix4();
+    this.clamped = false;     // the lens is being held 0.5 mm off a surface now ("TOUCHING")
+    this.outside = false;     // the real tip is far outside the joint
+    this.lensMM = this.tipMM = this.envMM = null;   // signed distances for the monitor / debug overlay
+    this.onTouch = null;      // called when the lens starts touching (e.g. a short buzz)
     this.warn = [];           // short warning lines for the monitor corner, e.g. ['Knee not', 'registered']
     this.boneMM = null;       // live tip-to-bone distance for the monitor (null = unknown)
     this.postMoved = false;   // light post turned since the last save
@@ -131,35 +138,57 @@ export class Scope {
   }
 
   /**
-   * Move the scope tip towards the real rod tip, but never through a surface the scope sees:
-   * a ray from where the tip is now to the real tip; on a hit, stop 1.5 mm before it and slide the rest of the move
-   * along the surface (up to 3 steps). Then put the camera + light there.
+   * Phase 1 stop rule, in the knee scan frame (js/sdf.js):
+   * 1. Envelope: real tip more than envelopeMM from bone (femur, tibia, patella), or out of the joint box -> pushed
+   *    back towards the bone, softly (smoothed). More than 20 mm beyond it: "outside the joint" (no push, dimmed).
+   * 2. Lens inside, or closer than 0.5 mm to, bone or a meniscus -> pulled back along the shaft to 0.5 mm outside.
+   *    The pull-back is smoothed (fast in, slow out), so the view never jumps.
+   * Without the SDF file (or with the plain bone view) the camera stays on the real tip.
    */
-  updateTip() {
+  updateTip(dt = 1 / 72) {
     const tracked = this.rod.group.parent && this.rod.group.parent.visible;
-    if (!tracked || !this.kneeWrap) { this.proxy = null; this.blocked = false; this.head.position.set(0, 0, -this.rod.shaft.scale.z); return; }
-    const tip = this.rod.tipWorld(_t).clone(), dir = this.rod.dirWorld(_d);
-    if (!this.proxy || this.proxy.distanceTo(tip) > RESET_M) this.proxy = tip.clone().addScaledVector(dir, -ENTER_M);
-    const was = this.blocked;
-    this.blocked = false;
-    let target = tip;
-    for (let i = 0; i < 3; i++) {
-      const move = target.clone().sub(this.proxy), len = move.length();
-      if (len < 1e-7) break;
-      move.divideScalar(len);
-      this.ray.set(this.proxy, move);
-      this.ray.far = len + SKIN_M;
-      const hit = this.ray.intersectObject(this.kneeWrap, true)[0];
-      if (!hit) { this.proxy.copy(target); break; }
-      this.blocked = true;
-      this.proxy.addScaledVector(move, Math.max(0, hit.distance - SKIN_M));
-      const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-      const rest = target.clone().sub(this.proxy);
-      target = this.proxy.clone().add(rest.addScaledVector(n, -rest.dot(n)));   // slide along the surface
-    }
-    if (this.blocked && !was && this.onTouch) this.onTouch();
-    this.head.position.copy(this.rod.aim.worldToLocal(this.proxy.clone()));
+    const sdf = this.kneeWrap && this.parts && settings.parts.useInScope ? this.parts.sdf : null;
+    const was = this.clamped;
+    this.clamped = false; this.outside = false;
+    this.head.position.set(0, 0, -this.rod.shaft.scale.z);   // on the real tip
+    if (!tracked || !sdf) { this.backS = 0; this.push.set(0, 0, 0); this.lensMM = this.tipMM = this.envMM = null; return; }
+    const s = settings.scope, hard = this.hardDist, stop = this.stopDist;
+    this.toScan.copy(this.kneeWrap.matrixWorld).invert();
+    const t = this.rod.tipWorld(_t).applyMatrix4(this.toScan), dv = this.rod.dirWorld(_d).transformDirection(this.toScan);
+    const p = [t.x, t.y, t.z], d = [dv.x, dv.y, dv.z];
+    this.tipMM = stop(...p) * 1000;
+    // 1. joint envelope
+    const env = s.envelopeMM / 1000, dh = hard(...p);
+    this.outside = dh - env > OUT_M;
+    const g = dh > env && !this.outside ? gradient(hard, p) : [0, 0, 0];
+    this.push.lerp(_v.set(...g).multiplyScalar(-Math.max(0, dh - env)), 1 - Math.exp(-dt / TAU_ENV));   // outside: fades to 0
+    this.envMM = Math.max(0, dh - env) * 1000;
+    const q = [p[0] + this.push.x, p[1] + this.push.y, p[2] + this.push.z];
+    // 2. never inside bone: pull back along the shaft
+    const back = pullBack(stop, q, d, GAP_M, MAX_BACK_M);
+    this.backS += (back - this.backS) * (1 - Math.exp(-dt / (back > this.backS ? TAU_IN : TAU_OUT)));
+    if (!back && this.backS < 1e-5) this.backS = 0;
+    this.clamped = back > 0;
+    const cam = q.map((x, a) => x - this.backS * d[a]);
+    this.lensMM = stop(...cam) * 1000;
+    if (this.clamped && !was && this.onTouch) this.onTouch();
+    _v.set(...cam).applyMatrix4(this.kneeWrap.matrixWorld);
+    this.head.position.copy(this.rod.aim.worldToLocal(_v));
   }
+
+  /** Signed distance (m) to bone: femur, tibia, patella (its field follows the patella sliders). Scan frame. */
+  hardDist = (x, y, z) => {
+    const F = this.parts.sdf.fields, m = this.parts.patInv.elements;
+    const d = F.bones ? F.bones.dist(x, y, z) : Infinity;
+    return F.patella ? Math.min(d, F.patella.dist(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13],
+      m[2] * x + m[6] * y + m[10] * z + m[14])) : d;
+  };
+
+  /** Signed distance (m) to what stops the lens: bone, and the menisci if "Menisci stop lens" is on. Scan frame. */
+  stopDist = (x, y, z) => {
+    const M = this.parts.sdf.fields.menisci, d = this.hardDist(x, y, z);
+    return settings.scope.menisciStop && M ? Math.min(d, M.dist(x, y, z)) : d;
+  };
 
   // ---------- settings ----------
   /** Read settings.scope (lens angle, field of view, brightness, monitor size). */
@@ -209,11 +238,11 @@ export class Scope {
 
   // ---------- each frame ----------
   /** Render the scope picture into the texture. Call before the main render. */
-  render() {
+  render(dt) {
     const s = settings.scope;
     this.followKnee();
-    this.updateTip();                  // on the rod tip, or stopped at a surface
-    this.screen.material.uniforms.live.value = this.rodLost || !s.on ? 0.2 : 1;
+    this.updateTip(dt);                // on the rod tip, or held off bone / inside the joint (stop rule)
+    this.screen.material.uniforms.live.value = this.rodLost || !s.on ? 0.2 : this.outside ? 0.35 : 1;
     if (!s.on) return;
     const r = this.renderer, xrOn = r.xr.enabled, oldRT = r.getRenderTarget(), bg = this.scene.background;
     r.xr.enabled = false;              // a plain camera render, not the two headset eyes
@@ -279,10 +308,18 @@ export class Scope {
   drawInfo() {
     const s = settings.scope;
     const left = [`${s.lensDeg}° scope`, `Post ${postClock(s.postDeg)}`, `FOV ${s.fovDeg}°`, this.partsLine].filter(Boolean);
-    const right = [...(this.boneMM === null ? [] : ['Tip → bone', this.boneMM < 50 ? `${this.boneMM.toFixed(1)} mm` : 'far']),
-      ...(this.blocked ? ['TOUCHING'] : [])];
-    const big = !s.on ? 'Scope view OFF' : this.rodLost ? 'Rod not tracked' : '';
-    const key = [...left, ...right, ...this.warn, big].join('|');
+    const tipMM = this.tipMM !== null ? this.tipMM : this.boneMM;   // stop-rule distance (signed), else the scan's
+    const right = [...(tipMM === null ? [] : ['Tip → bone', tipMM < 50 ? `${tipMM.toFixed(1)} mm` : 'far']),
+      ...(this.clamped ? ['TOUCHING'] : [])];
+    const big = !s.on ? 'Scope view OFF' : this.rodLost ? 'Rod not tracked' : this.outside ? 'Scope outside the joint' : '';
+    const rg = settings.reg, cb = settings.calib;
+    const dbg = !s.debug ? [] : !this.parts || !this.parts.sdf ? ['Debug: no SDF file'] : [
+      `Lens→surface ${f1(this.lensMM)} mm`, `Real tip ${f1(this.tipMM)} mm${this.tipMM < 0 ? ' IN' : ''}`,
+      `Clamped ${this.clamped ? `YES ${f1(this.backS * 1000)} mm` : 'no'}`,
+      `Envelope ${this.outside ? 'OUTSIDE' : this.push.length() > 1e-4 ? `push ${f1(this.push.length() * 1000)}` : 'in'}`,
+      rg.has ? `Reg ${rg.rmsMM.toFixed(1)}${rg.surfN ? ` / ${rg.surfAfterMM.toFixed(1)}` : ''} mm` : 'Reg none',
+      cb.hasTip ? `Calib ${cb.tipRmsMM.toFixed(2)} mm` : 'Calib none'];
+    const key = [...left, ...right, ...this.warn, big, ...dbg].join('|');
     if (key === this.infoKey) return;
     this.infoKey = key;
     const c = this.infoCanvas.getContext('2d'), W = c.canvas.width, H = c.canvas.height;
@@ -297,6 +334,10 @@ export class Scope {
     c.fillStyle = '#ffb347';                       // warnings: bottom left, outside the picture
     c.textAlign = 'left';
     this.warn.forEach((t, i) => c.fillText(t, 22, H - 22 - (this.warn.length - i) * 40));
+    if (dbg.length) {                              // debug overlay: bottom right, outside the picture
+      c.font = '600 22px system-ui, sans-serif'; c.fillStyle = '#9fe0b0'; c.textAlign = 'right';
+      dbg.forEach((t, i) => c.fillText(t, W - 16, H - 16 - (dbg.length - i) * 28));
+    }
     if (big) { c.font = '700 44px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(big, W / 2, H / 2); }
     this.infoTex.needsUpdate = true;
   }

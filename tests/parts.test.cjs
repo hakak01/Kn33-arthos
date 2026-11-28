@@ -132,39 +132,102 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   ok(photoMat && bp > 10, '"Scope view: PHOTO" shows the parts with the scan photo');
   await page.evaluate(() => { __app.settings.parts.photo = false; __app.S.changed(); });
 
-  // ---------- the scope tip stops at the bone, and slides ----------
-  const tipState = () => page.evaluate(() => {
-    const T = __app.THREE, cam = __app.scope.camera.getWorldPosition(new T.Vector3()), real = __app.rod.tipWorld(new T.Vector3());
-    // distance from the scope tip to the femur surface, and: is the way back up (outside) free?
-    const fem = __app.parts.meshes.femur, inv = fem.matrixWorld.clone().invert();
-    const cp = fem.geometry.boundsTree.closestPointToPoint(cam.clone().applyMatrix4(inv));
-    const surfMM = cp.point.applyMatrix4(fem.matrixWorld).distanceTo(cam) * 1000;
-    const up = new T.Raycaster(cam, new T.Vector3(0, 1, 0), 0, 0.03); up.layers.set(4);
-    const outside = up.intersectObject(__app.scope.kneeWrap, true).length === 0;
-    return { camAboveTopMM: (cam.y - window.__top.y) * 1000, realAboveTopMM: (real.y - window.__top.y) * 1000,
-      gapMM: cam.distanceTo(real) * 1000, blocked: __app.scope.blocked, surfMM, outside };
+  // ---------- Phase 1 stop rule: the lens never enters bone (joint SDF) ----------
+  const cam0 = await page.evaluate(() => ({ near: __app.scope.camera.near, far: __app.scope.camera.far }));
+  ok(cam0.near === 0.0005 && cam0.far === 0.15, `scope camera sees from ${cam0.near * 1000} mm to ${cam0.far * 1000} mm`);
+  ok(await page.evaluate(() => !!__app.parts.sdf && ['femur', 'tibia', 'patella'].every(k => __app.parts.meshes[k].material.side === __app.THREE.FrontSide && __app.parts.meshes[k].userData.inside)),
+    'SDF loaded; closed bones draw their outside, and their inside in flat bone colour');
+  // a scanned femur point in the joint with free space along its outward normal
+  const tgt = await page.evaluate(() => {
+    const T = __app.THREE, sc = __app.scope, fem = __app.parts.meshes.femur, g = fem.geometry, P = g.attributes.position, N = g.attributes.normal;
+    const cap = __app.parts.manifest.parts.find(p => p.key === 'femur').capStart, I = g.index.array, env = __app.settings.scope.envelopeMM / 1000;
+    for (let t = 0; t < cap; t += 7) {
+      const i = I[3 * t], p = new T.Vector3().fromBufferAttribute(P, i), n = new T.Vector3().fromBufferAttribute(N, i).normalize();
+      if (Math.abs(sc.stopDist(...p.toArray())) > 0.0002) continue;
+      let free = true;
+      for (let s = 0.001; s <= 0.012 && free; s += 0.001) free = sc.stopDist(...p.clone().addScaledVector(n, s).toArray()) > s - 0.0003;
+      if (!free || sc.hardDist(...p.clone().addScaledVector(n, 0.01).toArray()) > env - 0.002) continue;
+      window.__p = p; window.__n = n;
+      return { t, p: p.toArray().map(x => +(x * 1000).toFixed(1)) };
+    }
+    return null;
   });
-  // push the real tip 10 mm down into the femur, in small steps (like a hand)
-  for (let k = 0; k <= 10; k++) {
-    await page.evaluate(mm => { window.__tip = window.__top.clone().add(new __app.THREE.Vector3(0, mm / 1000, 0)); }, 30 - k * 4);
-    await sleep(120);
-  }
-  await sleep(400);
-  let ts = await tipState();
-  console.log(`   real tip ${ts.realAboveTopMM.toFixed(1)} mm (into the bone), scope tip ${ts.surfMM.toFixed(2)} mm from the surface, outside ${ts.outside}, touching ${ts.blocked}`);
-  ok(ts.realAboveTopMM < -5 && ts.surfMM > 0.8 && ts.surfMM < 3 && ts.outside && ts.blocked,
-    'real tip pushed 10 mm into the bone: the scope tip stays outside, 1–3 mm from the surface ("TOUCHING")');
-  // slide sideways while still pressed in: the scope tip stays outside
-  await page.evaluate(() => { window.__tip.add(new __app.THREE.Vector3(0.004, 0, 0.003)); });
-  await sleep(500);
-  ts = await tipState();
-  ok(ts.blocked && ts.gapMM > 5 && ts.outside && ts.surfMM > 0.8, `slides along the surface, never inside (${ts.surfMM.toFixed(2)} mm off it, real tip ${ts.gapMM.toFixed(1)} mm away)`);
-  // pull back out: follows the real tip again
-  await page.evaluate(() => { window.__tip = window.__top.clone().add(new __app.THREE.Vector3(0, 0.03, 0)); });
-  await sleep(500);
-  ts = await tipState();
-  ok(!ts.blocked && ts.gapMM < 0.1, `pulled back: the scope tip is on the real tip again (${ts.gapMM.toFixed(2)} mm)`);
-  await sleep(300);
+  ok(!!tgt, `found a femur point in the joint with free space above it (${tgt && tgt.p.join(', ')} mm, scan frame)`);
+  // real tip on the line p + s·n (scan frame, s in mm), rod pointing along -n
+  const tipAt = sMM => page.evaluate(s => {
+    const M = __app.scope.kneeWrap.matrixWorld, q = new __app.THREE.Quaternion().setFromRotationMatrix(M);
+    window.__tip = window.__p.clone().addScaledVector(window.__n, s / 1000).applyMatrix4(M);
+    window.__dir = window.__n.clone().negate().applyQuaternion(q);
+  }, sMM);
+  const st = () => page.evaluate(() => {
+    const T = __app.THREE, sc = __app.scope, cam = sc.camera.getWorldPosition(new T.Vector3()), real = __app.rod.tipWorld(new T.Vector3());
+    const dir = __app.rod.dirWorld(new T.Vector3()), off = cam.clone().sub(real), along = off.dot(dir);
+    const inv = sc.kneeWrap.matrixWorld.clone().invert(), c = cam.clone().applyMatrix4(inv);
+    return { lensMM: sc.lensMM, tipMM: sc.tipMM, clamped: sc.clamped, outside: sc.outside, backMM: sc.backS * 1000, gapMM: off.length() * 1000,
+      offLineMM: off.clone().addScaledVector(dir, -along).length() * 1000, hardCamMM: sc.hardDist(c.x, c.y, c.z) * 1000, pushMM: sc.push.length() * 1000 };
+  });
+  await tipAt(10); await sleep(800);
+  let s0 = await st();
+  ok(!s0.clamped && s0.gapMM < 0.05 && Math.abs(s0.lensMM - 10) < 0.5, `10 mm above the femur: camera on the real tip, lens ${s0.lensMM.toFixed(2)} mm from the bone`);
+  let minLens = Infinity;
+  for (let s = 9; s >= -5; s--) { await tipAt(s); await sleep(150); minLens = Math.min(minLens, (await st()).lensMM); }
+  await sleep(600);
+  s0 = await st();
+  console.log(`   real tip ${s0.tipMM.toFixed(2)} mm (inside), lens ${s0.lensMM.toFixed(3)} mm, pulled back ${s0.backMM.toFixed(2)} mm along the shaft (${s0.offLineMM.toFixed(3)} mm off it); lowest lens while pushing ${minLens.toFixed(2)} mm`);
+  ok(s0.tipMM < -4 && s0.clamped && s0.lensMM >= 0.45 && s0.lensMM < 0.7 && s0.offLineMM < 0.05,
+    'real tip 5 mm into the bone: lens held 0.5 mm outside, pulled back along the shaft ("TOUCHING")');
+  ok(minLens > 0, 'the lens never went inside the bone while pushing in (1 mm steps)');
+  await page.evaluate(() => { const T = __app.THREE, n = window.__n, side = new T.Vector3(1, 0, 0).cross(n).normalize(); window.__p.addScaledVector(side, 0.003); });
+  await tipAt(-5); await sleep(700);
+  s0 = await st();
+  ok(s0.clamped && s0.lensMM >= 0.45 && s0.lensMM < 0.9, `slid 3 mm sideways while pressed in: lens ${s0.lensMM.toFixed(2)} mm outside`);
+  await tipAt(10); await sleep(3000);       // the software emulator is slow: give the smoothing time
+  s0 = await st();
+  ok(!s0.clamped && s0.gapMM < 0.1, `pulled back out: camera on the real tip again (${s0.gapMM.toFixed(3)} mm)`);
+  // inside a bone (stop rule off): flat opaque bone colour, not a see-through hole
+  await page.evaluate(() => { window.__sdf = __app.parts.sdf; __app.parts.sdf = null; });
+  await tipAt(-6); await sleep(700);
+  const inside = await inFrame(() => {
+    const sc = __app.scope, N = sc.rt.width, buf = new Uint8Array(N * N * 4);
+    __app.renderer.readRenderTargetPixels(sc.rt, 0, 0, N, N, buf);
+    const v = []; for (let y = N / 4; y < N * 3 / 4; y += 8) for (let x = N / 4; x < N * 3 / 4; x += 8) { const i = (y * N + x) * 4; v.push((buf[i] + buf[i + 1] + buf[i + 2]) / 3); }
+    const m = v.reduce((s, x) => s + x, 0) / v.length; return { mean: m, sd: Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / v.length) };
+  });
+  await page.evaluate(() => { __app.parts.sdf = window.__sdf; });
+  ok(inside.mean > 60 && inside.sd < 10, `camera 6 mm inside the femur (stop off): flat bone colour (brightness ${inside.mean.toFixed(0)}, spread ${inside.sd.toFixed(1)})`);
+  // joint envelope: 25 mm from bone -> pushed back softly; 40 mm -> "outside the joint"
+  const sFor = mm => page.evaluate(want => { const sc = __app.scope; for (let s = 10; s < 120; s += 0.5) { const h = sc.hardDist(...window.__p.clone().addScaledVector(window.__n, s / 1000).toArray()) * 1000; if (!(h < want)) return s; } return 120; }, mm);
+  await tipAt(await sFor(25)); await sleep(3000);
+  s0 = await st();
+  const env = await page.evaluate(() => __app.settings.scope.envelopeMM);
+  ok(!s0.outside && s0.pushMM > 5 && Math.abs(s0.hardCamMM - env) < 1.5, `real tip 25 mm from bone: view pushed back ${s0.pushMM.toFixed(1)} mm, now ${s0.hardCamMM.toFixed(1)} mm from bone (envelope ${env} mm)`);
+  await tipAt(await sFor(40)); await sleep(500);
+  s0 = await st();
+  await page.evaluate(() => { __app.settings.scope.debug = true; __app.scope.drawInfo(); });
+  const key = await page.evaluate(() => __app.scope.infoKey);
+  ok(s0.outside && /Scope outside the joint/.test(key), 'real tip 40 mm from bone: "Scope outside the joint" on the monitor');
+  ok(/Lens→surface/.test(key) && /Clamped/.test(key) && /Envelope OUTSIDE/.test(key), 'debug overlay shows lens distance, clamped, envelope');
+  await page.evaluate(() => { __app.settings.scope.debug = false; });
+  // menisci switch, and the patella field follows the patella sliders
+  const men = await page.evaluate(() => {
+    const sc = __app.scope, m = __app.parts.meshes.medial_meniscus, P = m.geometry.attributes.position, s = __app.settings.scope;
+    let p = null;
+    for (let i = 0; i < P.count && !p; i += 5) { const q = [P.getX(i), P.getY(i), P.getZ(i)]; if (sc.hardDist(...q) > 0.002) p = q; }
+    const on = sc.stopDist(...p); s.menisciStop = false; const off = sc.stopDist(...p); s.menisciStop = true;
+    return { on: on * 1000, off: off * 1000 };
+  });
+  ok(men.on < 0 && men.off > 1.5, `a meniscus point stops the lens with "Menisci stop lens" on (${men.on.toFixed(2)} mm), not when off (${men.off.toFixed(1)} mm)`);
+  const pat = await page.evaluate(() => {
+    const sc = __app.scope, pm = __app.parts.meshes.patella, P = pm.geometry.attributes.position, T = __app.THREE;
+    const v = new T.Vector3().fromBufferAttribute(P, 0), before = sc.hardDist(...v.clone().applyMatrix4(pm.matrix).toArray());
+    __app.parts.setPatellaRoom(__app.kneeQ(), 'move', 0, 10); __app.parts.apply();
+    const moved = v.clone().applyMatrix4(pm.matrix), at = sc.hardDist(...moved.toArray()), old = sc.hardDist(...v.toArray());
+    __app.settings.parts.patella = { offM: [0, 0, 0], q: [0, 0, 0, 1] }; __app.parts.apply();
+    return { before: before * 1000, at: at * 1000, old: old * 1000 };
+  });
+  ok(Math.abs(pat.before) < 0.3 && Math.abs(pat.at) < 0.3 && pat.old > 2, `patella moved 10 mm by the sliders: its SDF moves with it (${pat.at.toFixed(2)} mm at the new place, ${pat.old.toFixed(1)} mm at the old)`);
+  await page.evaluate(() => { __app.S.changed(); });
+  await tipAt(10); await sleep(500);
   // monitor picture
   const png = await inFrame(() => {
     const sc = __app.scope, N = sc.rt.width, buf = new Uint8Array(N * N * 4);

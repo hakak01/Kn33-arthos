@@ -27,24 +27,26 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 - Quest buttons in code: buttons[0] trigger, [1] grip, [3] stick press, [4] A/X, [5] B/Y; axes[2], axes[3] stick.
 
 ## Build plan (one step per session)
-1. Skeleton + rod.
-2. Rod tip + axis calibration (pivot, and spin in a tube).
-3. Landmark picking + registration (points, then surface refine); show error in mm.
-4. Arthroscope view on a virtual OR monitor (30° lens, fisheye, round mask, light from tip).
-5. Inside parts from the user's 2nd scan (5a: label, split, align; 5b: arthroscopic look).
-6. Collisions + feedback.
-7. Diagnostic tour tasks + scores (time, camera path length, tissue hits).
-8. Accuracy check.
+Done: 1 skeleton + rod; 2 rod calibration; 3 landmarks + registration; 4 scope view on an OR monitor;
+5a inside parts from the user's 2nd scan. Now the REALISM PLAN (SPEC.md), one phase per session:
+- Phase 1 stop rule (joint SDF, closed bones, point refine, envelope, debug overlay): BUILT v6.0.
+- Phase 2 atlas knee (Open Knee(s)) warped onto the Sawbones; meniscus trace. Phase 3 soft tissue that bends.
+- Phase 4 scope optics. Phase 5 desktop tune page + user screenshots (/reference-private, never committed).
+- Phase 6 72 fps + timed 9-landmark diagnostic tour. Then step 8 accuracy check.
+KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the real Sawbones / silicone menisci).
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
 - js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
 - js/menu.js: headset panel layout, 6 tabs (Calibrate, Register, Scope, Parts, Smooth, Manual).
 - js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor;
-  the scope tip stops 1.5 mm before any shown surface and slides (updateTip).
+  near 0.5 mm, far 150 mm. Stop rule (updateTip): lens pulled back along the shaft to 0.5 mm outside bone/menisci
+  (smoothed), joint envelope (soft push), "outside the joint"; debug overlay on the monitor.
+- js/sdf.js: joint SDF file reader + lookup (coarse 2 mm + fine 0.5 mm blocks), pullBack, gradient. Plain JS.
 - js/viewer.js: loads the knee (BVH for picking + nearest surface point); orbit viewer; knee pose/look helpers.
 - js/landmarks.js: dots 1–7 tapped on the scan (outside MR), markers, ruler check.  js/regmath.js: Horn fit, scale, ICP.
-- js/registration.js: MR registration (touch dots, fit, surface refine, live tip-to-bone), anchor save/restore.
+- js/registration.js: MR registration (touch dots, fit, point refine: 30–40 trigger points, ICP onto the scanned
+  femur/tibia/patella parts, mean error per bone), live tip-to-bone, anchor save/restore.
 - js/xr.js: enter/exit MR, controllers, laser to panels, hold B/Y to exit, right stick X, left squeeze.  js/panel.js: canvas headset panel.
 - js/rod.js: virtual rod; calibrated tip/axis if present, else ROD_PARAMS sliders (page + headset).
 - js/calibration.js: calibration steps in MR (tip pivot, rod direction spin, wander test), texts, saving.
@@ -52,8 +54,11 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 - js/settings.js: localStorage + Export/Import JSON.  js/debug.js: debug text.  tools/glb_summary.py: model summary.
 - label.html + js/label.js: phone label tool, knee_open.glb (-> knee_open_labels.json) or ?scan=knee knee.glb (-> knee_labels.json).
   js/partlabels.js: 16 labels (ids 10+ stored as letters) + colour guess (shared).
-- js/parts.js: loads models/parts (manifest + .glb, knee.glb frame), colours / Photo look, BVH per part, patella sliders.  tools/parts/build.mjs (Node,
-  `npm install` there): split + align + patella -> models/parts. Prints numbers only.
+- js/parts.js: loads models/parts (manifest + .glb, knee.glb frame) + joint_sdf.bin, colours / Photo look, closed bones
+  (inside drawn flat bone colour), closestBone (scanned bone only, for the point refine), patella sliders (patInv).
+- tools/parts (Node, `npm install` there; print numbers only): build.mjs = split + align + patella -> models/parts;
+  THEN sdf.mjs = close bone holes (close.mjs: ear clip / fan, refine, bi-Laplacian fairing) + joint SDF
+  (sdfbuild.mjs: exact distance + fast winding-number sign) -> models/parts/joint_sdf.bin (gzip). Rerun after build.mjs.
 
 ## Testing
 - Container cannot reach jsDelivr: serve three + three-mesh-bvh from `npm pack` folders (`<dir>/pkgs/<name>-<version>/package`)
@@ -61,6 +66,7 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 - Node: `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`, same for regmath. Browser: `node tests/mr.test.cjs <dir> <url>`, reg, scope.
   Emulator is software-rendered (~10 fps): mr/reg tests switch the scope view off.
   Session 5a: `node tests/parts.test.mjs` (Node), `tests/label.test.cjs <dir> <url>/label.html`, `tests/parts.test.cjs`.
+  Phase 1: `node tests/sdf.test.mjs` (hole closing, SDF, pull-back); parts.test.cjs has the stop rule checks.
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).

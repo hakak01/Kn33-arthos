@@ -38,6 +38,16 @@ no big printouts; at session end update CLAUDE.md, PROGRESS.md, SPEC.md, commit,
 6. Joint envelope: the view cannot leave the joint space (soft push back).
 7. Debug overlay (toggle): tip-to-surface distance, clamped yes/no, registration error.
 
+**As built (v6.0):** `tools/parts/sdf.mjs` closes femur/tibia/patella/fibula (patches: ear clip or fan, ≤ 3 mm edges,
+bi-Laplacian fairing; triangles after `capStart` are patches) and writes `models/parts/joint_sdf.bin` (gzip): fields
+bones (femur + tibia), patella (follows the patella sliders), menisci (0.5 mm shell: the scans are only their top
+surface, so they are not closed). Coarse 2 mm grid + 0.5 mm blocks near surfaces. Side: the scan's own normals within
+3 mm of the scanned surface, else the winding number (patches can fold). Runtime `js/sdf.js` + `Scope.updateTip`:
+pull back along the shaft to 0.5 mm outside (smoothed 0.04 s in / 0.12 s out), switch "Menisci stop lens", envelope
+15 mm (5–25, soft push 0.15 s; > 20 mm beyond = "Scope outside the joint"). Soft parts do not stop the lens.
+Point refine replaces the slide refine: trigger per point, ≥ 20 (aim 30–40), ICP onto the scanned bone parts,
+mean error before → after and per bone. Debug overlay = Scope tab button, bottom right of the monitor.
+
 ### Phase 2 — Atlas knee fitted to the Sawbones
 1. One healthy adult knee from Open Knee(s) (simtk.org/projects/openknee): femur, tibia, patella, cartilages,
    both menisci, ACL, PCL. Licence in CREDITS.md. If download is blocked: tell the user which files to upload where.

@@ -2,7 +2,8 @@
 // Outside MR: 3D viewer of the knee scan; tap to mark the 7 pencil dots on it (js/landmarks.js).
 // In MR (Quest 3 passthrough): virtual rod on the right controller (calibrated tip + direction, or manual sliders),
 // smoothed by a One Euro filter; registration of the scan to the real knee (js/registration.js); a 5-tab panel;
-// the arthroscope view (30° lens at the rod tip) on a virtual OR monitor (js/scope.js).
+// the arthroscope view (30° lens at the rod tip) on a virtual OR monitor (js/scope.js), which never enters bone
+// (Phase 1 stop rule: joint SDF, js/sdf.js, built by tools/parts/sdf.mjs).
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
@@ -18,7 +19,7 @@ import { Registrar, regSummary } from './registration.js';
 import { Scope, postClock } from './scope.js';
 import { Parts } from './parts.js';
 
-const APP_VERSION = 'v5.5 · session 5a';
+const APP_VERSION = 'v6.0 · Phase 1 stop rule';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -92,7 +93,7 @@ const poseFilter = new PoseFilter();
 // the arthroscope: camera + light at the rod tip, picture on the OR monitor
 const scope = new Scope({ renderer, scene, rod });
 const parts = new Parts();   // inside parts from the second scan (loaded after the knee)
-scope.onTouch = () => xr.pulse('right', 0.5, 30);   // short buzz when the scope tip meets a surface
+scope.onTouch = () => xr.pulse('right', 0.5, 30);   // short buzz when the stop rule starts holding the lens off bone
 
 /** Rotation of the knee scan in the room (scan frame -> room), for the patella sliders. */
 function kneeQ() {
@@ -115,7 +116,9 @@ const calib = new Calibrator({
 const reg = new Registrar({
   rawGrip: () => (xr.right && xr.right.grip.visible ? xr.right.grip : null),
   tipLocal: v => rod.tipLocal(v),
-  closest: p => knee.closest(p),
+  // the scanned bone surfaces the scope shows (parts, placed on knee.glb); knee.glb itself if there are no parts
+  closest: p => (Object.keys(parts.touch).length ? parts.closestBone(p).p : knee.closest(p)),
+  boneOf: p => (Object.keys(parts.touch).length ? parts.closestBone(p).key : ''),
   names: notes.names,
   haptic: (k, ms) => xr.pulse('right', k, ms),
   onChange: () => { panelDirty = true; refreshRegInfo(); },
@@ -344,6 +347,7 @@ function status(text) { $('status').textContent = text; }
 function refreshPartsInfo() {
   const m = parts.manifest, p = S.settings.parts;
   $('partsinfo').textContent = m ? `${parts.summary()}. ${parts.patellaText()}.` +
+    (parts.sdf ? ' Stop rule: joint SDF loaded (the scope never enters bone).' : ' Stop rule: NO joint SDF file (run tools/parts/sdf.mjs).') +
     (m.align && m.align.kneeMovedDeg > 1 ? ` Note: in the second scan the tibia sat ${m.align.kneeMovedDeg}° differently, so femur and tibia were fitted separately.` : '')
     : 'No inside parts yet (models/parts). The scope shows the plain bone.';
   $('btnPartsRoom').textContent = `Show parts on the knee: ${p.room ? 'ON' : 'off'}`;
@@ -357,7 +361,8 @@ function refreshRegInfo() {
   const r = S.settings.reg;
   $('reginfo').textContent = r.has
     ? `Registered ${r.date} (${r.method}): dot error ${r.rmsMM.toFixed(1)} mm RMS, worst ${r.maxMM.toFixed(1)} mm, ${r.n} dots.` +
-      (r.surfN ? ` Surface ${r.surfBeforeMM.toFixed(1)} → ${r.surfAfterMM.toFixed(1)} mm.` : '') +
+      (r.surfN ? ` Point refine: mean ${r.surfBeforeMM.toFixed(1)} → ${r.surfAfterMM.toFixed(1)} mm (${r.surfN} points` +
+        `${r.surfFemurMM >= 0 ? `, femur ${r.surfFemurMM.toFixed(1)}` : ''}${r.surfTibiaMM >= 0 ? `, tibia ${r.surfTibiaMM.toFixed(1)}` : ''}).` : '') +
       ` Scan size check ${((r.scale - 1) * 100).toFixed(1)} %.${r.anchorId ? ' Anchor saved.' : ''}`
     : 'Not registered yet: in MR use the panel tab "Register".';
 }
@@ -445,6 +450,9 @@ function refreshDebug() {
   const sc = S.settings.scope;
   debug.set('scope', `Scope ${sc.on ? 'on' : 'off'} · ${sc.lensDeg}° · post ${postClock(sc.postDeg)} · FOV ${sc.fovDeg}° · monitor ${Math.round(sc.monitor.widthM * 1000)} mm`);
   debug.set('parts', `${parts.summary()} · ${parts.patellaText()}`);
+  const f1 = x => (x === null || !Number.isFinite(x) ? '—' : x.toFixed(1));
+  debug.set('stop', !parts.sdf ? 'Stop rule: no SDF file (models/parts/joint_sdf.bin)'
+    : `Stop: lens ${f1(scope.lensMM)} mm · tip ${f1(scope.tipMM)} mm · ${scope.clamped ? `CLAMPED ${f1(scope.backS * 1000)} mm` : 'free'}${scope.outside ? ' · OUTSIDE' : ''}`);
   debug.set('filt', `Smoothing ${f.on ? `on · ${f.minCutoffHz.toFixed(1)} Hz · beta ${f.beta}` : 'off'}`);
   const s = knee && knee.sizeM;
   debug.set('knee', s ? `Knee ${Math.round(s.x * 1000)} × ${Math.round(s.y * 1000)} × ${Math.round(s.z * 1000)} mm, ${knee.triangles} triangles` : 'Knee loading…');
@@ -506,7 +514,7 @@ async function start() {
       }
       if (grab) dragMonitor();
       else if (placeFrames === 0 && S.settings.scope.monitor.rel === 'knee') loadMonitor(); // follows the knee anchor
-      scope.render();                 // the arthroscope picture, before the headset view
+      scope.render(dt);               // the arthroscope picture, before the headset view
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register tab
       if ((calib.isRecording() || menu.tab() === 'reg') && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {

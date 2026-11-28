@@ -122,20 +122,21 @@ export function scaleCheck(T, P, Q) {
 const median = a => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
 const rms = a => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / (a.length || 1));
 
-export const ICP_LIMITS = { minPoints: 30, maxRounds: 40, outlierM: 0.005, landmarkShare: 0.2 };
+export const ICP_LIMITS = { minPoints: 20, maxRounds: 40, outlierM: 0.005, landmarkShare: 0.2 };
 
 /**
  * Surface refine (ICP). surf: room points touched on the bone. closest(p) -> nearest scan-surface point to scan point p.
  * start: T from the dot fit. dots: { P (scan), Q (room) } kept in the fit with landmarkShare (20 %) of the total weight,
  * so the scan cannot slide along smooth bone.
- * Returns { ok, reason, T, before/after surface RMS mm, used, rounds, moveMM, turnDeg, dots: errors() after }.
+ * Returns { ok, reason, T, before/after surface RMS mm and mean mm (points within 5 mm), used, rounds, moveMM, turnDeg, dots: errors() after }.
  */
 export function icp(surf, closest, start, dots = { P: [], Q: [] }) {
   const L = ICP_LIMITS;
-  if (surf.length < L.minPoints) return { ok: false, reason: `Too few surface points (${surf.length}, need ${L.minPoints}). Slide the tip over more bone.` };
+  if (surf.length < L.minPoints) return { ok: false, reason: `Too few surface points (${surf.length}, need ${L.minPoints}). Touch more bone.` };
   const dist = T => surf.map(q => { const p = applyInv(T, q); return norm(sub(p, closest(p))); });
   const inl = d => d.filter(x => x <= L.outlierM);       // surface RMS: points within 5 mm only
-  const beforeMM = rms(inl(dist(start))) * 1000;
+  const mean = a => a.reduce((s, x) => s + x, 0) / (a.length || 1);
+  const before = inl(dist(start)), beforeMM = rms(before) * 1000, beforeMeanMM = mean(before) * 1000;
   let T = start, rounds = 0, used = 0;
   for (; rounds < L.maxRounds; rounds++) {
     // pairs: each room point with the nearest scan point (found in the scan frame)
@@ -156,11 +157,11 @@ export function icp(surf, closest, start, dots = { P: [], Q: [] }) {
     if (dMove < 1e-5) { rounds++; break; }
   }
   const after = dist(T);
-  const afterMM = rms(inl(after)) * 1000;
+  const afterMM = rms(inl(after)) * 1000, afterMeanMM = mean(inl(after)) * 1000;
   // how far the refine moved the scan (at the centre of the dots, or of the surface points)
   const ref = dots.P.length ? dots.P : surf.map(q => applyInv(start, q));
   const c = scale(ref.reduce(add, [0, 0, 0]), 1 / ref.length);
   const moveMM = norm(sub(apply(T, c), apply(start, c))) * 1000;
-  return { ok: true, reason: '', T, beforeMM, afterMM, used, n: surf.length, rounds, moveMM, turnDeg: rotDiffDeg(T.R, start.R),
+  return { ok: true, reason: '', T, beforeMM, afterMM, beforeMeanMM, afterMeanMM, used, n: surf.length, rounds, moveMM, turnDeg: rotDiffDeg(T.R, start.R),
     dots: dots.P.length ? errors(T, dots.P, dots.Q) : null };
 }
