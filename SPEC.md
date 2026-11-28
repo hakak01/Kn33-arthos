@@ -78,11 +78,17 @@ values survive reload and Export/Import. Emulator + maths tests pass (see PROGRE
   FOV, tip→bone mm, warnings. Move: left laser on it + hold LEFT grip; saved next to the registered knee
   (else in the room). Panel tab "Scope".
 
-## Step 5 — Soft tissue
-- Add models from Open Knee(s): cartilage, menisci, ACL, PCL, fat pad, synovium.
-- Align them to the bone model with the registration from step 3.
-- Simple materials and lighting for an arthroscopic look.
-- Done when: the structures show in the monitor view and stay aligned.
+## Step 5 — Inside of the knee from the user's second scan (replaces Open Knee(s))
+Uses the user's own scanned rubber parts: `models/knee_open.glb` (same knee, patella pushed aside, orange rubber
+menisci, ACL, PCL).
+- **5a: parts + alignment: BUILT (v5.0).** Label tool `label.html` (phone: auto colour guess, brush, fill, undo,
+  export JSON) → `tools/parts/build.mjs` splits by labels, fits femur and tibia each to knee.glb (shared size),
+  moves menisci with the tibia, bends ACL/PCL between the bones, puts the patella back where knee.glb shows its
+  front (else MR sliders) → `models/parts/*.glb` in knee.glb's frame. The scope shows the parts (simple colours),
+  following the existing registration. Panel tab "Parts".
+- **5b: arthroscopic look.** Wet tissue, tissue colours (cartilage, meniscus, ligament, synovium), fluid haze,
+  camera effects. Fat pad / synovium may need to be modelled (not in the scan).
+- Done when: the structures show in the monitor view, stay aligned, and look arthroscopic.
 
 ## Step 6 — Collisions + feedback
 - Detect when the rod tip touches or enters a structure (bounding volumes, then triangles if fast enough).
@@ -104,4 +110,4 @@ values survive reload and Export/Import. Emulator + maths tests pass (see PROGRE
 
 ## Open questions
 - Fiducial limit for step 8: 3 mm OK?
-- Source and licence of the Open Knee(s) meshes (step 5).
+- Fat pad and synovium: not in the scan; model them in 5b?

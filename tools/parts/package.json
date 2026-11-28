@@ -1,0 +1,12 @@
+{
+  "name": "knee-parts-tools",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only scripts (not used by the app): split + align the inside scan. Run: npm install, then node build.mjs",
+  "dependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "jpeg-js": "0.4.4",
+    "three": "0.176.0",
+    "three-mesh-bvh": "0.9.1"
+  }
+}

@@ -1,7 +1,8 @@
-// The headset panel ("MR menu"): 5 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
+// The headset panel ("MR menu"): 6 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
 //  Calibrate:  big step-by-step instructions, live numbers, result, buttons.
 //  Register:   touch dots 1–7, fit, error per dot, surface refine, knee look.
 //  Scope:      arthroscope view (light post, lens, field of view, light) and the OR monitor.
+//  Parts:      inside parts from the second scan: show/hide, use in the scope, patella placed by hand.
 //  Smooth:     One Euro filter on/off and its two settings, debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
 import { Panel } from './panel.js';
@@ -53,7 +54,8 @@ function setFilterParam(p, v) {
 }
 
 /**
- * @param ctx { calib, reg, debug, exit(), resetRod(), toggleKnee(), kneeOn(), kneeLook(), adjusted(), monitorHere(), monitorText() }
+ * @param ctx { calib, reg, debug, exit(), resetRod(), toggleKnee(), kneeOn(), kneeLook(), adjusted(), monitorHere(), monitorText(),
+ *              parts (js/parts.js), kneeQ() }
  * @returns { panel, setTab(name), tab() }
  */
 export function makeMenu(ctx) {
@@ -62,11 +64,11 @@ export function makeMenu(ctx) {
   const view = () => calib.view();
 
   // ---------- shared top and bottom ----------
-  const tabs = [['cal', 'Calibrate'], ['reg', 'Register'], ['scope', 'Scope'], ['smooth', 'Smooth'], ['rod', 'Manual']];
+  const tabs = [['cal', 'Calibrate'], ['reg', 'Register'], ['scope', 'Scope'], ['parts', 'Parts'], ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
-    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 113, y: 14, w: 107, h: 58, size: 21, weight: 700,
+    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 94, y: 14, w: 88, h: 58, size: 18, weight: 700,
       label: name, active: () => tab === key, onPress: () => setTab(key) })),
-    { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 19, color: '#8fa6b2',
+    { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 17, color: '#8fa6b2',
       label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
     { type: 'button', x: 20, y: 980, w: 560, h: 76, size: 34, weight: 700, color: '#a31616', label: 'Exit MR', onPress: ctx.exit },
   ];
@@ -155,6 +157,41 @@ export function makeMenu(ctx) {
   });
   scopeItems.push(...debugLines(792, 4));
 
+  // ---------- Parts tab (inside parts from the second scan) ----------
+  const pt = () => S.settings.parts, parts = ctx.parts;
+  const partKeys = () => (parts.manifest ? parts.manifest.parts : []);
+  const partItems = [
+    { type: 'label', x: 24, y: 82, w: 552, h: 42, size: 32, weight: 700, color: '#ffffff', label: 'Inside parts (scan 2)' },
+    { type: 'label', x: 24, y: 128, w: 552, h: 60, size: 22, lineHeight: 28, wrap: true, color: '#e6eef2', label: () => parts.summary() },
+    { type: 'label', x: 24, y: 190, w: 552, h: 30, size: 22, weight: 700, color: '#7fd0ef', label: () => parts.patellaText() },
+    // one on/off button per part (up to 8), 3 per row
+    ...Array.from({ length: 8 }, (_, i) => ({ type: 'button', x: 20 + (i % 3) * 190, y: 226 + Math.floor(i / 3) * 48, w: 180, h: 42, size: 19,
+      label: () => (partKeys()[i] ? partKeys()[i].name.replace(' (auto)', '') : ''),
+      disabled: () => !partKeys()[i], active: () => !!partKeys()[i] && pt().show[partKeys()[i].key] !== false,
+      onPress: () => { const k = partKeys()[i].key; pt().show[k] = pt().show[k] === false; S.changed(); } })),
+    { type: 'button', x: 20, y: 376, w: 275, h: 48, size: 21, label: () => `Scope shows: ${pt().useInScope ? 'parts' : 'plain bone'}`,
+      disabled: () => !parts.manifest, active: () => pt().useInScope, onPress: () => { pt().useInScope = !pt().useInScope; S.changed(); } },
+    { type: 'button', x: 305, y: 376, w: 275, h: 48, size: 21, label: () => `Parts in room: ${pt().room ? 'ON' : 'off'}`,
+      disabled: () => !parts.manifest, active: () => pt().room, onPress: () => { pt().room = !pt().room; S.changed(); } },
+    { type: 'label', x: 24, y: 430, w: 552, h: 26, size: 19, color: '#8fa6b2', label: 'Patella by hand (room axes, Y = up):' },
+  ];
+  const PAT = [['move', 0, 'Move X', 'mm'], ['move', 1, 'Move Y (up)', 'mm'], ['move', 2, 'Move Z', 'mm'],
+    ['turn', 0, 'Turn about X', '°'], ['turn', 1, 'Turn about Y', '°'], ['turn', 2, 'Turn about Z', '°']];
+  PAT.forEach(([kind, axis, name, unit], i) => {
+    const y = 494 + i * 66, lim = kind === 'move' ? 30 : 45;
+    const get = () => (parts.meshes.patella ? parts.patellaRoom(ctx.kneeQ())[kind === 'move' ? 'moveMM' : 'turnDeg'][axis] : 0);
+    const set = val => { if (!parts.meshes.patella) return; parts.setPatellaRoom(ctx.kneeQ(), kind, axis, Math.max(-lim, Math.min(lim, Math.round(val)))); S.changed(); };
+    const off = () => !parts.meshes.patella;
+    partItems.push(
+      { type: 'button', x: 20, y, w: 64, h: 30, label: '−', disabled: off, onPress: () => set(get() - 1) },
+      { type: 'slider', x: 100, y, w: 400, h: 30, label: () => `${name}  ${Math.round(get())} ${unit}`,
+        value: () => (get() + lim) / (2 * lim), onChange: v => set(-lim + v * 2 * lim) },
+      { type: 'button', x: 516, y, w: 64, h: 30, label: '+', disabled: off, onPress: () => set(get() + 1) },
+    );
+  });
+  partItems.push({ type: 'button', x: 20, y: 886, w: 560, h: 44, size: 21, label: 'Reset patella (automatic place)',
+    disabled: () => !parts.meshes.patella, onPress: () => { pt().patella = { offM: [0, 0, 0], q: [0, 0, 0, 1] }; S.changed(); } });
+
   // ---------- Smoothing tab ----------
   const smoothItems = [
     { type: 'button', x: 20, y: 96, w: 560, h: 70, size: 30, weight: 700,
@@ -199,7 +236,7 @@ export function makeMenu(ctx) {
     ...debugLines(690, 8),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

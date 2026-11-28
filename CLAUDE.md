@@ -31,7 +31,7 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 2. Rod tip + axis calibration (pivot, and spin in a tube).
 3. Landmark picking + registration (points, then surface refine); show error in mm.
 4. Arthroscope view on a virtual OR monitor (30° lens, fisheye, round mask, light from tip).
-5. Soft tissue (Open Knee(s): cartilage, menisci, ACL, PCL, fat pad, synovium).
+5. Inside parts from the user's 2nd scan (5a: label, split, align; 5b: arthroscopic look).
 6. Collisions + feedback.
 7. Diagnostic tour tasks + scores (time, camera path length, tissue hits).
 8. Accuracy check.
@@ -39,7 +39,7 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
 - js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
-- js/menu.js: headset panel layout, 5 tabs (Calibrate, Register, Scope, Smooth, Manual).
+- js/menu.js: headset panel layout, 6 tabs (Calibrate, Register, Scope, Parts, Smooth, Manual).
 - js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor.
 - js/viewer.js: loads the knee (BVH for picking + nearest surface point); orbit viewer; knee pose/look helpers.
 - js/landmarks.js: dots 1–7 tapped on the scan (outside MR), markers, ruler check.  js/regmath.js: Horn fit, scale, ICP.
@@ -49,13 +49,17 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 - js/calibration.js: calibration steps in MR (tip pivot, rod direction spin, wander test), texts, saving.
 - js/calibmath.js: pure-JS solvers (pivot, axis, 3×3 eigen).  js/oneeuro.js: One Euro filter for the right grip.
 - js/settings.js: localStorage + Export/Import JSON.  js/debug.js: debug text.  tools/glb_summary.py: model summary.
+- label.html + js/label.js: phone label tool for models/knee_open.glb.  js/partlabels.js: labels + colour guess (shared).
+- js/parts.js: loads models/parts (manifest + .glb, knee.glb frame), patella sliders.  tools/parts/build.mjs (Node,
+  `npm install` there): split + align + patella -> models/parts. Prints numbers only.
 
 ## Testing
 - Container cannot reach jsDelivr: serve three + three-mesh-bvh from `npm pack` folders (`<dir>/pkgs/<name>-<version>/package`)
   via Playwright routing. Serve the repo with `python3 -m http.server`.
 - Node: `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`, same for regmath. Browser: `node tests/mr.test.cjs <dir> <url>`, reg, scope.
   Emulator is software-rendered (~10 fps): mr/reg tests switch the scope view off.
+  Session 5a: `node tests/parts.test.mjs` (Node), `tests/label.test.cjs <dir> <url>/label.html`, `tests/parts.test.cjs`.
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).
-- `window.__app` exposes scene, camera, xr, rod, calib, reg, scope, monitor, landmarks, menu, panel, settings, S.
+- `window.__app` exposes scene, camera, xr, rod, calib, reg, scope, monitor, parts, landmarks, menu, panel, settings, S.

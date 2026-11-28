@@ -56,6 +56,13 @@ export function defaults() {
       // monitor pose: rel 'knee' = in the scan frame (comes back with the registration), 'room' = MR floor frame
       monitor: { has: false, rel: 'room', p: [0, 0, 0], q: [0, 0, 0, 1], widthM: 0.6 },
     },
+    // session 5a: inside parts from the second scan (models/parts, made by tools/parts/build.mjs)
+    parts: {
+      useInScope: true,               // the scope shows the parts instead of the plain knee.glb bone
+      room: false,                    // also show them on the knee in the room view (to check the fit)
+      show: { femur: true, tibia: true, patella: true, medial_meniscus: true, lateral_meniscus: true, acl: true, pcl: true, rubber: true },
+      patella: { offM: [0, 0, 0], q: [0, 0, 0, 1] },   // hand correction of the patella (scan frame, about its centre)
+    },
   };
 }
 

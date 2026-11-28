@@ -30,7 +30,7 @@ Real Quest 3: tip 2.04 mm RMS (target < 1.5), direction 1.47°, wander max 2.5 m
 - Femur + tibia treated as one rigid piece: if they move on the board, register again.
 - Tip calibration 2.04 mm RMS adds directly to registration error; recalibrate if the dot errors are high.
 
-## Session 4 — arthroscope view on a virtual OR monitor: BUILT (v4.0, 27 Nov 2026)
+## Session 4 — arthroscope view on a virtual OR monitor: DONE (v4.0, 27 Nov 2026), tested on the real Quest 3
 **Built** (new js/scope.js, panel tab "Scope")
 - Camera on the calibrated rod tip, 30° lens (button: 30° / 70° / 0°). Right thumbstick X turns the light post
   (120°/s, clock-hour readout, saved). Image "up" stays with the controller, like the camera head.
@@ -49,15 +49,53 @@ Real Quest 3: tip 2.04 mm RMS (target < 1.5), direction 1.47°, wander max 2.5 m
   lit bone vs black empty space, light slider works, monitor grab moves it and saves it, back at the same place
   (0.00 mm) after exit + re-enter, settings survive reload + Export JSON.
 - Session 2 + 3 tests still pass (they switch the scope off: the software emulator runs ~10 fps with it on).
-- Real Quest 3: NOT yet tested. Frame rate with the extra scope render is unknown (watch FPS, target ≥ 72).
+- Real Quest 3: tested by the user, works (28 Nov 2026).
 
 **Open problems**
 - The scan is the outside of the dry Sawbones: the joint space inside may be poorly captured by the photo scan.
 - Field of view 100° is a guess; set it to match your real scope (in water it looks narrower).
 - If the tip goes into the scan (registration error), the view shows the bone from the inside.
 
+## Session 5a — inside parts from the second scan: BUILT (v5.0, 28 Nov 2026)
+Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubber menisci/ACL/PCL; 31,260 triangles).
+**Built**
+- `label.html` (phone): one label per triangle — Femur, Tibia, Patella, Medial/Lateral meniscus, ACL, PCL, Ignore.
+  Automatic first guess from the photo colour (orange = "Rubber?", pale = bone; the two biggest bone pieces = Femur,
+  Tibia). Brush (1–20 mm), Fill (one tap names a connected area), Undo, photo/label mix, saved in the browser,
+  Export / Import `knee_open_labels.json`.
+- `tools/parts/build.mjs` (Node, dev only): split by labels; femur and tibia EACH matched to their own piece of
+  knee.glb (24 starting turns + trimmed ICP) with ONE shared size factor; menisci move with the tibia;
+  ACL/PCL (and auto "rubber") bend between femur and tibia; patella put back where knee.glb shows its front
+  (multi-start ICP; fails → sliders). Writes `models/parts/*.glb` in knee.glb's frame + `manifest.json`.
+- App: the scope shows the parts instead of the plain bone (simple colours). Panel tab "Parts": show/hide each part,
+  "Scope shows: parts / plain bone", "Parts in room" (overlay to check the fit), patella sliders (move ±30 mm,
+  turn ±45°, room axes, saved). Page box "Inside parts" with the fit numbers and "Show parts on the knee".
+
+**Results on the real scans (AUTOMATIC labels, until the user's labels arrive)**
+- Femur: median 0.69 mm (RMS 0.77 mm of the best 70 %), tibia: median 0.54 mm (RMS 0.63 mm).
+  Best start clearly better than the next (femur 1.52 vs 3.22 mm, tibia 1.60 vs 3.95 mm).
+- Second scan was 3.0 % too small → corrected (size factor 1.0305).
+- IMPORTANT: in the second scan the tibia sat 17.3° (14.9 mm) differently to the femur than in knee.glb, although
+  the knee was meant to be fixed. So femur and tibia were placed separately (each follows knee.glb).
+- Patella: not done yet (needs the user's Patella label).
+
+**Tested (container only)**
+- parts.test.mjs (synthetic, knee.glb moved by known amounts): size 1.0294 found (true 1.0300), femur 0.08 mm,
+  tibia 0.11 mm, pushed-aside patch put back 0.11 mm, split keeps every triangle once. All pass.
+- label.test (phone size): 11/11 — auto guess, brush, undo, fill, export, reload, auto again, import.
+- parts.test.cjs (IWER): 12/12 — parts load, scope sees parts not plain bone, hide → dark, plain-bone switch,
+  monitor line, trigger quiet on Parts tab, patella sliders move 10.00 mm / turn 20° about its centre, saved.
+- mr / reg / scope tests still pass.
+
+**Open problems**
+- Labels are automatic: rubber is one piece; femur/tibia guessed. Needs the user's labels, then re-run the build.
+- Knee moved 17° between the two scans: check the knee on the board is still where knee.glb (registration) has it.
+- Ligaments are bent by a simple blend between the two bone fits; check they look right in the scope.
+- Shading shows facets at texture seams (5b will improve the look).
+
 ## Next step
-1. On the real Quest: test sessions 3 and 4. Report: FPS with the scope on, does the monitor view follow the rod
-   smoothly, light post direction feels right (stick right = clockwise), lens away/toward the post matches your scope,
-   monitor stays put after exit + re-enter MR. (Session 3 checks from before still pending.)
-2. Fix anything found, then Session 5: soft tissue (Open Knee(s)). Read SPEC.md Step 5 only.
+1. Label on the phone (label.html), Export labels JSON, attach it in the chat (or upload to models/ on GitHub).
+2. Claude puts it at `models/knee_open_labels.json`, runs `cd tools/parts && npm install && node build.mjs`,
+   reports the patella result, commits.
+3. On the Quest: check the parts in the scope and with "Parts in room"; place the patella with the sliders if needed.
+4. Then Session 5b: arthroscopic look (wet tissue, colours, fluid). Read SPEC.md Step 5 only.

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0f1a20">
+  <title>Label the inside scan</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1a20; color: #e6eef2;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    #stage { position: fixed; inset: 0; }
+    #stage canvas { display: block; touch-action: none; }
+    button { font: inherit; color: #fff; background: #24343c; border: 1px solid #3a525c; border-radius: 10px;
+      padding: 8px 10px; cursor: pointer; }
+    button.on { background: #0a6f8f; border-color: #2fa4c8; font-weight: 700; }
+    [hidden] { display: none !important; }
+    #top { position: fixed; top: 0; left: 0; right: 0; padding: 8px 120px 8px 12px; background: #0f1a20cc; }
+    #top h1 { font-size: 1rem; margin: 0; }
+    #status { margin: 4px 0 0; font-size: 0.82rem; color: #ffd27f; line-height: 1.3; }
+    #tools { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 10px 12px; background: #16252df2;
+      border-top: 1px solid #2a3f4a; display: flex; flex-direction: column; gap: 7px; max-height: 52vh; overflow: auto; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .row > button { flex: 1 1 auto; }
+    .labels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .labels button { font-size: 0.8rem; padding: 7px 4px; border-width: 3px; line-height: 1.15; }
+    .labels button.on { outline: 3px solid #fff; }
+    .labels small { display: block; opacity: 0.8; font-weight: 400; }
+    label.size { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; flex: 1 1 100%; }
+    label.size input { flex: 1; }
+    #counts { font-size: 0.75rem; color: #9fb4be; margin: 0; line-height: 1.35; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #0f1a20; }
+    #toggle { position: fixed; right: 10px; top: 8px; z-index: 2; padding: 6px 10px; font-size: 0.85rem; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.176.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.176.0/examples/jsm/",
+        "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.1/build/index.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="stage"></div>
+  <header id="top">
+    <h1>Label the inside scan (knee_open.glb)</h1>
+    <p id="status"></p>
+  </header>
+
+  <section id="tools">
+    <div class="row">
+      <button id="mView">View</button>
+      <button id="mBrush">Brush</button>
+      <button id="mFill">Fill</button>
+      <button id="bUndo">Undo</button>
+    </div>
+    <label class="size">Brush <input id="size" type="range" min="1" max="20" step="1" value="4"> <output id="sizeOut">4 mm</output></label>
+    <div id="labels" class="labels"></div>
+    <div class="row">
+      <button id="bPhoto">Photo: half</button>
+      <button id="bAuto">Auto again</button>
+      <button id="bExport">Export labels JSON</button>
+      <button id="bImport">Import JSON</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="counts"></p>
+  </section>
+  <button id="toggle">Hide tools</button>
+
+  <div id="loading"><p id="loadtext">Loading scan…</p></div>
+  <script type="module" src="js/label.js"></script>
+</body>
+</html>

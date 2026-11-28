@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "date": "2026-11-28",
+  "labels": "auto",
+  "frame": "knee.glb scan frame (metres)",
+  "align": {
+    "method": "femur and tibia separately, shared size",
+    "scale": 1.0305,
+    "scaleFound": 1.0305,
+    "femur": {
+      "rmsMM": 0.77,
+      "medianMM": 0.69,
+      "p90MM": 7.1,
+      "within2mmPct": 69
+    },
+    "tibia": {
+      "rmsMM": 0.63,
+      "medianMM": 0.54,
+      "p90MM": 11.86,
+      "within2mmPct": 71
+    },
+    "kneeMovedDeg": 17.3,
+    "kneeMovedMM": 14.9
+  },
+  "patella": {
+    "done": false,
+    "note": "no patella label yet (automatic labels)"
+  },
+  "parts": [
+    {
+      "key": "femur",
+      "name": "Femur (auto)",
+      "file": "femur.glb",
+      "triangles": 9383,
+      "color": "#e8dcc4",
+      "bone": true
+    },
+    {
+      "key": "tibia",
+      "name": "Tibia (auto)",
+      "file": "tibia.glb",
+      "triangles": 4098,
+      "color": "#e8dcc4",
+      "bone": true
+    },
+    {
+      "key": "rubber",
+      "name": "Rubber (auto)",
+      "file": "rubber.glb",
+      "triangles": 16300,
+      "color": "#f2efe6",
+      "bone": false
+    }
+  ]
+}

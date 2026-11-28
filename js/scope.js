@@ -62,7 +62,10 @@ export class Scope {
     // sRGB render texture: no dark banding; 4× MSAA for smooth edges
     this.rt = new THREE.WebGLRenderTarget(RT_SIZE, RT_SIZE, { samples: 4, colorSpace: THREE.SRGBColorSpace });
 
-    this.kneeWrap = null;     // solid copy of the knee, seen only by the scope
+    this.kneeWrap = null;     // follows the knee scan: the plain bone copy and/or the inside parts
+    this.plain = null;        // solid copy of knee.glb, seen only by the scope
+    this.parts = null;        // inside parts (js/parts.js); when used they replace the plain bone in the scope
+    this.partsLine = '';      // e.g. "Parts: auto" for the monitor corner
     this.makeMonitor();
     this.applySettings();
   }
@@ -73,6 +76,8 @@ export class Scope {
     this.knee = knee;
     this.kneeWrap = new THREE.Group();
     this.kneeWrap.matrixAutoUpdate = false;  // copied from the real knee model every frame
+    this.plain = new THREE.Group();
+    this.kneeWrap.add(this.plain);
     for (const { mesh, meshToModel } of knee.meshes) {
       const src = mesh.geometry, g = new THREE.BufferGeometry();
       g.setIndex(src.index);
@@ -86,9 +91,22 @@ export class Scope {
       m.matrixAutoUpdate = false;
       m.matrix.copy(meshToModel);
       m.layers.set(SCOPE_LAYER);
-      this.kneeWrap.add(m);
+      this.plain.add(m);
     }
     this.scene.add(this.kneeWrap);
+  }
+
+  /** Use the inside parts (same scan frame as knee.glb). The plain bone stays as the fallback. */
+  setParts(parts) {
+    this.parts = parts;
+    this.kneeWrap.add(parts.group);
+    this.usePlain();
+  }
+
+  /** Plain bone in the scope only when no parts are used there. */
+  usePlain() {
+    const plain = !(this.parts && settings.parts.useInScope);
+    for (const m of this.plain.children) m.layers.mask = plain ? 1 << SCOPE_LAYER : 0;
   }
 
   /** Put the scope's knee where the drawn knee is (registered, floating, or viewer pose). */
@@ -216,7 +234,7 @@ export class Scope {
   /** Redraw the corner text on the monitor if anything changed. */
   drawInfo() {
     const s = settings.scope;
-    const left = [`${s.lensDeg}° scope`, `Post ${postClock(s.postDeg)}`, `FOV ${s.fovDeg}°`];
+    const left = [`${s.lensDeg}° scope`, `Post ${postClock(s.postDeg)}`, `FOV ${s.fovDeg}°`, this.partsLine].filter(Boolean);
     const right = this.boneMM === null ? [] : ['Tip → bone', this.boneMM < 50 ? `${this.boneMM.toFixed(1)} mm` : 'far'];
     const big = !s.on ? 'Scope view OFF' : this.rodLost ? 'Rod not tracked' : '';
     const key = [...left, ...right, ...this.warn, big].join('|');

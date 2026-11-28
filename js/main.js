@@ -16,8 +16,9 @@ import { makeMenu, fmtParam } from './menu.js';
 import { Landmarks, parseNotes, DOT_IDS } from './landmarks.js';
 import { Registrar, regSummary } from './registration.js';
 import { Scope, postClock } from './scope.js';
+import { Parts } from './parts.js';
 
-const APP_VERSION = 'v4.0 · session 4';
+const APP_VERSION = 'v5.0 · session 5a';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -90,6 +91,14 @@ const poseFilter = new PoseFilter();
 
 // the arthroscope: camera + light at the rod tip, picture on the OR monitor
 const scope = new Scope({ renderer, scene, rod });
+const parts = new Parts();   // inside parts from the second scan (loaded after the knee)
+
+/** Rotation of the knee scan in the room (scan frame -> room), for the patella sliders. */
+function kneeQ() {
+  const q = new THREE.Quaternion();
+  if (knee) { knee.group.updateMatrixWorld(true); knee.model.matrixWorld.decompose(new THREE.Vector3(), q, new THREE.Vector3()); }
+  return q;
+}
 
 const xr = new XRSystem(renderer, scene, () => (panel ? [panel] : []));
 xr.onXButton = () => placeInFront(panel.mesh, 0.55, 0.28, 0.12);
@@ -112,9 +121,9 @@ const reg = new Registrar({
 });
 
 // right trigger and A go to the Register tab when it is open (or busy), else to the calibration.
-// On the Scope tab they do nothing (so a trigger press while scoping does not start a calibration).
+// On the Scope and Parts tabs they do nothing (so a trigger press while scoping does not start a calibration).
 const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isBusy());
-const scopeQuiet = () => menu.tab() === 'scope' && !calib.isRecording() && !reg.isBusy();
+const scopeQuiet = () => ['scope', 'parts'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
 xr.onRightTrigger = () => { if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); } };
 xr.onAButton = () => { if (scopeQuiet()) return; if (regActive()) reg.next(); else { menu.setTab('cal'); calib.next(); } };
 
@@ -238,6 +247,7 @@ const menu = makeMenu({
   adjusted: () => { rodSource = 'adjusted'; },
   monitorHere: () => monitorHere(),
   monitorText: () => monitorText(),
+  parts, kneeQ,
 });
 panel = menu.panel;
 panel.mesh.visible = false;
@@ -318,6 +328,7 @@ $('fileImport').onchange = async e => {
 S.onChange(() => {
   rod.apply();
   scope.applySettings();
+  if (parts.manifest) { parts.apply(); scope.usePlain(); refreshPartsInfo(); }
   refreshPageSliders();
   $('calinfo').textContent = calibText();
   xr.showModels(S.settings.showControllers);
@@ -327,6 +338,18 @@ S.onChange(() => {
 });
 
 function status(text) { $('status').textContent = text; }
+
+/** Inside parts box on the page + the monitor corner line. */
+function refreshPartsInfo() {
+  const m = parts.manifest, p = S.settings.parts;
+  $('partsinfo').textContent = m ? `${parts.summary()}. ${parts.patellaText()}.` +
+    (m.align && m.align.kneeMovedDeg > 1 ? ` Note: in the second scan the tibia sat ${m.align.kneeMovedDeg}° differently, so femur and tibia were fitted separately.` : '')
+    : 'No inside parts yet (models/parts). The scope shows the plain bone.';
+  $('btnPartsRoom').textContent = `Show parts on the knee: ${p.room ? 'ON' : 'off'}`;
+  $('btnPartsRoom').disabled = !m;
+  scope.partsLine = !m ? '' : !p.useInScope ? 'Plain bone' : m.labels === 'user' ? 'Parts' : 'Parts: auto';
+}
+$('btnPartsRoom').onclick = () => { S.settings.parts.room = !S.settings.parts.room; S.changed(); };
 
 /** Registration summary for the web page. */
 function refreshRegInfo() {
@@ -420,6 +443,7 @@ function refreshDebug() {
   const f = S.settings.filter;
   const sc = S.settings.scope;
   debug.set('scope', `Scope ${sc.on ? 'on' : 'off'} · ${sc.lensDeg}° · post ${postClock(sc.postDeg)} · FOV ${sc.fovDeg}° · monitor ${Math.round(sc.monitor.widthM * 1000)} mm`);
+  debug.set('parts', `${parts.summary()} · ${parts.patellaText()}`);
   debug.set('filt', `Smoothing ${f.on ? `on · ${f.minCutoffHz.toFixed(1)} Hz · beta ${f.beta}` : 'off'}`);
   const s = knee && knee.sizeM;
   debug.set('knee', s ? `Knee ${Math.round(s.x * 1000)} × ${Math.round(s.y * 1000)} × ${Math.round(s.z * 1000)} mm, ${knee.triangles} triangles` : 'Knee loading…');
@@ -446,6 +470,9 @@ async function start() {
   scene.add(knee.group);
   kneeToViewer(knee);
   scope.setKnee(knee);
+  refreshPartsInfo();
+  parts.load().then(ok => { if (ok) { scope.setParts(parts); refreshPartsInfo(); panelDirty = true; } })
+    .catch(err => { console.warn('inside parts not loaded', err); });
   landmarks = new Landmarks({ knee, camera, dom: renderer.domElement, names: notes.names, ruler: notes.ruler });
   landmarks.buildPage({ buttons: $('lmbuttons'), hint: $('lmhint'), scale: $('lmscale'), clear: $('btnLmClear') });
   frameKnee(camera, controls, knee.sizeM);
@@ -462,6 +489,7 @@ async function start() {
   let liveDrawT = 0;
   renderer.setAnimationLoop(time => {
     const dt = Math.min(clock.getDelta(), 0.1);
+    scope.followKnee();               // parts / scope copy follow the knee (viewer, floating or registered)
     if (renderer.xr.isPresenting) {
       xr.update();                    // buttons, laser (the grips were updated by three.js just before)
       updateRodMount(dt);
@@ -495,6 +523,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, menu, poseFilter, S, controls, scope, monitor,
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };
