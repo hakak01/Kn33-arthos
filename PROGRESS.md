@@ -115,8 +115,20 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
 - Tested: label.test 14/14 (incl. new label export/import, old file import), parts.test.cjs with a 12-part test
   build, parts.test.mjs. The current models/parts are unchanged (user's labels have no new labels yet).
 
+## Session 5a update 3 — 11 parts from the user's 3rd labels: v5.3 (28 Nov 2026)
+- Labels v3: fibula left as "Bone?" (not shown, not used for the fit; outside the joint anyway). Fat pad not labelled.
+- Fit uses only the bone-coloured (pale) triangles inside the Femur/Tibia labels (rubber on a labelled bone made the
+  fit worse: 1.24 / 1.36 mm). Now femur median 0.69 mm, tibia 0.62 mm; size +3.7 %; knee moved 17.0° between scans.
+- Patella placed automatically: RMS 0.87 mm, 87 % within 2 mm.
+- Stray bits: left out only if small (< 20 % of the main piece AND < 15 mm across) AND > 5 mm away. A 35 mm medial
+  meniscus strip 11.5 mm from the main piece is kept. Dropped: LCL 98 triangles (14 specks), ACL 1, tendon 1.
+- Soft parts follow the bones by distance measured ALONG the part (from where it touches each bone), weight 1/d².
+- Patellar tendon: the loose part of the band (> 8 mm from knee.glb's surface after placing) is left out:
+  2406 of 4410 triangles; the patella-to-tibia part stays.
+- Parts: femur, tibia, patella, medial/lateral meniscus, ACL, PCL, patellar tendon, MCL, LCL, capsule (11).
+- Tests: parts.test.cjs with the 11 real parts, parts.test.mjs: all pass.
+
 ## Next step
-1. User: label the new parts in label.html (Import JSON of the last labels first if on another device),
-   Export labels JSON, attach in the chat. Claude: put in models/, run `node build.mjs`, report, push.
-2. On the Quest (v5.2): Parts tab → check parts, "Parts in room" for fit, patella sliders if needed.
+1. On the Quest (v5.3): scope around the joint; Parts tab → "Parts in room" to check the fit; patella sliders if needed.
+2. Optional: label the fat pad; the patellar tendon edge is ragged where the loose band was cut (outside the joint).
 3. Then Session 5b: arthroscopic look (wet tissue, colours, fluid). Read SPEC.md Step 5 only.

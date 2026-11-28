@@ -71,10 +71,22 @@ async function main() {
     labels = autoLabels(triangleColours(open), nbrOpen, { bones: true });
     log('No knee_open_labels.json yet: AUTOMATIC guess (femur / tibia = two biggest bone pieces, all rubber together).');
   }
-  // stray bits: a patella / meniscus / ligament is one piece; small separate bits (< 20 % of the main piece) -> Ignore
+  // stray bits: a patella / meniscus / ligament is one piece; separate bits that are small (< 20 % of the main piece,
+  // under 15 mm across) AND more than 5 mm from the main piece -> Ignore. Close or long bits are kept (real part).
   if (source === 'user') {
     for (const k of ['patella', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl', 'patellar_tendon', 'mcl', 'lcl']) {
-      const ps = pieces(labels, nbrOpen, L[k]), stray = ps.slice(1).filter(p => p.length < 0.2 * ps[0].length);
+      const ps = pieces(labels, nbrOpen, L[k]);
+      if (!ps.length) continue;
+      const mainMask = new Uint8Array(open.nTri);
+      for (const t of ps[0]) mainMask[t] = 1;
+      const nearMain = makeClosest(subGeometry(open, mainMask, new Set([1])));
+      const far = p => {
+        let best = Infinity;
+        for (const t of p) for (let q = 0; q < 3; q++) { const i = open.idx[3 * t + q]; best = Math.min(best, nearMain([open.pos[3 * i], open.pos[3 * i + 1], open.pos[3 * i + 2]]).d); }
+        return best > 0.005;
+      };
+      const small = p => p.length < 30 || extentM(samplePoints(subGeometry(open, Uint8Array.from({ length: open.nTri }, (_, t) => (p.includes(t) ? 1 : 0)), new Set([1])), 200, 1)) < 0.015;
+      const stray = ps.slice(1).filter(p => p.length < 0.2 * ps[0].length && far(p) && small(p));
       for (const p of stray) for (const t of p) labels[t] = L.ignore;
       const n = stray.reduce((x, p) => x + p.length, 0);
       if (n) log(`  ${LABELS[L[k]].name}: left out ${stray.length} small separate bit(s), ${n} triangles (main piece ${ps[0].length})`);
@@ -90,11 +102,16 @@ async function main() {
   const kneeLab = autoLabels(triangleColours(knee), neighbourFn(knee.pos, knee.idx), { bones: true });
   const kFem = subGeometry(knee, kneeLab, new Set([L.femur])), kTib = subGeometry(knee, kneeLab, new Set([L.tibia]));
   const femGeo = subGeometry(open, labels, new Set([L.femur])), tibGeo = subGeometry(open, labels, new Set([L.tibia]));
-  log(`Align: open femur ${f1(area(femGeo) * 1e4)} cm² -> knee.glb femur ${f1(area(kFem) * 1e4)} cm²; ` +
-    `open tibia ${f1(area(tibGeo) * 1e4)} cm² -> knee.glb tibia ${f1(area(kTib) * 1e4)} cm²`);
+  // fit with the bone-coloured (pale) triangles only: rubber lying on a labelled bone does not match knee.glb's bone
+  const pale = autoLabels(triangleColours(open), nbrOpen);
+  const fitLab = labels.map((x, t) => ((x === L.femur || x === L.tibia) && pale[t] === L.bone_q ? x : L.ignore));
+  const femFit = source === 'user' ? subGeometry(open, fitLab, new Set([L.femur])) : femGeo;
+  const tibFit = source === 'user' ? subGeometry(open, fitLab, new Set([L.tibia])) : tibGeo;
+  log(`Align (bone-coloured areas only): open femur ${f1(area(femFit) * 1e4)} cm² -> knee.glb femur ${f1(area(kFem) * 1e4)} cm²; ` +
+    `open tibia ${f1(area(tibFit) * 1e4)} cm² -> knee.glb tibia ${f1(area(kTib) * 1e4)} cm²`);
   const t0 = Date.now();
-  const A = alignBones({ P: samplePoints(femGeo, 6000, 3), Ptgt: samplePoints(kFem, 6000, 4), closest: makeClosest(kFem) },
-                       { P: samplePoints(tibGeo, 6000, 5), Ptgt: samplePoints(kTib, 6000, 6), closest: makeClosest(kTib) });
+  const A = alignBones({ P: samplePoints(femFit, 6000, 3), Ptgt: samplePoints(kFem, 6000, 4), closest: makeClosest(kFem) },
+                       { P: samplePoints(tibFit, 6000, 5), Ptgt: samplePoints(kTib, 6000, 6), closest: makeClosest(kTib) });
   const Sf = A.fem.S, St = A.tib.S;
   log(`  ${A.gf.tried} + ${A.gt.tried} starts, ${((Date.now() - t0) / 1000).toFixed(0)} s. ` +
     `Femur best start ${f2(A.gf.best.rmsMM)} mm (next ${A.gf.second ? f2(A.gf.second.rmsMM) : '—'}); tibia ${f2(A.gt.best.rmsMM)} mm (next ${A.gt.second ? f2(A.gt.second.rmsMM) : '—'})`);
@@ -116,21 +133,61 @@ async function main() {
   const patSrc = c[L.patella] ? subGeometry(open, labels, new Set([L.patella])) : null;
   const bones = { f: { near: makeClosest(femGeo), S: () => Sf }, t: { near: makeClosest(tibGeo), S: () => St },
     p: { near: patSrc && makeClosest(patSrc), S: () => Spat } };
-  const blendOf = keys => v => {
-    const p = v.toArray(), out = [0, 0, 0];
-    let W = 0;
-    for (const k of keys) {
-      const b = bones[k];
-      if (!b.near) continue;
-      const w = 1 / (b.near(p).d + 1e-4), q = applyS(b.S(), p);
-      out[0] += w * q[0]; out[1] += w * q[1]; out[2] += w * q[2]; W += w;
+  // Distance from each point of a soft part to each bone is measured ALONG the part (Dijkstra over its surface,
+  // starting where it touches the bone, < 3 mm), so e.g. the band beyond the patella follows the patella even if it
+  // happens to lie near the tibia in the scan. Weight = 1 / distance² (nearer attachment = much more say).
+  const key = (x, y, z) => `${Math.round(x * 1e5)},${Math.round(y * 1e5)},${Math.round(z * 1e5)}`;
+  const weightsOf = (id, keys) => {
+    const wid = new Map(), P = [], adj = [];
+    const W = i => { const k = key(open.pos[3 * i], open.pos[3 * i + 1], open.pos[3 * i + 2]);
+      if (!wid.has(k)) { wid.set(k, P.length); P.push([open.pos[3 * i], open.pos[3 * i + 1], open.pos[3 * i + 2]]); adj.push([]); } return wid.get(k); };
+    for (let t = 0; t < open.nTri; t++) {
+      if (labels[t] !== id) continue;
+      const v = [0, 1, 2].map(q => W(open.idx[3 * t + q]));
+      for (let q = 0; q < 3; q++) {
+        const a = v[q], b = v[(q + 1) % 3], d = Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1], P[a][2] - P[b][2]);
+        adj[a].push([b, d]); adj[b].push([a, d]);
+      }
     }
-    v.set(out[0] / W, out[1] / W, out[2] / W);
+    const dist = {};
+    for (const k of keys) {
+      if (!bones[k].near) continue;
+      const toBone = P.map(p => bones[k].near(p).d), D = new Float64Array(P.length).fill(Infinity);
+      let seeds = 0;
+      toBone.forEach((d, i) => { if (d < 0.003) { D[i] = d; seeds++; } });
+      if (!seeds) { const m = toBone.indexOf(Math.min(...toBone)); D[m] = toBone[m]; }   // no contact: nearest point
+      const done = new Uint8Array(P.length);
+      for (;;) {                                  // simple Dijkstra (parts have a few thousand points)
+        let u = -1, best = Infinity;
+        for (let i = 0; i < P.length; i++) if (!done[i] && D[i] < best) { best = D[i]; u = i; }
+        if (u < 0) break;
+        done[u] = 1;
+        for (const [w, d] of adj[u]) if (D[u] + d < D[w]) D[w] = D[u] + d;
+      }
+      P.forEach((p, i) => { if (D[i] === Infinity) D[i] = toBone[i] + 0.05; });   // a loose bit: straight line, less say
+      dist[k] = D;
+    }
+    return { wid, dist };
   };
-  const ft = blendOf(['f', 't']);
+  const blendOf = (key2, keys) => {
+    let g = null;
+    return v => {
+      if (!g) g = weightsOf(L[key2], keys);
+      const i = g.wid.get(key(v.x, v.y, v.z)), p = v.toArray(), out = [0, 0, 0];
+      let W = 0;
+      for (const k of Object.keys(g.dist)) {
+        const d = i === undefined ? bones[k].near(p).d : g.dist[k][i];
+        const w = 1 / (d + 1e-4) ** 2, q = applyS(bones[k].S(), p);
+        out[0] += w * q[0]; out[1] += w * q[1]; out[2] += w * q[2]; W += w;
+      }
+      v.set(out[0] / W, out[1] / W, out[2] / W);
+    };
+  };
+  const ft = k => blendOf(k, ['f', 't']);
   const moves = { femur: mat(Sf), tibia: mat(St), patella: mat(Sf), medial_meniscus: mat(St), lateral_meniscus: mat(St),
-    acl: ft, pcl: ft, mcl: ft, lcl: ft, rubber: ft,
-    patellar_tendon: blendOf(['p', 't']), capsule: blendOf(['f', 't', 'p']), fat_pad: blendOf(['f', 't', 'p']) };
+    acl: ft('acl'), pcl: ft('pcl'), mcl: ft('mcl'), lcl: ft('lcl'), rubber: blendOf('rubber_q', ['f', 't']),
+    patellar_tendon: blendOf('patellar_tendon', ['p', 't']), capsule: blendOf('capsule', ['f', 't', 'p']),
+    fat_pad: blendOf('fat_pad', ['f', 't', 'p']) };
 
   // ---------- 3. patella ----------
   let patella = { done: false, note: source === 'auto' ? 'no patella label yet (automatic labels)' : 'no patella label' };
@@ -186,7 +243,19 @@ async function main() {
   const jpeg = open.prim.getMaterial().getBaseColorTexture().getImage();
   const parts = [];
   for (const g of groups) {
-    const geo = subGeometry(open, labels, new Set([g.id]), moves[g.key]);
+    let geo = subGeometry(open, labels, new Set([g.id]), moves[g.key]);
+    if (g.key === 'patellar_tendon') {
+      // the tendon is an outside structure, so knee.glb shows where it lies: bits of the band that end up more than
+      // 8 mm from knee.glb's surface (e.g. a loop that hung loose while the patella was pushed aside) are left out
+      const pos = geo.attributes.position, ix = geo.index.array, keep = [];
+      for (let t = 0; t < ix.length; t += 3) {
+        const c = [0, 1, 2].map(a => (pos.getX(ix[t]) + pos.getX(ix[t + 1]) + pos.getX(ix[t + 2])) / 3 * (a === 0) +
+          (pos.getY(ix[t]) + pos.getY(ix[t + 1]) + pos.getY(ix[t + 2])) / 3 * (a === 1) + (pos.getZ(ix[t]) + pos.getZ(ix[t + 1]) + pos.getZ(ix[t + 2])) / 3 * (a === 2));
+        if (kneeClosest(c).d <= 0.008) keep.push(ix[t], ix[t + 1], ix[t + 2]);
+      }
+      log(`Patellar tendon: left out ${(ix.length - keep.length) / 3} of ${ix.length / 3} triangles that lie > 8 mm from knee.glb's surface`);
+      geo.setIndex(keep);
+    }
     const bone = ['femur', 'tibia', 'patella'].includes(g.key), file = `${g.key}.glb`;
     await writePart(path.join(OUT, file), geo, g.key, COLOURS[g.key], bone ? jpeg : null);
     parts.push({ key: g.key, name: g.key === 'rubber' ? 'Rubber (auto)' : LABELS[g.id].name + (source === 'auto' ? ' (auto)' : ''),
