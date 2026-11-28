@@ -82,8 +82,9 @@ export function subGeometry(scan, labels, keep, move = null) {
 /** Whole scan as a three.js geometry (for nearest-surface searches). */
 export function fullGeometry(scan) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(scan.pos, 3));
-  g.setIndex(new THREE.BufferAttribute(scan.idx, 1));
+  // copies: building a BVH re-orders the index in place, which would scramble the triangle order that labels refer to
+  g.setAttribute('position', new THREE.BufferAttribute(scan.pos.slice(), 3));
+  g.setIndex(new THREE.BufferAttribute(scan.idx.slice(), 1));
   return g;
 }
 

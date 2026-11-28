@@ -239,7 +239,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
     }
     window.__path = out;
   });
-  await page.waitForFunction(() => !window.__path.length, null, { timeout: 60000 });
+  await page.waitForFunction(() => !window.__path.length, null, { timeout: 150000 });   // ~1000 frames: slow in the software emulator
   r = await R();
   console.log('   ' + r.view.text.replace(/\n/g, ' | '));
   await press('trigger');                    // stop -> ICP

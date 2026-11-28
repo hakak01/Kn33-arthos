@@ -2,9 +2,11 @@
   "version": 1,
   "date": "2026-11-28",
   "labels": "user",
+  "kneeLabels": "none",
   "frame": "knee.glb scan frame (metres)",
   "align": {
     "method": "femur and tibia separately, shared size",
+    "targets": "automatic",
     "scale": 1.0368,
     "scaleFound": 1.0368,
     "femur": {
@@ -30,6 +32,7 @@
     "backGapMM": 3,
     "note": "placed automatically"
   },
+  "tendon": null,
   "parts": [
     {
       "key": "femur",

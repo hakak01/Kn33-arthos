@@ -1,7 +1,8 @@
 // Session 5a: the scanned inside parts (femur, tibia, patella, menisci, ACL, PCL) from the second scan.
 // Made by tools/parts/build.mjs into models/parts/*.glb + manifest.json, already in knee.glb's scan frame,
 // so they follow the knee registration exactly like knee.glb does (they hang in the scope's kneeWrap).
-// Simple colours for now (realism is session 5b). Each part can be hidden; the patella can be nudged by hand
+// Two looks in the scope: plain colours, or "Photo" = the inside scan's own photo texture (realism is session 5b).
+// Each part has a BVH so the scope tip can stop at its surface (js/scope.js). Each part can be hidden; the patella can be nudged by hand
 // (offset saved in settings.parts.patella, in the scan frame; the sliders work in room axes).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -18,6 +19,7 @@ export class Parts {
     this.manifest = null;
     this.meshes = {};                   // key -> mesh
     this.patCentre = new THREE.Vector3();
+    this.photoMap = null;               // the one shared photo texture
   }
 
   /** Load manifest + part files. Resolves false if there are no parts (the scope then shows the plain bone). */
@@ -33,7 +35,15 @@ export class Parts {
       gltf.scene.traverse(o => { if (o.isMesh && !src) src = o; });
       const geo = src.geometry;
       geo.computeVertexNormals();                 // smooth shading (the scan has no normals)
-      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.5, metalness: 0, side: THREE.DoubleSide }));
+      if (geo.computeBoundsTree) geo.computeBoundsTree();   // fast ray tests: the scope tip stops at the surface
+      const colour = new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.5, metalness: 0, side: THREE.DoubleSide });
+      // all parts use the same inside-scan photo: keep ONE copy (11 copies would fill the Quest's memory)
+      let map = src.material.map || null;
+      if (map && this.photoMap) { map.dispose(); if (map.image && map.image.close) map.image.close(); map = this.photoMap; }
+      else if (map) this.photoMap = map;
+      const photo = map ? new THREE.MeshStandardMaterial({ map, roughness: 0.45, metalness: 0, side: THREE.DoubleSide }) : colour;
+      const mesh = new THREE.Mesh(geo, colour);
+      mesh.userData.looks = { colour, photo };
       mesh.name = p.key;
       mesh.matrixAutoUpdate = false;
       this.meshes[p.key] = mesh;
@@ -50,6 +60,7 @@ export class Parts {
     const s = settings.parts;
     for (const [key, mesh] of Object.entries(this.meshes)) {
       const on = s.show[key] !== false;
+      mesh.material = s.photo ? mesh.userData.looks.photo : mesh.userData.looks.colour;
       mesh.layers.mask = on ? ((s.useInScope ? 1 << SCOPE_LAYER : 0) | (s.room ? 1 : 0)) : 0;  // layer 0 = room view
     }
     const pat = this.meshes.patella;

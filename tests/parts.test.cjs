@@ -89,6 +89,13 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
     const fem = __app.parts.meshes.femur; __app.scope.followKnee(); __app.scene.updateMatrixWorld(true);
     const pos = fem.geometry.attributes.position, p = V(), top = V(0, -1e9, 0);
     for (let i = 0; i < pos.count; i++) { p.fromBufferAttribute(pos, i).applyMatrix4(fem.matrixWorld); if (p.y > top.y) top.copy(p); }
+    // a solid spot on the bone (not the rim of an open cut end): straight down, a bit in from the highest point
+    const cen = new T.Box3().setFromObject(fem).getCenter(V());
+    const from = V(top.x + 0.3 * (cen.x - top.x), top.y + 0.05, top.z + 0.3 * (cen.z - top.z));
+    const rc = new T.Raycaster(from, V(0, -1, 0)); rc.layers.set(4); rc.firstHitOnly = true;
+    const hit = rc.intersectObject(fem, false)[0];
+    if (hit) top.copy(hit.point);
+    window.__top = top.clone();
     window.__tip = top.clone().add(V(0, 0.03, 0)); window.__dir = V(0.05, -1, 0.03);
   });
   await page.waitForFunction(() => __app.rod.tipWorld(new __app.THREE.Vector3()).distanceTo(window.__tip) < 0.0005, null, { timeout: 10000 });
@@ -116,6 +123,47 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   console.log(`   brightness: parts ${b1.toFixed(0)}, all parts hidden ${b2.toFixed(0)}, plain bone ${b3.toFixed(0)}`);
   ok(b1 > 15 && b2 < 5, 'the scope picture comes from the parts (dark when they are hidden)');
   ok(b3 > 10 && L.plain.every(m => m === 16), '"Scope shows: plain bone" brings back the knee.glb copy');
+  // ---------- Photo view: parts keep their place, get the scan's photo ----------
+  await page.evaluate(() => { __app.settings.parts.photo = true; __app.S.changed(); });
+  await sleep(300);
+  const bp = await bright();
+  const photoMat = await page.evaluate(() => Object.values(__app.parts.meshes).every(m => !!m.material.map));
+  console.log(`   brightness with Photo view: ${bp.toFixed(0)}`);
+  ok(photoMat && bp > 10, '"Scope view: PHOTO" shows the parts with the scan photo');
+  await page.evaluate(() => { __app.settings.parts.photo = false; __app.S.changed(); });
+
+  // ---------- the scope tip stops at the bone, and slides ----------
+  const tipState = () => page.evaluate(() => {
+    const T = __app.THREE, cam = __app.scope.camera.getWorldPosition(new T.Vector3()), real = __app.rod.tipWorld(new T.Vector3());
+    // distance from the scope tip to the femur surface, and: is the way back up (outside) free?
+    const fem = __app.parts.meshes.femur, inv = fem.matrixWorld.clone().invert();
+    const cp = fem.geometry.boundsTree.closestPointToPoint(cam.clone().applyMatrix4(inv));
+    const surfMM = cp.point.applyMatrix4(fem.matrixWorld).distanceTo(cam) * 1000;
+    const up = new T.Raycaster(cam, new T.Vector3(0, 1, 0), 0, 0.03); up.layers.set(4);
+    const outside = up.intersectObject(__app.scope.kneeWrap, true).length === 0;
+    return { camAboveTopMM: (cam.y - window.__top.y) * 1000, realAboveTopMM: (real.y - window.__top.y) * 1000,
+      gapMM: cam.distanceTo(real) * 1000, blocked: __app.scope.blocked, surfMM, outside };
+  });
+  // push the real tip 10 mm down into the femur, in small steps (like a hand)
+  for (let k = 0; k <= 10; k++) {
+    await page.evaluate(mm => { window.__tip = window.__top.clone().add(new __app.THREE.Vector3(0, mm / 1000, 0)); }, 30 - k * 4);
+    await sleep(120);
+  }
+  await sleep(400);
+  let ts = await tipState();
+  console.log(`   real tip ${ts.realAboveTopMM.toFixed(1)} mm (into the bone), scope tip ${ts.surfMM.toFixed(2)} mm from the surface, outside ${ts.outside}, touching ${ts.blocked}`);
+  ok(ts.realAboveTopMM < -5 && ts.surfMM > 0.8 && ts.surfMM < 3 && ts.outside && ts.blocked,
+    'real tip pushed 10 mm into the bone: the scope tip stays outside, 1–3 mm from the surface ("TOUCHING")');
+  // slide sideways while still pressed in: the scope tip stays outside
+  await page.evaluate(() => { window.__tip.add(new __app.THREE.Vector3(0.004, 0, 0.003)); });
+  await sleep(500);
+  ts = await tipState();
+  ok(ts.blocked && ts.gapMM > 5 && ts.outside && ts.surfMM > 0.8, `slides along the surface, never inside (${ts.surfMM.toFixed(2)} mm off it, real tip ${ts.gapMM.toFixed(1)} mm away)`);
+  // pull back out: follows the real tip again
+  await page.evaluate(() => { window.__tip = window.__top.clone().add(new __app.THREE.Vector3(0, 0.03, 0)); });
+  await sleep(500);
+  ts = await tipState();
+  ok(!ts.blocked && ts.gapMM < 0.1, `pulled back: the scope tip is on the real tip again (${ts.gapMM.toFixed(2)} mm)`);
   await sleep(300);
   // monitor picture
   const png = await inFrame(() => {

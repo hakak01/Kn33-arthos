@@ -87,6 +87,9 @@ menisci, ACL, PCL).
   moves menisci with the tibia, bends ACL/PCL between the bones, puts the patella back where knee.glb shows its
   front (else MR sliders) → `models/parts/*.glb` in knee.glb's frame. The scope shows the parts (simple colours),
   following the existing registration. Panel tab "Parts".
+- **5a additions (v5.4):** Fibula label; labels on knee.glb too (`label.html?scan=knee` → `knee_labels.json`: anatomical
+  targets for femur/tibia fit, patella and patellar tendon); scope tip stops 1.5 mm before any shown surface and
+  slides along it (early part of step 6); Photo view = parts with the inside scan's photo.
 - **5b: arthroscopic look.** Wet tissue, tissue colours (cartilage, meniscus, ligament, synovium), fluid haze,
   camera effects. Fat pad / synovium may need to be modelled (not in the scan).
 - Done when: the structures show in the monitor view, stay aligned, and look arthroscopic.

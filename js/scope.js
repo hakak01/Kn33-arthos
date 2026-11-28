@@ -5,6 +5,8 @@
 // - The image "up" stays with the controller (like the camera head), so turning the post sweeps the view.
 // - The scope sees ONLY objects on SCOPE_LAYER: a solid copy of the knee scan (smooth normals, a little shine)
 //   and its own light, a spot light from the tip. The room lights, rod, panel and monitor are not seen.
+// - The scope tip cannot pass through bone or any structure the scope sees: it stops 1.5 mm before the surface
+//   and slides along it (updateTip). The drawn rod in the room still follows the real rod.
 // - The picture is rendered to a texture, then shown on the monitor with a fisheye (equidistant) lens mapping,
 //   a round black mask, lens vignetting and a small notch at the light post side.
 // Code in metres; the user sees mm and degrees.
@@ -22,6 +24,10 @@ const BASE_W = 0.6;                    // monitor geometry is built 600 mm wide,
 const ASPECT = 16 / 9;
 const D2R = THREE.MathUtils.DEG2RAD;
 const BLACK = new THREE.Color(0x000000);
+const SKIN_M = 0.0015;                 // the scope tip stops 1.5 mm before a surface
+const RESET_M = 0.04;                  // tip more than 40 mm from the real tip (e.g. lost tracking): start again ...
+const ENTER_M = 0.15;                  // ... from 150 mm back along the rod (outside the knee)
+const _t = new THREE.Vector3(), _d = new THREE.Vector3();
 
 /** Light post angle (degrees, clockwise seen from behind the scope, 0 = up) as a clock hour, e.g. "3 o'clock". */
 export function postClock(deg) {
@@ -36,6 +42,12 @@ export class Scope {
     this.scene = scene;
     this.rod = rod;
     this.rodLost = false;     // right controller not tracked: picture dimmed, big warning
+    this.proxy = null;        // where the scope tip is (room): the real tip, but stopped at surfaces
+    this.blocked = false;     // the tip is touching a surface now
+    this.onTouch = null;      // called when the tip starts touching (e.g. a short buzz)
+    this.ray = new THREE.Raycaster();
+    this.ray.layers.set(SCOPE_LAYER);   // only what the scope sees (hidden parts are not obstacles)
+    this.ray.firstHitOnly = true;
     this.warn = [];           // short warning lines for the monitor corner, e.g. ['Knee not', 'registered']
     this.boneMM = null;       // live tip-to-bone distance for the monitor (null = unknown)
     this.postMoved = false;   // light post turned since the last save
@@ -115,6 +127,38 @@ export class Scope {
     this.knee.group.updateMatrixWorld(true);
     this.kneeWrap.matrix.copy(this.knee.model.matrixWorld);
     this.kneeWrap.matrixWorldNeedsUpdate = true;
+    this.kneeWrap.updateMatrixWorld(true);
+  }
+
+  /**
+   * Move the scope tip towards the real rod tip, but never through a surface the scope sees:
+   * a ray from where the tip is now to the real tip; on a hit, stop 1.5 mm before it and slide the rest of the move
+   * along the surface (up to 3 steps). Then put the camera + light there.
+   */
+  updateTip() {
+    const tracked = this.rod.group.parent && this.rod.group.parent.visible;
+    if (!tracked || !this.kneeWrap) { this.proxy = null; this.blocked = false; this.head.position.set(0, 0, -this.rod.shaft.scale.z); return; }
+    const tip = this.rod.tipWorld(_t).clone(), dir = this.rod.dirWorld(_d);
+    if (!this.proxy || this.proxy.distanceTo(tip) > RESET_M) this.proxy = tip.clone().addScaledVector(dir, -ENTER_M);
+    const was = this.blocked;
+    this.blocked = false;
+    let target = tip;
+    for (let i = 0; i < 3; i++) {
+      const move = target.clone().sub(this.proxy), len = move.length();
+      if (len < 1e-7) break;
+      move.divideScalar(len);
+      this.ray.set(this.proxy, move);
+      this.ray.far = len + SKIN_M;
+      const hit = this.ray.intersectObject(this.kneeWrap, true)[0];
+      if (!hit) { this.proxy.copy(target); break; }
+      this.blocked = true;
+      this.proxy.addScaledVector(move, Math.max(0, hit.distance - SKIN_M));
+      const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+      const rest = target.clone().sub(this.proxy);
+      target = this.proxy.clone().add(rest.addScaledVector(n, -rest.dot(n)));   // slide along the surface
+    }
+    if (this.blocked && !was && this.onTouch) this.onTouch();
+    this.head.position.copy(this.rod.aim.worldToLocal(this.proxy.clone()));
   }
 
   // ---------- settings ----------
@@ -167,10 +211,10 @@ export class Scope {
   /** Render the scope picture into the texture. Call before the main render. */
   render() {
     const s = settings.scope;
-    this.head.position.set(0, 0, -this.rod.shaft.scale.z);   // stay on the rod tip
+    this.followKnee();
+    this.updateTip();                  // on the rod tip, or stopped at a surface
     this.screen.material.uniforms.live.value = this.rodLost || !s.on ? 0.2 : 1;
     if (!s.on) return;
-    this.followKnee();
     const r = this.renderer, xrOn = r.xr.enabled, oldRT = r.getRenderTarget(), bg = this.scene.background;
     r.xr.enabled = false;              // a plain camera render, not the two headset eyes
     this.scene.background = BLACK;     // inside the joint: dark where the light does not reach
@@ -235,7 +279,8 @@ export class Scope {
   drawInfo() {
     const s = settings.scope;
     const left = [`${s.lensDeg}° scope`, `Post ${postClock(s.postDeg)}`, `FOV ${s.fovDeg}°`, this.partsLine].filter(Boolean);
-    const right = this.boneMM === null ? [] : ['Tip → bone', this.boneMM < 50 ? `${this.boneMM.toFixed(1)} mm` : 'far'];
+    const right = [...(this.boneMM === null ? [] : ['Tip → bone', this.boneMM < 50 ? `${this.boneMM.toFixed(1)} mm` : 'far']),
+      ...(this.blocked ? ['TOUCHING'] : [])];
     const big = !s.on ? 'Scope view OFF' : this.rodLost ? 'Rod not tracked' : '';
     const key = [...left, ...right, ...this.warn, big].join('|');
     if (key === this.infoKey) return;

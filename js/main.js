@@ -18,7 +18,7 @@ import { Registrar, regSummary } from './registration.js';
 import { Scope, postClock } from './scope.js';
 import { Parts } from './parts.js';
 
-const APP_VERSION = 'v5.3 · session 5a';
+const APP_VERSION = 'v5.4 · session 5a';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -92,6 +92,7 @@ const poseFilter = new PoseFilter();
 // the arthroscope: camera + light at the rod tip, picture on the OR monitor
 const scope = new Scope({ renderer, scene, rod });
 const parts = new Parts();   // inside parts from the second scan (loaded after the knee)
+scope.onTouch = () => xr.pulse('right', 0.5, 30);   // short buzz when the scope tip meets a surface
 
 /** Rotation of the knee scan in the room (scan frame -> room), for the patella sliders. */
 function kneeQ() {
@@ -347,7 +348,7 @@ function refreshPartsInfo() {
     : 'No inside parts yet (models/parts). The scope shows the plain bone.';
   $('btnPartsRoom').textContent = `Show parts on the knee: ${p.room ? 'ON' : 'off'}`;
   $('btnPartsRoom').disabled = !m;
-  scope.partsLine = !m ? '' : !p.useInScope ? 'Plain bone' : m.labels === 'user' ? 'Parts' : 'Parts: auto';
+  scope.partsLine = !m ? '' : !p.useInScope ? 'Plain bone' : p.photo ? 'Photo' : m.labels === 'user' ? 'Parts' : 'Parts: auto';
 }
 $('btnPartsRoom').onclick = () => { S.settings.parts.room = !S.settings.parts.room; S.changed(); };
 

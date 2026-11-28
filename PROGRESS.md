@@ -128,7 +128,30 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
 - Parts: femur, tibia, patella, medial/lateral meniscus, ACL, PCL, patellar tendon, MCL, LCL, capsule (11).
 - Tests: parts.test.cjs with the 11 real parts, parts.test.mjs: all pass.
 
+## Session 5a update 4 — fibula, both scans labelled, Photo view, scope stops at surfaces: v5.4 (28 Nov 2026)
+- **Fibula** label (id 15, letter "f"): its own part, moves with the tibia.
+- **Label tool, two scans:** `label.html` = inside scan (knee_open.glb) → `knee_open_labels.json`;
+  `label.html?scan=knee` (button "Switch to outside scan") = knee.glb, patella in place → `knee_labels.json`.
+  Labels on knee.glb are used by the build as anatomical targets: Femur/Tibia (+Fibula) = fit targets; Patella = the
+  patella part is fitted straight onto it; Patellar tendon = the inside-scan tendon is fitted onto it
+  (rigid fit, then a smooth local nudge; keeps what lies within 8 mm of the label).
+- **Brush** now paints only the touched surface and what is joined to it within the brush size (before: everything
+  inside the brush sphere, e.g. the bone under a thin rubber sheet, or the far side of a thin part).
+- **Scope tip stops at surfaces:** it follows the real tip but never passes through any part the scope shows; it stops
+  1.5 mm before the surface and slides along it. Monitor shows "TOUCHING" and the right controller buzzes.
+  The rod drawn in the room still follows the real rod. Each part has a BVH for this.
+- **Photo view** (Parts tab "Scope view: colours / PHOTO"): the parts with the inside scan's own photo (one shared
+  texture in memory). Replaces the old "plain bone" (knee.glb outside surface, which showed the inside of the shell).
+- Bug fixed in tools/parts: building a BVH re-ordered knee.glb's triangle list in place, which would have scrambled
+  labels made on knee.glb (automatic path was not affected).
+- Tests: label.test 17/17 (incl. outside scan, separate storage); parts.test.cjs (real 11 parts): Photo view,
+  real tip pushed 10 mm into bone → scope tip 1.40 mm off the surface, outside; slides 1.45 mm off; pulled back 0.00 mm.
+  Build with test knee.glb labels: patella onto label 0.61 mm, tendon 2.37 mm, femur/tibia 0.69/0.66 mm.
+- The current models/parts use the user's labels v3 (no Fibula label yet, no knee.glb labels yet).
+
 ## Next step
-1. On the Quest (v5.3): scope around the joint; Parts tab → "Parts in room" to check the fit; patella sliders if needed.
-2. Optional: label the fat pad; the patellar tendon edge is ragged where the loose band was cut (outside the joint).
-3. Then Session 5b: arthroscopic look (wet tissue, colours, fluid). Read SPEC.md Step 5 only.
+1. User: in label.html, label the fibula as **Fibula**; then "Switch to outside scan" and label on knee.glb at least
+   **Patellar tendon** and **Patella** (also Femur, Tibia, Fibula if easy). Export both JSON files, attach in the chat.
+2. Claude: put them in models/, run `node build.mjs`, report, push.
+3. On the Quest (v5.4): check the scope stops at bone; try Scope view PHOTO; "Parts in room" for the fit.
+4. Then Session 5b: arthroscopic look (wet tissue, colours, fluid). Read SPEC.md Step 5 only.

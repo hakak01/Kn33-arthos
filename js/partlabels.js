@@ -19,9 +19,10 @@ export const LABELS = [
   { id: 12, key: 'lcl',              name: 'LCL',              short: 'LCL',         color: '#1de9b6' },
   { id: 13, key: 'capsule',          name: 'Capsule',          short: 'Capsule',     color: '#a0306a' },
   { id: 14, key: 'fat_pad',          name: 'Fat pad',          short: 'Fat pad',     color: '#fff59d' },
+  { id: 15, key: 'fibula',           name: 'Fibula',           short: 'Fibula',      color: '#2e7d32' },
 ];
 /** Order of the buttons in the label tool: real parts first, the automatic "?" labels last. */
-export const BUTTON_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 8, 9];
+export const BUTTON_ORDER = [0, 1, 2, 15, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 8, 9];
 export const L = Object.fromEntries(LABELS.map(l => [l.key, l.id]));
 export const BONES = [L.femur, L.tibia, L.patella];
 export const SOFT = [L.medial_meniscus, L.lateral_meniscus, L.acl, L.pcl];

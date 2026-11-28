@@ -1,20 +1,32 @@
-// Label tool for the inside scan (models/knee_open.glb), made for a phone.
+// Label tool for the two scans, made for a phone:
+//   label.html            = inside scan  models/knee_open.glb (patella pushed aside) -> knee_open_labels.json
+//   label.html?scan=knee  = outside scan models/knee.glb (patella in place)         -> knee_labels.json
+//   (on knee.glb: label femur, tibia, fibula, patella, patellar tendon where you see them; the build uses them
+//    as the anatomical target positions)
 // Every triangle gets one label (js/partlabels.js). First an automatic guess from the photo colour
 // (orange = "Rubber?", pale = "Bone?", rest = Ignore; the two biggest bone pieces are guessed as Femur and Tibia),
 // then fixed by hand:
 //   View  = one finger turns, two fingers zoom / move.
-//   Brush = one finger paints the chosen label (size slider, mm); two fingers still zoom / move.
+//   Brush = one finger paints the chosen label (size slider, mm) on the touched surface and what is joined to it;
+//           two fingers still zoom / move.
 //   Fill  = tap a spot: the whole connected area with that same label gets the chosen label.
 // Saved in this browser; "Export labels JSON" makes the file that tools/parts/build.mjs uses.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshBVH, INTERSECTED, NOT_INTERSECTED } from 'three-mesh-bvh';
+import { MeshBVH } from 'three-mesh-bvh';
 import { makeOrbit, frameKnee } from './viewer.js';
 import { LABELS, L, BUTTON_ORDER, autoLabels, neighbourFn, toText, fromText, counts } from './partlabels.js';
 
-const MODEL_URL = 'models/knee_open.glb';
-const MODEL_NAME = 'knee_open.glb';
-const KEY = 'knee-open-labels-v1';
+const SCANS = {
+  open: { url: 'models/knee_open.glb', name: 'knee_open.glb', key: 'knee-open-labels-v1', file: 'knee_open_labels.json',
+    kind: 'knee-open-labels', title: 'Label the INSIDE scan (knee_open.glb)', other: 'Switch to outside scan' },
+  knee: { url: 'models/knee.glb', name: 'knee.glb', key: 'knee-labels-v1', file: 'knee_labels.json',
+    kind: 'knee-labels', title: 'Label the OUTSIDE scan (knee.glb, patella in place)', other: 'Switch to inside scan' },
+};
+const SCAN = new URLSearchParams(location.search).get('scan') === 'knee' ? SCANS.knee : SCANS.open;
+const MODEL_URL = SCAN.url, MODEL_NAME = SCAN.name, KEY = SCAN.key;
+document.getElementById('title').textContent = SCAN.title;
+document.title = SCAN.title;
 const UNDO_MAX = 30;
 const MIX = [{ v: 0.5, t: 'half' }, { v: 0.85, t: 'labels' }, { v: 0, t: 'photo only' }];
 const $ = id => document.getElementById(id);
@@ -185,12 +197,19 @@ function brushAt(x, y) {
   if (!h) return;
   const p = h.point, r = brushM();
   cursor.position.copy(p); cursor.scale.setScalar(r); cursor.visible = true;
-  bvh.shapecast({
-    intersectsBounds: box => (box.distanceToPoint(p) <= r ? INTERSECTED : NOT_INTERSECTED),
-    intersectsTriangle: (tri, i) => { if (tri.closestPointToPoint(p, tmp).distanceTo(p) <= r) setTri(origOf(i), cur); return false; },
-  });
+  // paint only the surface under the finger and what is JOINED to it within the brush size, so a thin rubber sheet
+  // does not paint the bone just under it (or its own far side) as well
+  const pos = mesh.geometry.attributes.position, queue = [h.tri], seen = new Set(queue);
+  while (queue.length) {
+    const t = queue.pop();
+    triA.fromBufferAttribute(pos, 3 * t); triB.fromBufferAttribute(pos, 3 * t + 1); triC.fromBufferAttribute(pos, 3 * t + 2);
+    if (tri.set(triA, triB, triC).closestPointToPoint(p, tmp).distanceTo(p) > r) continue;
+    setTri(t, cur);
+    for (const u of nbr(t)) if (!seen.has(u)) { seen.add(u); queue.push(u); }
+  }
   colourAttr.needsUpdate = true;
 }
+const tri = new THREE.Triangle(), triA = new THREE.Vector3(), triB = new THREE.Vector3(), triC = new THREE.Vector3();
 
 function fillAt(x, y) {
   const h = hitAt(x, y);
@@ -277,6 +296,8 @@ $('file').onchange = async e => {
     status('Labels imported.');
   } catch (err) { status('Import failed: ' + err.message); }
 };
+$('bScan').textContent = SCAN.other;
+$('bScan').onclick = () => { location.href = SCAN === SCANS.knee ? 'label.html' : 'label.html?scan=knee'; };  // labels are saved
 $('toggle').onclick = () => {
   const hide = !$('tools').hidden;
   $('tools').hidden = hide;
@@ -297,17 +318,17 @@ function exportJSON() {
   const c = counts(labels), left = c[L.bone_q] + c[L.rubber_q];
   if (left && !confirm(`${left} triangles are still "Bone?" or "Rubber?" (they will be treated as Ignore). Export anyway?`)) return;
   const data = {
-    kind: 'knee-open-labels', version: 1, model: MODEL_NAME, triangles: n, date: new Date().toISOString().slice(0, 10),
+    kind: SCAN.kind, version: 1, model: MODEL_NAME, triangles: n, date: new Date().toISOString().slice(0, 10),
     names: LABELS.map(l => l.name),
     counts: Object.fromEntries(LABELS.map((l, i) => [l.name, c[i]])),
     labels: toText(labels),
   };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
-  a.download = 'knee_open_labels.json';
+  a.download = SCAN.file;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  status('Saved knee_open_labels.json (look in Downloads).');
+  status(`Saved ${SCAN.file} (look in Downloads).`);
 }
 
 function status(t) { $('status').textContent = t; }

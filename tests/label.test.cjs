@@ -20,7 +20,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   const loaded = () => page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 60000 });
-  const counts = () => page.evaluate(() => { const c = new Array(15).fill(0); for (const x of __label.labels) c[x]++; return c; });
+  const counts = () => page.evaluate(() => { const c = new Array(16).fill(0); for (const x of __label.labels) c[x]++; return c; });
 
   await page.goto(PAGE);
   await loaded();
@@ -80,7 +80,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   await page.click('#bAuto');
   ok((await counts())[3] === 0, '"Auto again" goes back to the automatic guess');
   await page.setInputFiles('#file', file);
-  await page.waitForFunction(n3 => { const c = new Array(15).fill(0); for (const x of __label.labels) c[x]++; return c[3] === n3; }, c[3], { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(n3 => { const c = new Array(16).fill(0); for (const x of __label.labels) c[x]++; return c[3] === n3; }, c[3], { timeout: 5000 }).catch(() => {});
   ok((await counts())[3] === c[3], 'Import JSON brings the labels back');
   // ---------- new labels (ids 10–14 are letters in the file) + an older digits-only file ----------
   await page.click('#mBrush');
@@ -104,6 +104,22 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   await page.waitForTimeout(500);
   ok((await counts())[14] === fat, 'the file with the new label imports back');
   await page.screenshot({ path: path.join(S, 'label-tools.png') });
+
+  // ---------- the outside scan (knee.glb, patella in place) ----------
+  await page.goto(PAGE + '?scan=knee');
+  await loaded();
+  const nk = await page.evaluate(() => __label.n);
+  ok(nk === 40178 && /OUTSIDE/.test(await page.textContent('#title')), `outside scan opens: knee.glb, ${nk} triangles`);
+  await page.click('#mFill');
+  await page.evaluate(() => __label.setLabel(10));          // Patellar tendon
+  const kb = await page.evaluate(() => { for (let k = 0; k < 400; k++) { const x = 80 + (k % 20) * 13, y = 250 + Math.floor(k / 20) * 13; if (__label.hitAt(x, y)) return { x, y }; } return null; });
+  await page.mouse.click(kb.x, kb.y);
+  page.once('dialog', d => d.accept());
+  const [dl3] = await Promise.all([page.waitForEvent('download'), page.click('#bExport')]);
+  ok(dl3.suggestedFilename() === 'knee_labels.json', `outside scan exports ${dl3.suggestedFilename()}`);
+  await page.goto(PAGE);
+  await loaded();
+  ok((await counts())[14] === fat, 'inside scan labels are kept separately (switching scans does not mix them)');
 
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' / ') : ''));
   await browser.close();

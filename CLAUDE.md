@@ -40,7 +40,8 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
 - js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
 - js/menu.js: headset panel layout, 6 tabs (Calibrate, Register, Scope, Parts, Smooth, Manual).
-- js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor.
+- js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor;
+  the scope tip stops 1.5 mm before any shown surface and slides (updateTip).
 - js/viewer.js: loads the knee (BVH for picking + nearest surface point); orbit viewer; knee pose/look helpers.
 - js/landmarks.js: dots 1–7 tapped on the scan (outside MR), markers, ruler check.  js/regmath.js: Horn fit, scale, ICP.
 - js/registration.js: MR registration (touch dots, fit, surface refine, live tip-to-bone), anchor save/restore.
@@ -49,8 +50,9 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 - js/calibration.js: calibration steps in MR (tip pivot, rod direction spin, wander test), texts, saving.
 - js/calibmath.js: pure-JS solvers (pivot, axis, 3×3 eigen).  js/oneeuro.js: One Euro filter for the right grip.
 - js/settings.js: localStorage + Export/Import JSON.  js/debug.js: debug text.  tools/glb_summary.py: model summary.
-- label.html + js/label.js: phone label tool for models/knee_open.glb.  js/partlabels.js: labels + colour guess (shared).
-- js/parts.js: loads models/parts (manifest + .glb, knee.glb frame), patella sliders.  tools/parts/build.mjs (Node,
+- label.html + js/label.js: phone label tool, knee_open.glb (-> knee_open_labels.json) or ?scan=knee knee.glb (-> knee_labels.json).
+  js/partlabels.js: 16 labels (ids 10+ stored as letters) + colour guess (shared).
+- js/parts.js: loads models/parts (manifest + .glb, knee.glb frame), colours / Photo look, BVH per part, patella sliders.  tools/parts/build.mjs (Node,
   `npm install` there): split + align + patella -> models/parts. Prints numbers only.
 
 ## Testing

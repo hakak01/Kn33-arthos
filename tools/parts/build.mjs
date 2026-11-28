@@ -4,7 +4,10 @@
 //            if missing: automatic colour guess, with the two biggest bone pieces taken as femur and tibia).
 // 2. ALIGN   femur and tibia, each onto models/knee.glb (registered to the real knee), one shared size factor.
 //            Menisci move with the tibia; ACL and PCL bend between the two (each point follows the nearer bone).
-// 3. PATELLA from its pushed-aside place to where knee.glb shows its front surface.
+// 3. PATELLA from its pushed-aside place to where knee.glb shows its front surface
+//    (or straight onto the Patella label on knee.glb, if the user labelled knee.glb too).
+// Optional models/knee_labels.json (label.html?scan=knee): labels on knee.glb (patella in place). Used as targets:
+//    femur / tibia + fibula (fit), patella (placement), patellar tendon (anatomical position of the tendon).
 // Writes models/parts/<part>.glb (in knee.glb's frame) + models/parts/manifest.json. Prints only numbers.
 import fs from 'fs';
 import path from 'path';
@@ -12,7 +15,7 @@ import { fileURLToPath } from 'url';
 import { Document } from '@gltf-transform/core';
 import * as THREE from 'three';
 import { io, readScan, triangleColours, subGeometry, fullGeometry, makeClosest, samplePoints, area } from './lib.mjs';
-import { alignBones, applyS, composeS, toMatrix4, missing, clusters, extentM, fitPatella, thin, centroidOf } from './align.mjs';
+import { alignBones, applyS, composeS, toMatrix4, missing, clusters, extentM, fitPatella, thin, centroidOf, trimmedICP, score } from './align.mjs';
 import { LABELS, L, neighbourFn, autoLabels, fromText, counts, pieces } from '../../js/partlabels.js';
 import { rotDiffDeg } from '../../js/regmath.js';
 
@@ -22,20 +25,21 @@ const KNEE = path.join(ROOT, 'models/knee.glb');
 // options (for tests): --labels <file>  --out <folder>
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? path.resolve(process.argv[i + 1]) : null; };
 const LABELS_JSON = arg('--labels') || path.join(ROOT, 'models/knee_open_labels.json');
+const KNEE_LABELS_JSON = arg('--knee-labels') || path.join(ROOT, 'models/knee_labels.json');
 const OUT = arg('--out') || path.join(ROOT, 'models/parts');
 const PATELLA_OK = { rmsMM: 2, overlap: 0.6 };
 // simple colours for now (realism is session 5b)
-const COLOURS = { femur: '#e8dcc4', tibia: '#e8dcc4', patella: '#e8dcc4',
+const COLOURS = { femur: '#e8dcc4', tibia: '#e8dcc4', fibula: '#e8dcc4', patella: '#e8dcc4',
   medial_meniscus: '#f2efe6', lateral_meniscus: '#f2efe6', rubber: '#f2efe6', acl: '#f1c9c4', pcl: '#f1c9c4',
   patellar_tendon: '#efe6d4', mcl: '#ece2d0', lcl: '#ece2d0', capsule: '#e3a49a', fat_pad: '#f0cf6a' };
 // the parts made from the user's labels (in this order)
-const USER_PARTS = ['femur', 'tibia', 'patella', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl',
+const USER_PARTS = ['femur', 'tibia', 'fibula', 'patella', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl',
   'patellar_tendon', 'mcl', 'lcl', 'capsule', 'fat_pad'];
 const f1 = x => x.toFixed(1), f2 = x => x.toFixed(2);
 const mat = S => new THREE.Matrix4().fromArray(toMatrix4(S));
 const log = (...a) => console.log(...a);
 
-/** Write one part as .glb. Bones keep the photo texture (for later); soft parts get a plain colour. */
+/** Write one part as .glb with the scan's photo texture (the app shows it in the Photo view, else a plain colour). */
 async function writePart(file, geo, name, colour, jpeg) {
   const doc = new Document(), buf = doc.createBuffer();
   const acc = (type, arr) => doc.createAccessor().setType(type).setArray(arr).setBuffer(buf);
@@ -53,6 +57,60 @@ async function writePart(file, geo, name, colour, jpeg) {
 
 const fitText = r => `RMS ${f2(r.rmsMM)} mm (best 70 %), median ${f2(r.medMM)} mm, 90th pct ${f2(r.p90MM)} mm, within 2 mm ${Math.round(r.overlap * 100)} %`;
 const fitJSON = r => ({ rmsMM: +f2(r.rmsMM), medianMM: +f2(r.medMM), p90MM: +f2(r.p90MM), within2mmPct: Math.round(r.overlap * 100) });
+
+let tendonInfo = null;
+
+/** Triangles of geometry g whose centre is within maxM of a surface (closest). */
+function keepNear(g, closest, maxM) {
+  const pos = g.attributes.position, ix = g.index.array, keep = [];
+  for (let t = 0; t < ix.length; t += 3) {
+    const c = [0, 1, 2].map(k => (pos.array[3 * ix[t] + k] + pos.array[3 * ix[t + 1] + k] + pos.array[3 * ix[t + 2] + k]) / 3);
+    if (closest(c).d <= maxM) keep.push(ix[t], ix[t + 1], ix[t + 2]);
+  }
+  g.setIndex(keep);
+  return g;
+}
+
+/**
+ * The patellar tendon onto the user's Patellar tendon label on knee.glb (patella in place = anatomical position):
+ * 1. keep the part of the (already bent) tendon within 15 mm of the label, 2. rigid trimmed ICP onto it (front matches,
+ * back trimmed), 3. a smooth local nudge from the points that lie on the label (within 2.5 mm), shared by nearby points
+ * (10 mm), so the tendon keeps its thickness, 4. keep what lies within 8 mm of the label.
+ */
+function tendonToLabel(geo, target) {
+  const n0 = geo.index.count / 3;
+  keepNear(geo, target, 0.015);
+  const P = samplePoints(geo, 3000, 12);
+  const r = trimmedICP(P, target, { s: 1, R: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] }, { iters: 60, keep: 0.6 });
+  const pos = geo.attributes.position.array, nV = pos.length / 3;
+  for (let i = 0; i < nV; i++) { const q = applyS(r.S, [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]); pos.set(q, 3 * i); }
+  const anchors = [];
+  for (let i = 0; i < nV; i++) {
+    const p = [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]], c = target(p);
+    if (c.d < 0.0025) anchors.push({ p, o: [c.p[0] - p[0], c.p[1] - p[1], c.p[2] - p[2]] });
+  }
+  const moved = new Float32Array(pos);
+  for (let i = 0; i < nV; i++) {
+    const p = [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]], o = [0, 0, 0];
+    let W = 0;
+    for (const a of anchors) {
+      const d = Math.hypot(a.p[0] - p[0], a.p[1] - p[1], a.p[2] - p[2]);
+      if (d > 0.01) continue;
+      const w = 1 / (d + 0.001) ** 2;
+      o[0] += w * a.o[0]; o[1] += w * a.o[1]; o[2] += w * a.o[2]; W += w;
+    }
+    if (W) moved.set([p[0] + o[0] / W, p[1] + o[1] / W, p[2] + o[2] / W], 3 * i);
+  }
+  pos.set(moved);
+  geo.attributes.position.needsUpdate = true;
+  keepNear(geo, target, 0.008);
+  const after = score(samplePoints(geo, 2000, 13), target, { s: 1, R: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] }, 0.6);
+  tendonInfo = { method: 'your Patellar tendon label on knee.glb', rigidFitMM: +f2(r.rmsMM), afterMM: +f2(after.rmsMM),
+    trianglesKept: geo.index.count / 3, trianglesFrom: n0 };
+  log(`Patellar tendon -> your label on knee.glb: rigid fit ${f2(r.rmsMM)} mm, after the local nudge ${f2(after.rmsMM)} mm ` +
+    `(best 60 %); kept ${geo.index.count / 3} of ${n0} triangles`);
+  return geo;
+}
 
 async function main() {
   const open = await readScan(OPEN, { image: true });
@@ -96,15 +154,31 @@ async function main() {
   log(`Labels (${source}): ` + LABELS.map((l, i) => `${l.name} ${c[i]}`).filter(s => !/ 0$/.test(s)).join(', '));
   if (!c[L.femur] || !c[L.tibia]) throw new Error('Femur and tibia must both be labelled.');
 
+  // labels on knee.glb (optional): anatomical targets
+  let kLab = null;
+  if (fs.existsSync(KNEE_LABELS_JSON)) {
+    const d = JSON.parse(fs.readFileSync(KNEE_LABELS_JSON, 'utf8'));
+    kLab = d.triangles === knee.nTri ? fromText(d.labels, knee.nTri) : null;
+    if (!kLab) throw new Error(`${path.basename(KNEE_LABELS_JSON)} does not match knee.glb (${d.triangles} vs ${knee.nTri} triangles)`);
+  }
+  const kc = kLab ? counts(kLab) : LABELS.map(() => 0);
+  if (kLab) log('knee.glb labels: ' + LABELS.map((l, i) => `${l.name} ${kc[i]}`).filter(s => !/ 0$/.test(s) && !/^Ignore|\?/.test(s)).join(', '));
+
   // ---------- 2. align femur and tibia (separately, one size factor) ----------
   const kneeGeo = fullGeometry(knee), kneeClosest = makeClosest(kneeGeo);
-  // targets: knee.glb's two biggest pale (bone) pieces = femur and tibia, so rubber on the bone does not pull the fit
-  const kneeLab = autoLabels(triangleColours(knee), neighbourFn(knee.pos, knee.idx), { bones: true });
-  const kFem = subGeometry(knee, kneeLab, new Set([L.femur])), kTib = subGeometry(knee, kneeLab, new Set([L.tibia]));
+  // targets: the user's Femur / Tibia (+ Fibula) labels on knee.glb if given, else knee.glb's two biggest pale (bone)
+  // pieces. Only pale (bone-coloured) triangles are used on both sides, so rubber lying on a bone does not pull the fit.
+  const kneePale = autoLabels(triangleColours(knee), neighbourFn(knee.pos, knee.idx), { bones: true });
+  const useK = kc[L.femur] > 500 && kc[L.tibia] > 500;
+  const withFib = useK && kc[L.fibula] > 50 && c[L.fibula] > 50;      // fibula on both scans: fit it with the tibia
+  const kFitLab = useK ? kLab.map((x, t) => (kneePale[t] === L.bone_q || kneePale[t] === L.femur || kneePale[t] === L.tibia
+    ? (x === L.fibula && withFib ? L.tibia : x) : L.ignore)) : kneePale;
+  const kFem = subGeometry(knee, kFitLab, new Set([L.femur])), kTib = subGeometry(knee, kFitLab, new Set([L.tibia]));
+  log(`Fit targets on knee.glb: ${useK ? `your labels (femur, tibia${withFib ? ' + fibula' : ''})` : 'the two biggest pale pieces (automatic)'}`);
   const femGeo = subGeometry(open, labels, new Set([L.femur])), tibGeo = subGeometry(open, labels, new Set([L.tibia]));
-  // fit with the bone-coloured (pale) triangles only: rubber lying on a labelled bone does not match knee.glb's bone
   const pale = autoLabels(triangleColours(open), nbrOpen);
-  const fitLab = labels.map((x, t) => ((x === L.femur || x === L.tibia) && pale[t] === L.bone_q ? x : L.ignore));
+  const tibIds = withFib ? [L.tibia, L.fibula] : [L.tibia];
+  const fitLab = labels.map((x, t) => (pale[t] === L.bone_q && (x === L.femur || tibIds.includes(x)) ? (x === L.femur ? L.femur : L.tibia) : L.ignore));
   const femFit = source === 'user' ? subGeometry(open, fitLab, new Set([L.femur])) : femGeo;
   const tibFit = source === 'user' ? subGeometry(open, fitLab, new Set([L.tibia])) : tibGeo;
   log(`Align (bone-coloured areas only): open femur ${f1(area(femFit) * 1e4)} cm² -> knee.glb femur ${f1(area(kFem) * 1e4)} cm²; ` +
@@ -123,7 +197,7 @@ async function main() {
   const relDeg = rotDiffDeg(Sf.R, St.R), relMM = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 1000;
   log(`  Femur-to-tibia position differs between the scans by ${f1(relDeg)}°, ${f1(relMM)} mm at the tibia` +
     (relDeg > 1 || relMM > 1 ? '  <- the knee moved between the scans: bones placed separately' : ''));
-  const align = { method: 'femur and tibia separately, shared size', scale: +A.s.toFixed(4), scaleFound: +A.found.toFixed(4),
+  const align = { method: 'femur and tibia separately, shared size', targets: useK ? (withFib ? 'user labels + fibula' : 'user labels') : 'automatic', scale: +A.s.toFixed(4), scaleFound: +A.found.toFixed(4),
     femur: fitJSON(A.fem), tibia: fitJSON(A.tib), kneeMovedDeg: +f1(relDeg), kneeMovedMM: +f1(relMM) };
 
   // soft parts: menisci sit on the tibia; the other soft parts bend between the bones they join:
@@ -184,14 +258,33 @@ async function main() {
     };
   };
   const ft = k => blendOf(k, ['f', 't']);
-  const moves = { femur: mat(Sf), tibia: mat(St), patella: mat(Sf), medial_meniscus: mat(St), lateral_meniscus: mat(St),
+  const moves = { femur: mat(Sf), tibia: mat(St), fibula: mat(St), patella: mat(Sf), medial_meniscus: mat(St), lateral_meniscus: mat(St),
     acl: ft('acl'), pcl: ft('pcl'), mcl: ft('mcl'), lcl: ft('lcl'), rubber: blendOf('rubber_q', ['f', 't']),
     patellar_tendon: blendOf('patellar_tendon', ['p', 't']), capsule: blendOf('capsule', ['f', 't', 'p']),
     fat_pad: blendOf('fat_pad', ['f', 't', 'p']) };
 
   // ---------- 3. patella ----------
   let patella = { done: false, note: source === 'auto' ? 'no patella label yet (automatic labels)' : 'no patella label' };
-  if (c[L.patella]) {
+  if (c[L.patella] && kc[L.patella] > 100) {
+    // the user labelled the patella on knee.glb too: fit the patella part straight onto that area
+    const patGeo = subGeometry(open, labels, new Set([L.patella]), moves.patella);
+    const patPts = samplePoints(patGeo, 4000, 8), patClosest = makeClosest(patGeo);
+    const femurNow = makeClosest(subGeometry(open, labels, new Set([L.femur]), moves.femur));
+    const target = samplePoints(subGeometry(knee, kLab, new Set([L.patella])), 3000, 9);
+    const back = M => {
+      const d = thin(patPts, 400).map(p => applyS(M, p)).filter(q => kneeClosest(q).d > 0.002).map(q => femurNow(q).d * 1000).sort((x, y) => x - y);
+      return d.length ? d[Math.floor(d.length / 2)] : 0;
+    };
+    const r = fitPatella(target, patPts, patClosest, { backGap: back });
+    const ok = r.rmsMM <= PATELLA_OK.rmsMM && r.overlap >= PATELLA_OK.overlap;
+    patella = { done: ok, method: 'your Patella label on knee.glb', rmsMM: +f2(r.rmsMM), p90MM: +f2(r.p90MM),
+      within2mmPct: Math.round(r.overlap * 100), backGapMM: +f1(r.backGapMM),
+      note: ok ? 'placed on your knee.glb label' : 'fit to your label not good enough: check the labels or use the MR sliders' };
+    Spat = composeS(r.M, Sf);
+    moves.patella = mat(Spat);
+    log(`Patella -> your Patella label on knee.glb (${kc[L.patella]} triangles): RMS ${f2(r.rmsMM)} mm, within 2 mm ` +
+      `${Math.round(r.overlap * 100)} %, back to femur ${f1(r.backGapMM)} mm -> ${ok ? 'OK' : 'NOT GOOD ENOUGH'}`);
+  } else if (c[L.patella]) {
     // everything but the patella, moved onto knee.glb: knee.glb points far from it = where the patella's front was
     const restParts = ['femur', 'tibia', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl', 'mcl', 'lcl'];
     const rest = restParts.filter(k => c[L[k]]).map(k => subGeometry(open, labels, new Set([L[k]]), moves[k]));
@@ -244,7 +337,9 @@ async function main() {
   const parts = [];
   for (const g of groups) {
     let geo = subGeometry(open, labels, new Set([g.id]), moves[g.key]);
-    if (g.key === 'patellar_tendon') {
+    if (g.key === 'patellar_tendon' && kc[L.patellar_tendon] > 100) {
+      geo = tendonToLabel(geo, makeClosest(subGeometry(knee, kLab, new Set([L.patellar_tendon]))));
+    } else if (g.key === 'patellar_tendon') {
       // the tendon is an outside structure, so knee.glb shows where it lies: bits of the band that end up more than
       // 8 mm from knee.glb's surface (e.g. a loop that hung loose while the patella was pushed aside) are left out
       const pos = geo.attributes.position, ix = geo.index.array, keep = [];
@@ -256,13 +351,13 @@ async function main() {
       log(`Patellar tendon: left out ${(ix.length - keep.length) / 3} of ${ix.length / 3} triangles that lie > 8 mm from knee.glb's surface`);
       geo.setIndex(keep);
     }
-    const bone = ['femur', 'tibia', 'patella'].includes(g.key), file = `${g.key}.glb`;
-    await writePart(path.join(OUT, file), geo, g.key, COLOURS[g.key], bone ? jpeg : null);
+    const bone = ['femur', 'tibia', 'fibula', 'patella'].includes(g.key), file = `${g.key}.glb`;
+    await writePart(path.join(OUT, file), geo, g.key, COLOURS[g.key], jpeg);   // every part keeps the photo (Photo view)
     parts.push({ key: g.key, name: g.key === 'rubber' ? 'Rubber (auto)' : LABELS[g.id].name + (source === 'auto' ? ' (auto)' : ''),
       file, triangles: geo.index.count / 3, color: COLOURS[g.key], bone });
   }
-  const manifest = { version: 1, date: new Date().toISOString().slice(0, 10), labels: source, frame: 'knee.glb scan frame (metres)',
-    align, patella, parts };
+  const manifest = { version: 1, date: new Date().toISOString().slice(0, 10), labels: source, kneeLabels: kLab ? 'user' : 'none',
+    frame: 'knee.glb scan frame (metres)', align, patella, tendon: tendonInfo, parts };
   fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   log(`Wrote ${parts.length} parts to ${path.relative(ROOT, OUT) || OUT}/: ${parts.map(p => `${p.file} (${p.triangles})`).join(', ')}`);
 }
