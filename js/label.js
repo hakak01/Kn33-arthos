@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshBVH, INTERSECTED, NOT_INTERSECTED } from 'three-mesh-bvh';
 import { makeOrbit, frameKnee } from './viewer.js';
-import { LABELS, L, autoLabels, neighbourFn, toText, fromText, counts } from './partlabels.js';
+import { LABELS, L, BUTTON_ORDER, autoLabels, neighbourFn, toText, fromText, counts } from './partlabels.js';
 
 const MODEL_URL = 'models/knee_open.glb';
 const MODEL_NAME = 'knee_open.glb';
@@ -284,8 +284,9 @@ $('toggle').onclick = () => {
 };
 
 // label buttons: coloured border, count underneath
-LABELS.forEach(l => {
+BUTTON_ORDER.map(id => LABELS[id]).forEach(l => {
   const b = document.createElement('button');
+  b.dataset.id = l.id;
   b.style.borderColor = l.color;
   b.innerHTML = `${l.name}<small></small>`;
   b.onclick = () => { cur = l.id; refreshCounts(); };
@@ -314,7 +315,7 @@ function status(t) { $('status').textContent = t; }
 function refreshCounts() {
   if (!labels) return;
   const c = counts(labels);
-  [...$('labels').children].forEach((b, i) => { b.classList.toggle('on', i === cur); b.querySelector('small').textContent = c[i]; });
+  [...$('labels').children].forEach(b => { const i = +b.dataset.id; b.classList.toggle('on', i === cur); b.querySelector('small').textContent = c[i]; });
   const left = c[L.bone_q] + c[L.rubber_q];
   status(`${HINT[tool]} Painting: ${LABELS[cur].name}.` + (left ? ` Still to name: ${left} triangles ("Bone?" / "Rubber?").` : ' All named.'));
   $('counts').textContent = `${n} triangles. Undo steps: ${undo.length}. Saved in this browser automatically. ` +

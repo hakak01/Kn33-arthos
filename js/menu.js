@@ -11,6 +11,7 @@ import { calibSummary } from './calibration.js';
 import { DOT_IDS } from './landmarks.js';
 import * as S from './settings.js';
 import { postClock } from './scope.js';
+import { LABELS } from './partlabels.js';
 
 const W = 600, H = 1076, PX_PER_M = 1800;
 const LOOK = { off: 'off', see: 'see-thru', solid: 'solid' };
@@ -164,9 +165,9 @@ export function makeMenu(ctx) {
     { type: 'label', x: 24, y: 82, w: 552, h: 42, size: 32, weight: 700, color: '#ffffff', label: 'Inside parts (scan 2)' },
     { type: 'label', x: 24, y: 128, w: 552, h: 60, size: 22, lineHeight: 28, wrap: true, color: '#e6eef2', label: () => parts.summary() },
     { type: 'label', x: 24, y: 190, w: 552, h: 30, size: 22, weight: 700, color: '#7fd0ef', label: () => parts.patellaText() },
-    // one on/off button per part (up to 8), 3 per row
-    ...Array.from({ length: 8 }, (_, i) => ({ type: 'button', x: 20 + (i % 3) * 190, y: 226 + Math.floor(i / 3) * 48, w: 180, h: 42, size: 19,
-      label: () => (partKeys()[i] ? partKeys()[i].name.replace(' (auto)', '') : ''),
+    // one on/off button per part (up to 12), 4 per row
+    ...Array.from({ length: 12 }, (_, i) => ({ type: 'button', x: 20 + (i % 4) * 142, y: 226 + Math.floor(i / 4) * 48, w: 134, h: 42, size: 18,
+      label: () => { const p = partKeys()[i], l = p && LABELS.find(x => x.key === p.key); return p ? (l ? l.short : p.name) : ''; },
       disabled: () => !partKeys()[i], active: () => !!partKeys()[i] && pt().show[partKeys()[i].key] !== false,
       onPress: () => { const k = partKeys()[i].key; pt().show[k] = pt().show[k] === false; S.changed(); } })),
     { type: 'button', x: 20, y: 376, w: 275, h: 48, size: 21, label: () => `Scope shows: ${pt().useInScope ? 'parts' : 'plain bone'}`,

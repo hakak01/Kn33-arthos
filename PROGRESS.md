@@ -105,8 +105,18 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
   4.8 mm from the femur (not flipped). Three best windows agree (1.15–1.29 mm).
 - Tests: parts.test.cjs 12/12 with the real 7 parts (sliders move 10.00 mm, turn 20°, saved); scope.test passes.
 
+## Session 5a update 2 — five more labels: v5.2 (28 Nov 2026)
+- New labels in label.html: Patellar tendon, MCL, LCL, Capsule, Fat pad (15 labels; buttons: real parts first,
+  "Bone?"/"Rubber?" last). Labels file: ids 10–14 are letters a–e; older digits-only files still import.
+- build.mjs makes up to 12 parts. Soft parts follow the bones they join (each point weighted by 1 / distance to
+  each bone): MCL, LCL, ACL, PCL = femur + tibia; patellar tendon = patella (put back) + tibia;
+  capsule and fat pad = femur + tibia + patella. MCL/LCL also help the patella search.
+- Panel "Parts" tab: 12 on/off buttons (4 per row, short names).
+- Tested: label.test 14/14 (incl. new label export/import, old file import), parts.test.cjs with a 12-part test
+  build, parts.test.mjs. The current models/parts are unchanged (user's labels have no new labels yet).
+
 ## Next step
-1. On the Quest (v5.1): scope around the joint; Parts tab → "Parts in room" ON to check the parts sit on the real
-   knee; nudge the patella with the sliders if needed. Check the knee on the board is where knee.glb has it.
-2. Optional: name the remaining "Rubber?" areas (e.g. capsule, tendon) if they should show; re-export labels.
+1. User: label the new parts in label.html (Import JSON of the last labels first if on another device),
+   Export labels JSON, attach in the chat. Claude: put in models/, run `node build.mjs`, report, push.
+2. On the Quest (v5.2): Parts tab → check parts, "Parts in room" for fit, patella sliders if needed.
 3. Then Session 5b: arthroscopic look (wet tissue, colours, fluid). Read SPEC.md Step 5 only.

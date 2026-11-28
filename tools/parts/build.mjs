@@ -26,7 +26,11 @@ const OUT = arg('--out') || path.join(ROOT, 'models/parts');
 const PATELLA_OK = { rmsMM: 2, overlap: 0.6 };
 // simple colours for now (realism is session 5b)
 const COLOURS = { femur: '#e8dcc4', tibia: '#e8dcc4', patella: '#e8dcc4',
-  medial_meniscus: '#f2efe6', lateral_meniscus: '#f2efe6', rubber: '#f2efe6', acl: '#f1c9c4', pcl: '#f1c9c4' };
+  medial_meniscus: '#f2efe6', lateral_meniscus: '#f2efe6', rubber: '#f2efe6', acl: '#f1c9c4', pcl: '#f1c9c4',
+  patellar_tendon: '#efe6d4', mcl: '#ece2d0', lcl: '#ece2d0', capsule: '#e3a49a', fat_pad: '#f0cf6a' };
+// the parts made from the user's labels (in this order)
+const USER_PARTS = ['femur', 'tibia', 'patella', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl',
+  'patellar_tendon', 'mcl', 'lcl', 'capsule', 'fat_pad'];
 const f1 = x => x.toFixed(1), f2 = x => x.toFixed(2);
 const mat = S => new THREE.Matrix4().fromArray(toMatrix4(S));
 const log = (...a) => console.log(...a);
@@ -69,7 +73,7 @@ async function main() {
   }
   // stray bits: a patella / meniscus / ligament is one piece; small separate bits (< 20 % of the main piece) -> Ignore
   if (source === 'user') {
-    for (const k of ['patella', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl']) {
+    for (const k of ['patella', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl', 'patellar_tendon', 'mcl', 'lcl']) {
       const ps = pieces(labels, nbrOpen, L[k]), stray = ps.slice(1).filter(p => p.length < 0.2 * ps[0].length);
       for (const p of stray) for (const t of p) labels[t] = L.ignore;
       const n = stray.reduce((x, p) => x + p.length, 0);
@@ -105,21 +109,34 @@ async function main() {
   const align = { method: 'femur and tibia separately, shared size', scale: +A.s.toFixed(4), scaleFound: +A.found.toFixed(4),
     femur: fitJSON(A.fem), tibia: fitJSON(A.tib), kneeMovedDeg: +f1(relDeg), kneeMovedMM: +f1(relMM) };
 
-  // soft parts: menisci sit on the tibia; ligaments (and auto "rubber") bend between femur and tibia
-  const nearF = makeClosest(femGeo), nearT = makeClosest(tibGeo), v3 = new THREE.Vector3();
-  const blend = v => {
-    const p = v.toArray(), df = nearF(p).d, dt = nearT(p).d, w = dt / (df + dt + 1e-9);   // w = 1: on the femur
-    const pf = applyS(Sf, p), pt = applyS(St, p);
-    v.set(w * pf[0] + (1 - w) * pt[0], w * pf[1] + (1 - w) * pt[1], w * pf[2] + (1 - w) * pt[2]);
+  // soft parts: menisci sit on the tibia; the other soft parts bend between the bones they join:
+  // each point follows the bones' moves, weighted by 1 / its distance to each bone (nearer bone = more say).
+  // Spat = the patella's move (aligned with the femur, then put back in place in step 3).
+  let Spat = Sf;
+  const patSrc = c[L.patella] ? subGeometry(open, labels, new Set([L.patella])) : null;
+  const bones = { f: { near: makeClosest(femGeo), S: () => Sf }, t: { near: makeClosest(tibGeo), S: () => St },
+    p: { near: patSrc && makeClosest(patSrc), S: () => Spat } };
+  const blendOf = keys => v => {
+    const p = v.toArray(), out = [0, 0, 0];
+    let W = 0;
+    for (const k of keys) {
+      const b = bones[k];
+      if (!b.near) continue;
+      const w = 1 / (b.near(p).d + 1e-4), q = applyS(b.S(), p);
+      out[0] += w * q[0]; out[1] += w * q[1]; out[2] += w * q[2]; W += w;
+    }
+    v.set(out[0] / W, out[1] / W, out[2] / W);
   };
+  const ft = blendOf(['f', 't']);
   const moves = { femur: mat(Sf), tibia: mat(St), patella: mat(Sf), medial_meniscus: mat(St), lateral_meniscus: mat(St),
-    acl: blend, pcl: blend, rubber: blend };
+    acl: ft, pcl: ft, mcl: ft, lcl: ft, rubber: ft,
+    patellar_tendon: blendOf(['p', 't']), capsule: blendOf(['f', 't', 'p']), fat_pad: blendOf(['f', 't', 'p']) };
 
   // ---------- 3. patella ----------
   let patella = { done: false, note: source === 'auto' ? 'no patella label yet (automatic labels)' : 'no patella label' };
   if (c[L.patella]) {
     // everything but the patella, moved onto knee.glb: knee.glb points far from it = where the patella's front was
-    const restParts = ['femur', 'tibia', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl'];
+    const restParts = ['femur', 'tibia', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl', 'mcl', 'lcl'];
     const rest = restParts.filter(k => c[L[k]]).map(k => subGeometry(open, labels, new Set([L[k]]), moves[k]));
     const restClosest = p => rest.map(g => g.userData.cl || (g.userData.cl = makeClosest(g))).map(cl => cl(p)).reduce((x, y) => (x.d < y.d ? x : y));
     const gaps = missing(samplePoints(kneeGeo, 30000, 6), restClosest, 0.003);
@@ -152,7 +169,8 @@ async function main() {
       const ok = best.rmsMM <= PATELLA_OK.rmsMM && best.overlap >= PATELLA_OK.overlap;
       patella = { done: ok, rmsMM: +f2(best.rmsMM), p90MM: +f2(best.p90MM), within2mmPct: Math.round(best.overlap * 100),
         backGapMM: +f1(best.backGapMM), note: ok ? 'placed automatically' : 'automatic fit not good enough: place it with the MR sliders' };
-      moves.patella = mat(composeS(best.M, Sf));
+      Spat = composeS(best.M, Sf);
+      moves.patella = mat(Spat);
       log(`  RESULT: RMS ${f2(best.rmsMM)} mm, within 2 mm ${Math.round(best.overlap * 100)} % -> ${ok ? 'OK' : 'NOT GOOD ENOUGH (use the sliders in MR)'}`);
     } else {
       patella.note = 'no patella-sized area found: place it with the MR sliders';
@@ -161,7 +179,7 @@ async function main() {
   }
 
   // ---------- write the parts ----------
-  const groups = (source === 'user' ? ['femur', 'tibia', 'patella', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl'] : ['femur', 'tibia', 'rubber'])
+  const groups = (source === 'user' ? USER_PARTS : ['femur', 'tibia', 'rubber'])
     .map(k => ({ key: k, id: k === 'rubber' ? L.rubber_q : L[k] })).filter(g => c[g.id] > 0);
   fs.mkdirSync(OUT, { recursive: true });
   for (const f of fs.readdirSync(OUT)) if (f.endsWith('.glb')) fs.unlinkSync(path.join(OUT, f));

@@ -20,7 +20,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   const loaded = () => page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 60000 });
-  const counts = () => page.evaluate(() => { const c = new Array(10).fill(0); for (const x of __label.labels) c[x]++; return c; });
+  const counts = () => page.evaluate(() => { const c = new Array(15).fill(0); for (const x of __label.labels) c[x]++; return c; });
 
   await page.goto(PAGE);
   await loaded();
@@ -80,8 +80,29 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   await page.click('#bAuto');
   ok((await counts())[3] === 0, '"Auto again" goes back to the automatic guess');
   await page.setInputFiles('#file', file);
-  await page.waitForFunction(n3 => { const c = new Array(10).fill(0); for (const x of __label.labels) c[x]++; return c[3] === n3; }, c[3], { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(n3 => { const c = new Array(15).fill(0); for (const x of __label.labels) c[x]++; return c[3] === n3; }, c[3], { timeout: 5000 }).catch(() => {});
   ok((await counts())[3] === c[3], 'Import JSON brings the labels back');
+  // ---------- new labels (ids 10–14 are letters in the file) + an older digits-only file ----------
+  await page.click('#mBrush');
+  await page.evaluate(() => __label.setLabel(14));          // Fat pad
+  await page.mouse.move(box.x, box.y); await page.mouse.down();
+  await page.mouse.move(box.x + 15, box.y + 5, { steps: 4 }); await page.mouse.up();
+  const fat = (await counts())[14];
+  page.once('dialog', d => d.accept());
+  const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#bExport')]);
+  const file2 = path.join(S, 'label-export2.json');
+  await dl2.saveAs(file2);
+  const exp2 = JSON.parse(fs.readFileSync(file2, 'utf8'));
+  ok(fat > 0 && exp2.counts['Fat pad'] === fat && (exp2.labels.match(/e/g) || []).length === fat, `new label "Fat pad" painted and exported (${fat} triangles, letter "e")`);
+  const old = JSON.parse(fs.readFileSync(file, 'utf8'));
+  old.labels = old.labels.replace(/[a-z]/g, '0');           // like a file from before the new labels
+  fs.writeFileSync(path.join(S, 'label-old.json'), JSON.stringify(old));
+  await page.setInputFiles('#file', path.join(S, 'label-old.json'));
+  await page.waitForTimeout(500);
+  ok((await counts())[14] === 0 && (await counts())[3] === c[3], 'an older labels file (digits only) still imports');
+  await page.setInputFiles('#file', file2);
+  await page.waitForTimeout(500);
+  ok((await counts())[14] === fat, 'the file with the new label imports back');
   await page.screenshot({ path: path.join(S, 'label-tools.png') });
 
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' / ') : ''));

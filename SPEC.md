@@ -81,7 +81,8 @@ values survive reload and Export/Import. Emulator + maths tests pass (see PROGRE
 ## Step 5 — Inside of the knee from the user's second scan (replaces Open Knee(s))
 Uses the user's own scanned rubber parts: `models/knee_open.glb` (same knee, patella pushed aside, orange rubber
 menisci, ACL, PCL).
-- **5a: parts + alignment: BUILT (v5.0).** Label tool `label.html` (phone: auto colour guess, brush, fill, undo,
+- **5a: parts + alignment: BUILT (v5.0; v5.2 adds labels patellar tendon, MCL, LCL, capsule, fat pad).**
+  Label tool `label.html` (phone: auto colour guess, brush, fill, undo,
   export JSON) → `tools/parts/build.mjs` splits by labels, fits femur and tibia each to knee.glb (shared size),
   moves menisci with the tibia, bends ACL/PCL between the bones, puts the patella back where knee.glb shows its
   front (else MR sliders) → `models/parts/*.glb` in knee.glb's frame. The scope shows the parts (simple colours),

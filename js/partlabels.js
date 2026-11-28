@@ -1,19 +1,27 @@
 // Labels for the inside scan (knee_open.glb), shared by the label tool (browser) and tools/parts (Node).
-// One label per triangle. Stored as one character per triangle ('0'..'9') in the labels JSON.
+// One label per triangle. Stored as one character per triangle in the labels JSON: '0'..'9' for ids 0–9,
+// 'a', 'b', ... for ids 10, 11, ... (so older files with only digits still load).
 // "Bone?" and "Rubber?" are only automatic suggestions: they still need a real name.
 
 export const LABELS = [
-  { id: 0, key: 'ignore',           name: 'Ignore',           color: '#59636b' }, // ropes, board, scan junk
-  { id: 1, key: 'femur',            name: 'Femur',            color: '#3f8cff' },
-  { id: 2, key: 'tibia',            name: 'Tibia',            color: '#35c46a' },
-  { id: 3, key: 'patella',          name: 'Patella',          color: '#b45cff' },
-  { id: 4, key: 'medial_meniscus',  name: 'Medial meniscus',  color: '#ffd23f' },
-  { id: 5, key: 'lateral_meniscus', name: 'Lateral meniscus', color: '#ff8a1f' },
-  { id: 6, key: 'acl',              name: 'ACL',              color: '#ff3b5c' },
-  { id: 7, key: 'pcl',              name: 'PCL',              color: '#00d0d0' },
-  { id: 8, key: 'bone_q',           name: 'Bone?',            color: '#e8e2d0', auto: true },
-  { id: 9, key: 'rubber_q',         name: 'Rubber?',          color: '#ffb48a', auto: true },
+  { id: 0,  key: 'ignore',           name: 'Ignore',           short: 'Ignore',      color: '#59636b' }, // ropes, board, junk
+  { id: 1,  key: 'femur',            name: 'Femur',            short: 'Femur',       color: '#3f8cff' },
+  { id: 2,  key: 'tibia',            name: 'Tibia',            short: 'Tibia',       color: '#35c46a' },
+  { id: 3,  key: 'patella',          name: 'Patella',          short: 'Patella',     color: '#b45cff' },
+  { id: 4,  key: 'medial_meniscus',  name: 'Medial meniscus',  short: 'Med. menisc', color: '#ffd23f' },
+  { id: 5,  key: 'lateral_meniscus', name: 'Lateral meniscus', short: 'Lat. menisc', color: '#ff8a1f' },
+  { id: 6,  key: 'acl',              name: 'ACL',              short: 'ACL',         color: '#ff3b5c' },
+  { id: 7,  key: 'pcl',              name: 'PCL',              short: 'PCL',         color: '#00d0d0' },
+  { id: 8,  key: 'bone_q',           name: 'Bone?',            short: 'Bone?',       color: '#e8e2d0', auto: true },
+  { id: 9,  key: 'rubber_q',         name: 'Rubber?',          short: 'Rubber?',     color: '#ffb48a', auto: true },
+  { id: 10, key: 'patellar_tendon',  name: 'Patellar tendon',  short: 'Pat. tendon', color: '#ff5fb2' },
+  { id: 11, key: 'mcl',              name: 'MCL',              short: 'MCL',         color: '#8cff3f' },
+  { id: 12, key: 'lcl',              name: 'LCL',              short: 'LCL',         color: '#1de9b6' },
+  { id: 13, key: 'capsule',          name: 'Capsule',          short: 'Capsule',     color: '#a0306a' },
+  { id: 14, key: 'fat_pad',          name: 'Fat pad',          short: 'Fat pad',     color: '#fff59d' },
 ];
+/** Order of the buttons in the label tool: real parts first, the automatic "?" labels last. */
+export const BUTTON_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 8, 9];
 export const L = Object.fromEntries(LABELS.map(l => [l.key, l.id]));
 export const BONES = [L.femur, L.tibia, L.patella];
 export const SOFT = [L.medial_meniscus, L.lateral_meniscus, L.acl, L.pcl];
@@ -106,10 +114,12 @@ export function pieces(labels, nbr, id) {
 }
 
 /** Labels <-> text (one character per triangle). */
-export const toText = labels => Array.from(labels, x => String(x)).join('');
+const CHARS = '0123456789abcdefghijklmnopqrstuvwxyz';
+export const toText = labels => Array.from(labels, x => CHARS[x]).join('');
 export function fromText(text, n) {
-  if (typeof text !== 'string' || text.length !== n || /[^0-9]/.test(text)) return null;
-  return Uint8Array.from(text, c => c.charCodeAt(0) - 48);
+  if (typeof text !== 'string' || text.length !== n) return null;
+  const out = Uint8Array.from(text, c => CHARS.indexOf(c));
+  return out.every(x => x >= 0 && x < LABELS.length) ? out : null;
 }
 
 /** Count of triangles per label. */

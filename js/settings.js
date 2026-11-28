@@ -60,7 +60,8 @@ export function defaults() {
     parts: {
       useInScope: true,               // the scope shows the parts instead of the plain knee.glb bone
       room: false,                    // also show them on the knee in the room view (to check the fit)
-      show: { femur: true, tibia: true, patella: true, medial_meniscus: true, lateral_meniscus: true, acl: true, pcl: true, rubber: true },
+      show: { femur: true, tibia: true, patella: true, medial_meniscus: true, lateral_meniscus: true, acl: true, pcl: true,
+        patellar_tendon: true, mcl: true, lcl: true, capsule: true, fat_pad: true, rubber: true },
       patella: { offM: [0, 0, 0], q: [0, 0, 0, 1] },   // hand correction of the patella (scan frame, about its centre)
     },
   };
