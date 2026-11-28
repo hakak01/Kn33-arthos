@@ -64,7 +64,11 @@
       "triangles": 12020,
       "color": "#e8dcc4",
       "bone": true,
-      "photo": "open"
+      "photo": "open",
+      "closed": true,
+      "capStart": 12020,
+      "holes": 10,
+      "capAreaMM2": 2380
     },
     {
       "key": "tibia",
@@ -73,7 +77,11 @@
       "triangles": 6303,
       "color": "#e8dcc4",
       "bone": true,
-      "photo": "open"
+      "photo": "open",
+      "closed": true,
+      "capStart": 6303,
+      "holes": 16,
+      "capAreaMM2": 8940
     },
     {
       "key": "fibula",
@@ -82,7 +90,11 @@
       "triangles": 908,
       "color": "#e8dcc4",
       "bone": true,
-      "photo": "open"
+      "photo": "open",
+      "closed": true,
+      "capStart": 908,
+      "holes": 2,
+      "capAreaMM2": 1401
     },
     {
       "key": "patella",
@@ -91,7 +103,11 @@
       "triangles": 1448,
       "color": "#e8dcc4",
       "bone": true,
-      "photo": "open"
+      "photo": "open",
+      "closed": true,
+      "capStart": 1448,
+      "holes": 2,
+      "capAreaMM2": 1259
     },
     {
       "key": "medial_meniscus",
@@ -174,5 +190,40 @@
       "bone": false,
       "photo": "knee"
     }
-  ]
+  ],
+  "sdf": {
+    "file": "joint_sdf.bin",
+    "date": "2026-11-28",
+    "bytes": 3190943,
+    "gapMM": 0.5,
+    "fields": [
+      {
+        "key": "bones",
+        "parts": [
+          "femur",
+          "tibia"
+        ],
+        "shellMM": 0
+      },
+      {
+        "key": "patella",
+        "parts": [
+          "patella"
+        ],
+        "shellMM": 0
+      },
+      {
+        "key": "menisci",
+        "parts": [
+          "medial_meniscus",
+          "lateral_meniscus"
+        ],
+        "shellMM": 0.5
+      }
+    ],
+    "signRightPct": 99.68,
+    "signRightPatchPct": 92.3,
+    "meanErrMM": 0.013,
+    "p99ErrMM": 0.152
+  }
 }

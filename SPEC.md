@@ -9,6 +9,80 @@ Units: code in metres. Show mm and degrees to the user.
 - Right thumbstick X rotates the 30° lens (light post).
 - Scan: `models/knee.glb`, true scale, about 98 × 150 × 187 mm, 40k triangles.
 - Landmarks 1–7 are pencil dots on the real knee (see `landmarks.txt`).
+- Silicone menisci sit on the real tibial plateau.
+
+---
+
+## REALISM PLAN — Phases 1–6 (from 28 Nov 2026; replaces old steps 5b, 6, 7)
+**Goal:** the scope view looks like a real knee arthroscopy and never enters bone or cartilage.
+Feel comes only from the real model. The view may show a different, more detailed anatomy, as long as its
+touchable surfaces sit on the real ones.
+
+**KEY RULE: what I see = what I touch.**
+- The OUTER surface of the virtual cartilage lies on the real Sawbones surface (not on the bone under it).
+- Virtual menisci lie on the real silicone menisci.
+- Tissues with no real counterpart (fat pad, synovium, capsule, plica, ACL, PCL) are soft and bend away from the scope.
+
+**Working rules:** one phase per session, test steps after each; small edits, mesh work in offline scripts,
+no big printouts; at session end update CLAUDE.md, PROGRESS.md, SPEC.md, commit, push, tell the user to /clear.
+
+### Phase 1 — Stop rule
+1. Rod tip pivot calibration (tip in a small dent, rotate ~10 s, least squares, error in mm, saved). Built in step 2.
+2. Alignment refine: after the dot registration, touch 30–40 points on condyles, trochlea, plateau (trigger each).
+   ICP to the scan surfaces that match today's setup; show mean error in mm; save.
+3. Scope camera near plane 0.5 mm, far 150 mm.
+4. Offline script: signed distance field (SDF) of femur, tibia, patella (+ cartilage = the scanned outer surface)
+   in the joint region, ~0.5 mm voxels, small binary file. At runtime: lens inside or closer than 0.5 mm →
+   pull the virtual camera back along the scope shaft to 0.5 mm outside, smoothed (never jumps).
+5. Close all bone meshes; back faces drawn in opaque bone colour (fail-safe).
+6. Joint envelope: the view cannot leave the joint space (soft push back).
+7. Debug overlay (toggle): tip-to-surface distance, clamped yes/no, registration error.
+
+**As built (v6.0):** `tools/parts/sdf.mjs` closes femur/tibia/patella/fibula (patches: ear clip or fan, ≤ 3 mm edges,
+bi-Laplacian fairing; triangles after `capStart` are patches) and writes `models/parts/joint_sdf.bin` (gzip): fields
+bones (femur + tibia), patella (follows the patella sliders), menisci (0.5 mm shell: the scans are only their top
+surface, so they are not closed). Coarse 2 mm grid + 0.5 mm blocks near surfaces. Side: the scan's own normals within
+3 mm of the scanned surface, else the winding number (patches can fold). Runtime `js/sdf.js` + `Scope.updateTip`:
+pull back along the shaft to 0.5 mm outside (smoothed 0.04 s in / 0.12 s out), switch "Menisci stop lens", envelope
+15 mm (5–25, soft push 0.15 s; > 20 mm beyond = "Scope outside the joint"). Soft parts do not stop the lens.
+Point refine replaces the slide refine: trigger per point, ≥ 20 (aim 30–40), ICP onto the scanned bone parts,
+mean error before → after and per bone. Debug overlay = Scope tab button, bottom right of the monitor.
+
+### Phase 2 — Atlas knee fitted to the Sawbones
+1. One healthy adult knee from Open Knee(s) (simtk.org/projects/openknee): femur, tibia, patella, cartilages,
+   both menisci, ACL, PCL. Licence in CREDITS.md. If download is blocked: tell the user which files to upload where.
+2. Pose at 90° flexion.
+3. Rigid + scale fit to the scan by landmarks, then smooth non-rigid warp (thin-plate spline or CPD) so cartilage
+   outer surfaces land on the scan and the touched points. Femoral parts follow the femur warp, tibial the tibia warp.
+4. Meniscus trace mode: trace inner and outer rims of each silicone meniscus with the tip; warp atlas menisci to fit.
+5. ACL and PCL rebuilt as twisted fibre bands between atlas footprints at 90°.
+6. All mesh work offline. Output one Draco GLB with KTX2 textures, < ~250k triangles for the scope view.
+
+### Phase 3 — Missing soft tissue
+Infrapatellar fat pad, synovial lining with small vessels, capsule, suprapatellar pouch, medial plica, ligamentum
+mucosum, a few floating synovial fronds. Vertices near the scope shaft/tip pushed away (smooth falloff), spring back
+slowly (vertex shader). The fat pad partly blocks the view on entry, as in real life.
+
+### Phase 4 — Scope optics
+- Round image, black surround; 30° oblique view turned by the light post. Wide angle with barrel distortion
+  (tune FOV against the user's screenshots).
+- Only light = spot at the lens, strong fall-off with distance, simple auto-exposure.
+- Wet look: MeshPhysicalMaterial, clearcoat, tight highlights. Cartilage pearly white, smooth, faint fibrillation;
+  menisci whiter with circumferential fibres; synovium pink-red with vessels and villi; fat pad yellow with lobules
+  and vessels; ACL/PCL white-pink, longitudinal fibres, sheath vessels.
+- Saline: faint warm haze by depth, a few floating particles, occasional small rising bubbles.
+- Mild vignette, slight colour fringe, light sensor noise; smooth tracking shake (One-Euro filter).
+- Scope view 1024×1024 (lower if fps drops).
+
+### Phase 5 — Match the real look
+Desktop tune page (mouse-driven scope, no headset): sliders for colours, shine, fall-off, haze, FOV, distortion;
+side-by-side panel with the user's screenshots from /reference-private (in .gitignore, never committed).
+Suggest starting values from the screenshots. Presets saved as JSON.
+
+### Phase 6 — Speed and test
+Hold 72 fps in the Quest 3 browser. Timed diagnostic tour of 9 landmarks reachable at 90° (patellofemoral joint,
+trochlea, notch with ACL, PCL, medial condyle and plateau, medial meniscus anterior and posterior horns, lateral
+compartment, lateral meniscus, popliteus hiatus), counting bone hits.
 
 ---
 
@@ -90,16 +164,16 @@ menisci, ACL, PCL).
 - **5a additions (v5.4):** Fibula label; labels on knee.glb too (`label.html?scan=knee` → `knee_labels.json`: anatomical
   targets for femur/tibia fit, patella and patellar tendon); scope tip stops 1.5 mm before any shown surface and
   slides along it (early part of step 6); Photo view = parts with the inside scan's photo.
-- **5b: arthroscopic look.** Wet tissue, tissue colours (cartilage, meniscus, ligament, synovium), fluid haze,
+- **5b: arthroscopic look → replaced by REALISM PLAN Phases 2–5.** Wet tissue, tissue colours (cartilage, meniscus, ligament, synovium), fluid haze,
   camera effects. Fat pad / synovium may need to be modelled (not in the scan).
 - Done when: the structures show in the monitor view, stay aligned, and look arthroscopic.
 
-## Step 6 — Collisions + feedback
+## Step 6 — Collisions + feedback (→ REALISM PLAN Phase 1 stop rule + Phase 3 soft tissue)
 - Detect when the rod tip touches or enters a structure (bounding volumes, then triangles if fast enough).
 - Feedback: controller vibration, a colour flash on the monitor, a sound.
 - Done when: touching tissue gives feedback within 100 ms and FPS stays above 72.
 
-## Step 7 — Diagnostic tour tasks + scores
+## Step 7 — Diagnostic tour tasks + scores (→ REALISM PLAN Phase 6)
 - Task list: visualise structures in order (for example suprapatellar pouch, medial gutter, ACL, PCL, medial and lateral menisci, lateral gutter).
 - A structure counts as seen when it is in the view centre for 1 s at a set distance.
 - Scores: total time, camera (tip) path length in mm, number of tissue hits, tasks missed.
@@ -114,4 +188,4 @@ menisci, ACL, PCL).
 
 ## Open questions
 - Fiducial limit for step 8: 3 mm OK?
-- Fat pad and synovium: not in the scan; model them in 5b?
+- Fat pad and synovium: not in the scan → REALISM PLAN Phase 3.

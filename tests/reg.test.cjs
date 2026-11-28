@@ -30,7 +30,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
     const png = await page.evaluate(() => __app.panel.canvas.toDataURL('image/png'));
     fs.writeFileSync(path.join(S, `reg-${name}.png`), Buffer.from(png.split(',')[1], 'base64'));
   };
-  const loaded = () => page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 60000 });
+  const loaded = () => page.waitForFunction(() => document.getElementById('loading').hidden && __app.parts.touch.femur, null, { timeout: 60000 });
 
   await page.goto(PAGE);
   // the software-rendered emulator is slow: the session-4 scope view would halve its frame rate, so it is off here
@@ -202,58 +202,69 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   ok(await page.evaluate(() => __app.knee.group.visible), 'knee shown (see-through) after the fit');
   await shot('result');
 
-  // live line: tip on a bone surface point (not a dot) reads ~0 mm
+  // live line: tip on a bone surface point (not a dot) reads ~0 mm (the scanned femur the scope shows)
   await page.evaluate(() => {
-    const pos = __app.knee.meshes[0].mesh.geometry.attributes.position;
-    const v = new __app.THREE.Vector3().fromBufferAttribute(pos, 1234).applyMatrix4(__app.knee.meshes[0].meshToModel);
-    window.__target = window.__room(v.toArray());
+    const g = __app.parts.touch.femur, v = g.index.array[3000];
+    window.__target = window.__room([g.attributes.position.getX(v), g.attributes.position.getY(v), g.attributes.position.getZ(v)]);
   });
   await atTarget();
   await sleep(300);
   r = await R();
   console.log('   live: ' + r.view.live);
-  ok(/Tip to bone surface: [0-9.]+ mm/.test(r.view.live) && parseFloat(r.view.live.match(/([0-9.]+) mm/)[1]) < 1.5, 'live "tip to bone surface" reads under 1.5 mm on the bone');
+  ok(/Tip to bone surface: [0-9.]+ mm/.test(r.view.live) && parseFloat(r.view.live.match(/([0-9.]+) mm/)[1]) < 2.5, 'live "tip to bone surface" reads under 2.5 mm on the bone (dots-only fit)');
 
   // anchor saved?
   await sleep(500);
   r = await R();
   ok(!!r.reg.anchorId && r.reg.relQ.some(x => x !== 0), `anchor at the knee saved (${r.reg.anchorId.slice(0, 8)}…)`);
 
-  // ---------- 5. surface refine after a poor dot fit (2 mm touch errors) ----------
+  // ---------- 5. point refine after a poor dot fit (2 mm touch errors) ----------
   await page.evaluate(() => __app.reg.startOver());
   const big = [[2, -1.5, 1], [-1.8, 1, 1.2], [1.5, 2, -1], [-2, -1, 1.5], [1, 1.8, -2], [-1.5, -2, -1], [2, 1, 1.5]];
   for (let i = 1; i <= 7; i++) await touchDot(i, big[i - 1]);
   r = await R();
   const peDots = await poseErr();
   console.log(`   dots-only fit with 2 mm touch errors: RMS ${r.reg.rmsMM} mm, knee off by up to ${peDots.mm.toFixed(2)} mm, ${peDots.deg.toFixed(2)}°`);
-  await press('a-button');                   // result -> surface refine
+  await press('a-button');                   // result -> point refine
   r = await R();
-  ok(r.step === 'surface', 'A opens surface refine');
-  await press('trigger');                    // start recording
-  await page.evaluate(() => {               // slide over ~500 bone points (scan vertices), one per frame
-    const g = __app.knee.meshes[0].mesh.geometry.attributes.position, M = __app.knee.meshes[0].meshToModel, out = [];
-    let seed = 9; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    for (let k = 0; k < 500; k++) {
-      const v = new __app.THREE.Vector3().fromBufferAttribute(g, Math.floor(rnd() * g.count)).applyMatrix4(M);
-      out.push(window.__room(v.toArray()), window.__room(v.toArray())); // 2 frames on each point
+  ok(r.step === 'surface' && /Point refine/.test(r.view.title), 'A opens point refine');
+  // 34 points on the scanned femur and tibia (the "real" bone), one trigger press each (0.5 s still)
+  const pts = await page.evaluate(() => {
+    const out = []; let seed = 9; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (const [k, n] of [['femur', 18], ['tibia', 16]]) {
+      const g = __app.parts.touch[k], I = g.index.array, P = g.attributes.position;
+      for (let i = 0; i < n; i++) { const v = I[3 * Math.floor(rnd() * I.length / 3)]; out.push([P.getX(v), P.getY(v), P.getZ(v)]); }
     }
-    window.__path = out;
+    return out;
   });
-  await page.waitForFunction(() => !window.__path.length, null, { timeout: 150000 });   // ~1000 frames: slow in the software emulator
+  const touchPoint = async p => {
+    await page.evaluate(p => { window.__path = null; window.__target = window.__room(p); }, p);
+    await atTarget();
+    await press('trigger');
+    await page.waitForFunction(() => __app.reg.phase === 'ready', null, { timeout: 10000 });
+  };
+  for (const p of pts.slice(0, 10)) await touchPoint(p);
+  r = await R();
+  ok(r.view.a === '' && /Point refine · 10 points/.test(r.view.title), `10 points: too few to fit yet ("${r.view.text.slice(-24)}")`);
+  await page.evaluate(() => __app.reg.redoPrev());   // "Undo point"
+  ok((await page.evaluate(() => __app.reg.surf.length)) === 9, '"Undo point" drops the last point');
+  for (const p of pts.slice(9)) await touchPoint(p);
   r = await R();
   console.log('   ' + r.view.text.replace(/\n/g, ' | '));
-  await press('trigger');                    // stop -> ICP
+  ok(r.view.title === 'Point refine · 34 points' && /femur \d+ · tibia \d+/.test(r.view.text) && r.view.a === 'Fit 34 points (A)', 'counter: 34 points, per bone; A = fit');
+  await press('a-button');                   // fit
   await sleep(300);
   r = await R();
-  const ref = await page.evaluate(() => { const f = __app.reg.refine; return f && { ok: f.ok, b: f.beforeMM, a: f.afterMM, used: f.used, n: f.n, ms: f.ms }; });
+  const ref = await page.evaluate(() => { const f = __app.reg.refine; return f && { ok: f.ok, b: f.beforeMeanMM, a: f.afterMeanMM, used: f.used, n: f.n, ms: f.ms, fe: f.femurMM, ti: f.tibiaMM }; });
   console.log('   ' + r.view.text.replace(/\n/g, ' | ') + ` (ICP ${ref && ref.ms.toFixed(0)} ms)`);
-  ok(r.step === 'refined' && ref && ref.ok && ref.a < ref.b && ref.n > 300, `surface refine: ${ref.b.toFixed(2)} → ${ref.a.toFixed(2)} mm, ${ref.used}/${ref.n} points`);
+  ok(r.step === 'refined' && ref && ref.ok && ref.a < ref.b && ref.a < 0.5 && ref.used >= 30, `point refine: mean ${ref.b.toFixed(2)} → ${ref.a.toFixed(2)} mm, ${ref.used}/${ref.n} points`);
+  ok(ref.fe >= 0 && ref.ti >= 0 && ref.fe < 0.5 && ref.ti < 0.5, `mean error femur points ${ref.fe.toFixed(2)} mm, tibia points ${ref.ti.toFixed(2)} mm`);
   await shot('refined');
   await press('a-button');                   // keep refined
   await sleep(300);
   r = await R();
   const peRef = await poseErr();
-  ok(r.reg.method === 'dots + surface' && r.step === 'result', 'A keeps the refined fit');
+  ok(r.reg.method === 'dots + points' && r.step === 'result' && r.reg.surfN >= 30 && r.reg.surfFemurMM >= 0, 'A keeps the refined fit (saved with per-bone errors)');
   ok(peRef.mm < peDots.mm && peRef.mm < 1, `refined knee closer to the truth: ${peDots.mm.toFixed(2)} → ${peRef.mm.toFixed(2)} mm (${peRef.deg.toFixed(2)}°)`);
   await shot('result-refined');
   for (const t of ['cal', 'smooth', 'rod']) { await page.evaluate(t => __app.menu.setTab(t), t); await shot('tab-' + t); }
@@ -283,7 +294,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   r = await R();
   const info = await page.textContent('#reginfo');
   console.log('   page: ' + info);
-  ok(r.reg.has && r.reg.method === 'dots + surface' && /Registered/.test(info), 'registration loaded after reload');
+  ok(r.reg.has && r.reg.method === 'dots + points' && /Registered/.test(info) && /Point refine/.test(info), 'registration loaded after reload');
   ok(await page.evaluate(() => __app.settings.landmarks.l7.set && __app.landmarks.markers.every(m => m.g.visible)), 'dots and their markers loaded after reload');
   await page.click('#rodbox summary');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnExport')]);

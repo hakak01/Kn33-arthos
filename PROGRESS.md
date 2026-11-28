@@ -1,9 +1,65 @@
 # Progress
 
-**Status (28 Nov 2026, end of session): v5.5 on main.** Sessions 1–4 done. Session 5a built: 13 inside parts from both
-label files (femur 0.73 mm, tibia+fibula 0.54 mm, patella 1.29 mm), label tool for both scans, Photo view, scope tip
-stops at surfaces. Waiting for the user's Quest test of v5.5; then Session 5b (arthroscopic look).
+**Status (28 Nov 2026, end of session): v6.0 on the branch.** Sessions 1–5a done. REALISM PLAN (SPEC.md) Phase 1
+"stop rule" BUILT: the scope lens never enters bone; joint SDF; closed bones; point refine; joint envelope; debug
+overlay. Waiting for the user's Quest test of v6.0; then Phase 2 (atlas knee).
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
+
+## REALISM PLAN Phase 1 — stop rule: BUILT (v6.0, 28 Nov 2026)
+**Built**
+- `tools/parts/sdf.mjs` (run after build.mjs; prints numbers only):
+  - Closes the bone meshes (close.mjs): femur 10 holes (2380 mm² of patches; biggest 2364 mm² = where the condyles sat
+    on the menisci in scan 2), tibia 16 holes (8940 mm²; biggest 8444 mm², mostly down the shaft), patella 2
+    (1259 mm²), fibula 2 (1401 mm²). Patches: ear clipping (or a fan), edges ≤ 3 mm, Delaunay flips, bi-Laplacian
+    fairing (Liepa 2003). All face outward. Femur/patella/fibula 0 open or doubled edges; tibia 12 doubled edges.
+  - Menisci are NOT closed: each scan is only their top surface (a ring) -> a 0.5 mm thin shell in the SDF.
+  - Joint SDF `models/parts/joint_sdf.bin` (gzip, ~3.2 MB): 2 mm coarse grid + 0.5 mm fine blocks within ~6 mm of a
+    surface. Fields: bones (femur + tibia, joint box 124 × 118 × 98 mm), patella (follows the patella sliders), menisci.
+    Side (inside/outside): within 3 mm of the scanned surface its own normals (not at its open border), elsewhere
+    the winding number (the guessed patches fold through the bone in places; the tibia's big patch the most).
+  - Checks: inside/outside right at 99.7 % of points within 3 mm of the scanned bone (92 % near the patches);
+    stored SDF vs exact: mean 0.013 mm, 99 % within 0.15 mm. Coarse samples breaking the distance rule (a sign that
+    the side is wrong): bones 1203 of 199 104 (0.6 %: 785 near patches, 156 near scanned bone, 262 deep/far),
+    patella 0, menisci 0 (normals-only rule had 11 %). Build time ~2.5 min.
+- Scope (js/scope.js, js/sdf.js): near 0.5 mm, far 150 mm. Lens inside / closer than 0.5 mm to bone (or a meniscus,
+  switch "Menisci stop lens") -> pulled back ALONG THE SHAFT to 0.5 mm outside; smoothed (0.04 s in, 0.12 s out).
+  Buzz + "TOUCHING" when it starts. Soft parts (ACL, PCL, capsule, fat pad, tendon, MCL, LCL) no longer stop it.
+- Joint envelope: lens kept within 15 mm of bone (slider 5–25 mm, Scope tab) and in the joint box; outside it the view
+  is pushed back softly (0.15 s). Real tip > 20 mm beyond: monitor says "Scope outside the joint" (dimmed).
+- Closed bones: front faces normal; back faces (seen only from inside a bone) flat opaque bone colour (fail-safe).
+- Point refine (replaces "slide over bone"): Register tab, after the dots: trigger per point (0.5 s still, 1.5 mm),
+  counter per bone, "Undo point", A = fit from 20 points (aim 30–40). ICP onto the SCANNED femur/tibia/patella parts
+  (the surfaces the scope shows, not the guessed patches). Shows mean error before → after, femur points and tibia
+  points separately ("knee moved on the board?" if they differ > 1 mm). Keep (A) saves it. Live "tip to bone" uses
+  the parts too.
+- Debug overlay (Scope tab button, on the monitor, bottom right): lens → surface, real tip → surface (negative =
+  real tip inside the virtual bone = registration error), clamped + pull-back mm, envelope, reg error, calib error.
+- Pivot calibration (item 1) was already built in session 2; text now says "small dent".
+
+**Tested (container only)**
+- tests/sdf.test.mjs (Node): cut sphere closed (0 open edges), patch never outside the true sphere (max 0.00 mm out,
+  3.7 mm in for a 35 mm hole); SDF within 0.025 mm of exact; 0 sign errors; pull-back: 2 mm deep -> lens 0.52 mm
+  outside (straight), 0.51 mm (45°); shell. Older Node tests pass (calibmath, regmath, parts).
+- parts.test.cjs (IWER, real parts): all pass. Camera near 0.5 / far 150 mm; SDF loaded, bones front-side + inside
+  colour; real tip pushed 5 mm into the femur (1 mm steps): lens held 0.54 mm outside, pulled back 5.5 mm exactly
+  along the shaft, never below 0.50 mm; slid 3 mm sideways: still outside; pulled out: back on the real tip; camera
+  6 mm inside the femur (stop off): flat bone colour; tip 25 mm from bone: pushed back to the 15 mm envelope; 40 mm:
+  "Scope outside the joint"; debug overlay; menisci switch; the patella field follows the patella sliders.
+- reg.test.cjs (IWER): all pass. Point refine after a poor dot fit (2 mm touch errors, knee 1.2 mm / 2.75° off):
+  34 points (18 femur, 16 tibia), "Undo point", mean 1.5 → 0.1 mm, femur 0.1 / tibia 0.1 mm, knee back within 1 mm
+  of the truth; saved, survives reload / export / import, anchor restore.
+- scope.test.cjs and mr.test.cjs: all pass (camera on the tip, 30° view, light post, monitor; calibration 0.52 mm).
+- Node: sdf.test, calibmath, regmath, parts.test.mjs: all pass.
+- Speed: one SDF lookup 0.075 µs in Node; the stop rule needs ~100 per frame (≈ 0.01 ms). File parse 3 ms.
+- Real Quest 3: NOT yet tested.
+
+**Open problems**
+- The guessed patches are not real bone: femur condyle contact zone, posterior tibia. Phase 2 (atlas) replaces them.
+- Tibia: the big patch folds through the bone; deep inside the tibia (> 3 mm under the scanned surface, near the
+  patch) the SDF may say "outside". Only matters if the registration is > 3 mm off.
+- Menisci shell: the lens cannot pass the scanned top surface, but if it is already under it, it is not pushed out.
+- SDF file 3.2 MB (gzip): fine on GitHub Pages; check the load time on the Quest.
+- Smoothing makes the lens lag ~0.1 s; a fast push can show the flat inside colour for a frame or two.
 
 ## Session 1 — skeleton + rod: DONE (v1.1)
 Orbit viewer of knee.glb (98 × 150 × 187 mm, 40k triangles); MR passthrough; virtual rod on the right grip;
@@ -167,6 +223,6 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
 - Tests: parts.test.cjs with the 13 parts: all pass (Photo view; scope tip 1.41 mm outside the bone).
 
 ## Next step
-1. On the Quest (v5.5): scope the joint; Parts tab → Scope view colours / PHOTO; push against bone (TOUCHING);
-   "Parts in room" to check the fit. Report anything misplaced (which part, where).
-2. Then Session 5b: arthroscopic look (wet tissue, colours, fluid). Read SPEC.md Step 5 only.
+1. On the Quest (v6.0): test Phase 1 (steps in the session message / SPEC.md Phase 1): calibrate, dots, point refine,
+   debug overlay, push the scope into bone, envelope. Report the numbers (point refine femur/tibia mm).
+2. Then REALISM PLAN Phase 2: atlas knee (Open Knee(s)). Read SPEC.md REALISM PLAN Phase 2 only.
