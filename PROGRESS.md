@@ -1,5 +1,10 @@
 # Progress
 
+**Status (28 Nov 2026, end of session): v5.5 on main.** Sessions 1–4 done. Session 5a built: 13 inside parts from both
+label files (femur 0.73 mm, tibia+fibula 0.54 mm, patella 1.29 mm), label tool for both scans, Photo view, scope tip
+stops at surfaces. Waiting for the user's Quest test of v5.5; then Session 5b (arthroscopic look).
+Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
+
 ## Session 1 — skeleton + rod: DONE (v1.1)
 Orbit viewer of knee.glb (98 × 150 × 187 mm, 40k triangles); MR passthrough; virtual rod on the right grip;
 headset panel (left laser); debug box; settings in localStorage + Export/Import JSON. Works on the real Quest 3.
