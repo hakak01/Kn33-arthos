@@ -1,54 +1,90 @@
 {
   "version": 1,
   "date": "2026-11-28",
-  "labels": "auto",
+  "labels": "user",
   "frame": "knee.glb scan frame (metres)",
   "align": {
     "method": "femur and tibia separately, shared size",
-    "scale": 1.0305,
-    "scaleFound": 1.0305,
+    "scale": 1.0372,
+    "scaleFound": 1.0372,
     "femur": {
-      "rmsMM": 0.77,
-      "medianMM": 0.69,
-      "p90MM": 7.1,
-      "within2mmPct": 69
+      "rmsMM": 0.86,
+      "medianMM": 0.85,
+      "p90MM": 9.21,
+      "within2mmPct": 68
     },
     "tibia": {
-      "rmsMM": 0.63,
-      "medianMM": 0.54,
-      "p90MM": 11.86,
-      "within2mmPct": 71
+      "rmsMM": 1.11,
+      "medianMM": 0.93,
+      "p90MM": 10.96,
+      "within2mmPct": 62
     },
-    "kneeMovedDeg": 17.3,
-    "kneeMovedMM": 14.9
+    "kneeMovedDeg": 16.6,
+    "kneeMovedMM": 14.7
   },
   "patella": {
-    "done": false,
-    "note": "no patella label yet (automatic labels)"
+    "done": true,
+    "rmsMM": 1.15,
+    "p90MM": 2.97,
+    "within2mmPct": 80,
+    "backGapMM": 4.8,
+    "note": "placed automatically"
   },
   "parts": [
     {
       "key": "femur",
-      "name": "Femur (auto)",
+      "name": "Femur",
       "file": "femur.glb",
-      "triangles": 9383,
+      "triangles": 9962,
       "color": "#e8dcc4",
       "bone": true
     },
     {
       "key": "tibia",
-      "name": "Tibia (auto)",
+      "name": "Tibia",
       "file": "tibia.glb",
-      "triangles": 4098,
+      "triangles": 4198,
       "color": "#e8dcc4",
       "bone": true
     },
     {
-      "key": "rubber",
-      "name": "Rubber (auto)",
-      "file": "rubber.glb",
-      "triangles": 16300,
+      "key": "patella",
+      "name": "Patella",
+      "file": "patella.glb",
+      "triangles": 1103,
+      "color": "#e8dcc4",
+      "bone": true
+    },
+    {
+      "key": "medial_meniscus",
+      "name": "Medial meniscus",
+      "file": "medial_meniscus.glb",
+      "triangles": 1222,
       "color": "#f2efe6",
+      "bone": false
+    },
+    {
+      "key": "lateral_meniscus",
+      "name": "Lateral meniscus",
+      "file": "lateral_meniscus.glb",
+      "triangles": 1151,
+      "color": "#f2efe6",
+      "bone": false
+    },
+    {
+      "key": "acl",
+      "name": "ACL",
+      "file": "acl.glb",
+      "triangles": 422,
+      "color": "#f1c9c4",
+      "bone": false
+    },
+    {
+      "key": "pcl",
+      "name": "PCL",
+      "file": "pcl.glb",
+      "triangles": 209,
+      "color": "#f1c9c4",
       "bone": false
     }
   ]

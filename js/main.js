@@ -18,7 +18,7 @@ import { Registrar, regSummary } from './registration.js';
 import { Scope, postClock } from './scope.js';
 import { Parts } from './parts.js';
 
-const APP_VERSION = 'v5.0 · session 5a';
+const APP_VERSION = 'v5.1 · session 5a';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;

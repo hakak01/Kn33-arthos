@@ -196,12 +196,12 @@ export function randomRots(n, seed = 7) {
  * backGap(M): optional extra score (mm) for a placement M (now -> knee frame), e.g. how far its back is from the femur.
  * Returns { M (patella now -> its normal place), rmsMM, overlap, backGapMM, tried }.
  */
-export function fitPatella(front, patPts, closestPat, { backGap = null, keep = 0.9 } = {}) {
+export function fitPatella(front, patPts, closestPat, { backGap = null, keep = 0.9, nRandom = 60, iters = 40 } = {}) {
   const pf = thin(front, 500), cf = centroidOf(pf), cp = centroidOf(patPts);
-  const starts = [...CUBE_ROTS.map(D => { const A = pcaFrame(pf), B = pcaFrame(patPts); return mat3Mul(mat3Mul(B.V, D), transpose(A.V)); }), ...randomRots(60)];
+  const starts = [...CUBE_ROTS.map(D => { const A = pcaFrame(pf), B = pcaFrame(patPts); return mat3Mul(mat3Mul(B.V, D), transpose(A.V)); }), ...randomRots(nRandom)];
   const tried = starts.map(R => {
     const r = mulMV(R, cf);
-    const fit = trimmedICP(pf, closestPat, { s: 1, R, t: [cp[0] - r[0], cp[1] - r[1], cp[2] - r[2]] }, { iters: 40, keep });
+    const fit = trimmedICP(pf, closestPat, { s: 1, R, t: [cp[0] - r[0], cp[1] - r[1], cp[2] - r[2]] }, { iters, keep });
     const M = invertS(fit.S);
     const gap = backGap ? backGap(M) : 0;
     return { ...fit, M, backGapMM: gap, cost: fit.rmsMM + 0.2 * gap };

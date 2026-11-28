@@ -13,7 +13,7 @@ import { Document } from '@gltf-transform/core';
 import * as THREE from 'three';
 import { io, readScan, triangleColours, subGeometry, fullGeometry, makeClosest, samplePoints, area } from './lib.mjs';
 import { alignBones, applyS, composeS, toMatrix4, missing, clusters, extentM, fitPatella, thin, centroidOf } from './align.mjs';
-import { LABELS, L, neighbourFn, autoLabels, fromText, counts } from '../../js/partlabels.js';
+import { LABELS, L, neighbourFn, autoLabels, fromText, counts, pieces } from '../../js/partlabels.js';
 import { rotDiffDeg } from '../../js/regmath.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -67,6 +67,15 @@ async function main() {
     labels = autoLabels(triangleColours(open), nbrOpen, { bones: true });
     log('No knee_open_labels.json yet: AUTOMATIC guess (femur / tibia = two biggest bone pieces, all rubber together).');
   }
+  // stray bits: a patella / meniscus / ligament is one piece; small separate bits (< 20 % of the main piece) -> Ignore
+  if (source === 'user') {
+    for (const k of ['patella', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl']) {
+      const ps = pieces(labels, nbrOpen, L[k]), stray = ps.slice(1).filter(p => p.length < 0.2 * ps[0].length);
+      for (const p of stray) for (const t of p) labels[t] = L.ignore;
+      const n = stray.reduce((x, p) => x + p.length, 0);
+      if (n) log(`  ${LABELS[L[k]].name}: left out ${stray.length} small separate bit(s), ${n} triangles (main piece ${ps[0].length})`);
+    }
+  }
   const c = counts(labels);
   log(`Labels (${source}): ` + LABELS.map((l, i) => `${l.name} ${c[i]}`).filter(s => !/ 0$/.test(s)).join(', '));
   if (!c[L.femur] || !c[L.tibia]) throw new Error('Femur and tibia must both be labelled.');
@@ -117,21 +126,27 @@ async function main() {
     const patGeo = subGeometry(open, labels, new Set([L.patella]), moves.patella);
     const patPts = samplePoints(patGeo, 4000, 8), patSize = extentM(patPts), patClosest = makeClosest(patGeo);
     const femurNow = makeClosest(subGeometry(open, labels, new Set([L.femur]), moves.femur));
-    const cands = clusters(gaps, 0.003).filter(cl => cl.length >= 80).slice(0, 4);
-    log(`Patella: part ${f1(patSize * 1000)} mm across; knee.glb areas the open scan lacks: ` +
-      `${cands.map(cl => `${cl.length} pts / ${f1(extentM(cl) * 1000)} mm`).join(', ') || 'none'}`);
+    // the patella's front lies within a few cm of the femur, but its gap area can join other missing areas:
+    // so look at patella-sized windows around many points of the gaps near the femur
+    const near = gaps.filter(p => femurNow(p).d < 0.035);
+    const R = patSize * 0.55;
+    const wins = thin(near, 60).map(c => near.filter(p => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) < R)).filter(w => w.length >= 80);
+    log(`Patella: part ${f1(patSize * 1000)} mm across; ${gaps.length} knee.glb points lack open-scan surface, ` +
+      `${near.length} of them within 35 mm of the femur -> ${wins.length} patella-sized windows`);
     // the back of a well-placed patella sits near the femur (trochlea); a flipped one sticks out
     const back = M => {
       const d = thin(patPts, 400).map(p => applyS(M, p)).filter(q => kneeClosest(q).d > 0.002).map(q => femurNow(q).d * 1000).sort((x, y) => x - y);
       return d.length ? d[Math.floor(d.length / 2)] : 0;
     };
+    const cost = r => r.rmsMM + 0.2 * r.backGapMM;
+    // quick look at every window, then a full fit of the 3 best
+    const quick = wins.map(w => ({ w, r: fitPatella(w, patPts, patClosest, { backGap: back, nRandom: 12, iters: 25 }) }))
+      .sort((a, b) => cost(a.r) - cost(b.r));
     let best = null;
-    for (const cl of cands) {
-      const ext = extentM(cl);
-      if (ext > patSize * 1.6 || ext < patSize * 0.3) continue;   // not patella-sized
-      const r = fitPatella(cl, patPts, patClosest, { backGap: back });
-      log(`  area of ${cl.length} pts: RMS ${f2(r.rmsMM)} mm, within 2 mm ${Math.round(r.overlap * 100)} %, back to femur ${f1(r.backGapMM)} mm`);
-      if (!best || r.rmsMM + 0.2 * r.backGapMM < best.rmsMM + 0.2 * best.backGapMM) best = r;
+    for (const { w } of quick.slice(0, 3)) {
+      const r = fitPatella(w, patPts, patClosest, { backGap: back });
+      log(`  window of ${w.length} pts: RMS ${f2(r.rmsMM)} mm, within 2 mm ${Math.round(r.overlap * 100)} %, back to femur ${f1(r.backGapMM)} mm`);
+      if (!best || cost(r) < cost(best)) best = r;
     }
     if (best) {
       const ok = best.rmsMM <= PATELLA_OK.rmsMM && best.overlap >= PATELLA_OK.overlap;

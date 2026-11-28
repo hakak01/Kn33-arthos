@@ -93,9 +93,20 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
 - Ligaments are bent by a simple blend between the two bone fits; check they look right in the scope.
 - Shading shows facets at texture seams (5b will improve the look).
 
+## Session 5a update — user's labels used: v5.1 (28 Nov 2026)
+- Labels from label.html (`models/knee_open_labels.json`): femur 9962, tibia 4198, patella 1103, medial meniscus 1222,
+  lateral meniscus 1151, ACL 422, PCL 209 triangles. Still unnamed (treated as Ignore): Rubber? 10822, Bone? 1311.
+- Build now drops small stray bits of a part (< 20 % of its main piece): ACL 78 triangles (a 12 mm patch away from
+  the notch), lateral meniscus 4.
+- Femur: median 0.85 mm (RMS 0.86), tibia: median 0.93 mm (RMS 1.11). Size corrected +3.7 %.
+  Knee moved 16.6° (14.7 mm) between the two scans → femur and tibia placed separately (confirmed again).
+- Patella: placed automatically. New search: patella-sized windows of knee.glb's "missing" surface within 35 mm of
+  the femur (its gap joined a bigger missing area before). RMS 1.15 mm, 80 % within 2 mm, back of the patella
+  4.8 mm from the femur (not flipped). Three best windows agree (1.15–1.29 mm).
+- Tests: parts.test.cjs 12/12 with the real 7 parts (sliders move 10.00 mm, turn 20°, saved); scope.test passes.
+
 ## Next step
-1. Label on the phone (label.html), Export labels JSON, attach it in the chat (or upload to models/ on GitHub).
-2. Claude puts it at `models/knee_open_labels.json`, runs `cd tools/parts && npm install && node build.mjs`,
-   reports the patella result, commits.
-3. On the Quest: check the parts in the scope and with "Parts in room"; place the patella with the sliders if needed.
-4. Then Session 5b: arthroscopic look (wet tissue, colours, fluid). Read SPEC.md Step 5 only.
+1. On the Quest (v5.1): scope around the joint; Parts tab → "Parts in room" ON to check the parts sit on the real
+   knee; nudge the patella with the sliders if needed. Check the knee on the board is where knee.glb has it.
+2. Optional: name the remaining "Rubber?" areas (e.g. capsule, tendon) if they should show; re-export labels.
+3. Then Session 5b: arthroscopic look (wet tissue, colours, fluid). Read SPEC.md Step 5 only.
