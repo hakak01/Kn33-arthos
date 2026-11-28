@@ -2,37 +2,60 @@
   "version": 1,
   "date": "2026-11-28",
   "labels": "user",
-  "kneeLabels": "none",
+  "kneeLabels": "user",
   "frame": "knee.glb scan frame (metres)",
   "align": {
     "method": "femur and tibia separately, shared size",
-    "targets": "automatic",
-    "scale": 1.0368,
-    "scaleFound": 1.0368,
+    "targets": "user labels + fibula",
+    "scale": 1.0342,
+    "scaleFound": 1.0342,
     "femur": {
-      "rmsMM": 0.73,
-      "medianMM": 0.69,
-      "p90MM": 7.03,
+      "rmsMM": 0.75,
+      "medianMM": 0.73,
+      "p90MM": 7.02,
       "within2mmPct": 70
     },
     "tibia": {
-      "rmsMM": 0.72,
-      "medianMM": 0.62,
-      "p90MM": 13.17,
-      "within2mmPct": 69
+      "rmsMM": 0.54,
+      "medianMM": 0.54,
+      "p90MM": 5.18,
+      "within2mmPct": 76
     },
-    "kneeMovedDeg": 17,
-    "kneeMovedMM": 14.5
+    "kneeMovedDeg": 17.4,
+    "kneeMovedMM": 14.4
   },
   "patella": {
     "done": true,
-    "rmsMM": 0.87,
-    "p90MM": 2.53,
-    "within2mmPct": 87,
-    "backGapMM": 3,
-    "note": "placed automatically"
+    "method": "your Patella label on knee.glb",
+    "rmsMM": 1.29,
+    "p90MM": 4.02,
+    "within2mmPct": 78,
+    "backGapMM": 6.6,
+    "note": "placed on your knee.glb label"
   },
-  "tendon": null,
+  "labelFits": {
+    "patellar_tendon": {
+      "method": "your Patellar tendon label on knee.glb",
+      "rigidFitMM": 2.25,
+      "afterMM": 1.54,
+      "trianglesKept": 2096,
+      "trianglesFrom": 4410
+    },
+    "mcl": {
+      "method": "your MCL label on knee.glb",
+      "rigidFitMM": 0.44,
+      "afterMM": 0.12,
+      "trianglesKept": 1404,
+      "trianglesFrom": 1404
+    },
+    "lcl": {
+      "method": "your LCL label on knee.glb",
+      "rigidFitMM": 0.68,
+      "afterMM": 0.26,
+      "trianglesKept": 847,
+      "trianglesFrom": 880
+    }
+  },
   "parts": [
     {
       "key": "femur",
@@ -40,23 +63,35 @@
       "file": "femur.glb",
       "triangles": 12020,
       "color": "#e8dcc4",
-      "bone": true
+      "bone": true,
+      "photo": "open"
     },
     {
       "key": "tibia",
       "name": "Tibia",
       "file": "tibia.glb",
-      "triangles": 6214,
+      "triangles": 6303,
       "color": "#e8dcc4",
-      "bone": true
+      "bone": true,
+      "photo": "open"
+    },
+    {
+      "key": "fibula",
+      "name": "Fibula",
+      "file": "fibula.glb",
+      "triangles": 908,
+      "color": "#e8dcc4",
+      "bone": true,
+      "photo": "open"
     },
     {
       "key": "patella",
       "name": "Patella",
       "file": "patella.glb",
-      "triangles": 1430,
+      "triangles": 1448,
       "color": "#e8dcc4",
-      "bone": true
+      "bone": true,
+      "photo": "open"
     },
     {
       "key": "medial_meniscus",
@@ -64,7 +99,8 @@
       "file": "medial_meniscus.glb",
       "triangles": 1218,
       "color": "#f2efe6",
-      "bone": false
+      "bone": false,
+      "photo": "open"
     },
     {
       "key": "lateral_meniscus",
@@ -72,7 +108,8 @@
       "file": "lateral_meniscus.glb",
       "triangles": 1232,
       "color": "#f2efe6",
-      "bone": false
+      "bone": false,
+      "photo": "open"
     },
     {
       "key": "acl",
@@ -80,7 +117,8 @@
       "file": "acl.glb",
       "triangles": 686,
       "color": "#f1c9c4",
-      "bone": false
+      "bone": false,
+      "photo": "open"
     },
     {
       "key": "pcl",
@@ -88,15 +126,17 @@
       "file": "pcl.glb",
       "triangles": 359,
       "color": "#f1c9c4",
-      "bone": false
+      "bone": false,
+      "photo": "open"
     },
     {
       "key": "patellar_tendon",
       "name": "Patellar tendon",
       "file": "patellar_tendon.glb",
-      "triangles": 2004,
+      "triangles": 2096,
       "color": "#efe6d4",
-      "bone": false
+      "bone": false,
+      "photo": "open"
     },
     {
       "key": "mcl",
@@ -104,15 +144,17 @@
       "file": "mcl.glb",
       "triangles": 1404,
       "color": "#ece2d0",
-      "bone": false
+      "bone": false,
+      "photo": "open"
     },
     {
       "key": "lcl",
       "name": "LCL",
       "file": "lcl.glb",
-      "triangles": 906,
+      "triangles": 847,
       "color": "#ece2d0",
-      "bone": false
+      "bone": false,
+      "photo": "open"
     },
     {
       "key": "capsule",
@@ -120,7 +162,17 @@
       "file": "capsule.glb",
       "triangles": 219,
       "color": "#e3a49a",
-      "bone": false
+      "bone": false,
+      "photo": "open"
+    },
+    {
+      "key": "fat_pad",
+      "name": "Fat pad",
+      "file": "fat_pad.glb",
+      "triangles": 495,
+      "color": "#f0cf6a",
+      "bone": false,
+      "photo": "knee"
     }
   ]
 }

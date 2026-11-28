@@ -149,9 +149,19 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
   Build with test knee.glb labels: patella onto label 0.61 mm, tendon 2.37 mm, femur/tibia 0.69/0.66 mm.
 - The current models/parts use the user's labels v3 (no Fibula label yet, no knee.glb labels yet).
 
+## Session 5a update 5 — 13 parts from BOTH label files: v5.5 (28 Nov 2026)
+- Labels: inside scan v4 (Fibula 908 triangles) + first knee.glb labels (femur, tibia, fibula, patella, patellar tendon,
+  MCL, LCL, fat pad, some meniscus/ACL/PCL).
+- Fit targets = the user's knee.glb femur and tibia + fibula: femur median 0.73 mm, tibia+fibula 0.54 mm
+  (90th percentile 5.2 mm, was 13 mm). Size +3.4 %. Knee moved 17.4° between the scans (bones placed separately).
+- Patella fitted onto the knee.glb Patella label: 1.29 mm, 78 % within 2 mm (back 6.6 mm from the femur).
+- Outside structures fitted onto their knee.glb labels: patellar tendon 1.54 mm, MCL 0.12 mm, LCL 0.26 mm.
+- Parts labelled only on knee.glb come straight from it with knee.glb's photo: fat pad (495 triangles).
+  Parts manifest says which scan's photo each part uses; the app shares one photo texture per scan.
+- 13 parts: femur, tibia, fibula, patella, medial/lateral meniscus, ACL, PCL, patellar tendon, MCL, LCL, capsule, fat pad.
+- Tests: parts.test.cjs with the 13 parts: all pass (Photo view; scope tip 1.41 mm outside the bone).
+
 ## Next step
-1. User: in label.html, label the fibula as **Fibula**; then "Switch to outside scan" and label on knee.glb at least
-   **Patellar tendon** and **Patella** (also Femur, Tibia, Fibula if easy). Export both JSON files, attach in the chat.
-2. Claude: put them in models/, run `node build.mjs`, report, push.
-3. On the Quest (v5.4): check the scope stops at bone; try Scope view PHOTO; "Parts in room" for the fit.
-4. Then Session 5b: arthroscopic look (wet tissue, colours, fluid). Read SPEC.md Step 5 only.
+1. On the Quest (v5.5): scope the joint; Parts tab → Scope view colours / PHOTO; push against bone (TOUCHING);
+   "Parts in room" to check the fit. Report anything misplaced (which part, where).
+2. Then Session 5b: arthroscopic look (wet tissue, colours, fluid). Read SPEC.md Step 5 only.

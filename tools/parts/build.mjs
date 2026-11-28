@@ -58,7 +58,7 @@ async function writePart(file, geo, name, colour, jpeg) {
 const fitText = r => `RMS ${f2(r.rmsMM)} mm (best 70 %), median ${f2(r.medMM)} mm, 90th pct ${f2(r.p90MM)} mm, within 2 mm ${Math.round(r.overlap * 100)} %`;
 const fitJSON = r => ({ rmsMM: +f2(r.rmsMM), medianMM: +f2(r.medMM), p90MM: +f2(r.p90MM), within2mmPct: Math.round(r.overlap * 100) });
 
-let tendonInfo = null;
+const labelFits = {};   // per part: how it was fitted onto the user's knee.glb label
 
 /** Triangles of geometry g whose centre is within maxM of a surface (closest). */
 function keepNear(g, closest, maxM) {
@@ -77,7 +77,7 @@ function keepNear(g, closest, maxM) {
  * back trimmed), 3. a smooth local nudge from the points that lie on the label (within 2.5 mm), shared by nearby points
  * (10 mm), so the tendon keeps its thickness, 4. keep what lies within 8 mm of the label.
  */
-function tendonToLabel(geo, target) {
+function fitToLabel(key, geo, target) {
   const n0 = geo.index.count / 3;
   keepNear(geo, target, 0.015);
   const P = samplePoints(geo, 3000, 12);
@@ -105,9 +105,9 @@ function tendonToLabel(geo, target) {
   geo.attributes.position.needsUpdate = true;
   keepNear(geo, target, 0.008);
   const after = score(samplePoints(geo, 2000, 13), target, { s: 1, R: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] }, 0.6);
-  tendonInfo = { method: 'your Patellar tendon label on knee.glb', rigidFitMM: +f2(r.rmsMM), afterMM: +f2(after.rmsMM),
+  labelFits[key] = { method: `your ${LABELS[L[key]].name} label on knee.glb`, rigidFitMM: +f2(r.rmsMM), afterMM: +f2(after.rmsMM),
     trianglesKept: geo.index.count / 3, trianglesFrom: n0 };
-  log(`Patellar tendon -> your label on knee.glb: rigid fit ${f2(r.rmsMM)} mm, after the local nudge ${f2(after.rmsMM)} mm ` +
+  log(`${LABELS[L[key]].name} -> your label on knee.glb: rigid fit ${f2(r.rmsMM)} mm, after the local nudge ${f2(after.rmsMM)} mm ` +
     `(best 60 %); kept ${geo.index.count / 3} of ${n0} triangles`);
   return geo;
 }
@@ -329,16 +329,23 @@ async function main() {
   }
 
   // ---------- write the parts ----------
+  // a part comes from the inside scan (moved into place); a soft part labelled ONLY on knee.glb (e.g. fat pad)
+  // comes straight from knee.glb (already in place, with knee.glb's photo)
   const groups = (source === 'user' ? USER_PARTS : ['femur', 'tibia', 'rubber'])
-    .map(k => ({ key: k, id: k === 'rubber' ? L.rubber_q : L[k] })).filter(g => c[g.id] > 0);
+    .map(k => ({ key: k, id: k === 'rubber' ? L.rubber_q : L[k] }))
+    .map(g => ({ ...g, from: c[g.id] > 0 ? 'open' : kc[g.id] > 50 && !['femur', 'tibia'].includes(g.key) ? 'knee' : null }))
+    .filter(g => g.from);
   fs.mkdirSync(OUT, { recursive: true });
   for (const f of fs.readdirSync(OUT)) if (f.endsWith('.glb')) fs.unlinkSync(path.join(OUT, f));
   const jpeg = open.prim.getMaterial().getBaseColorTexture().getImage();
+  const kneeJpeg = knee.prim.getMaterial().getBaseColorTexture().getImage();
+  const OUTER = ['patellar_tendon', 'mcl', 'lcl'];   // outside structures: knee.glb shows where they really lie
   const parts = [];
   for (const g of groups) {
-    let geo = subGeometry(open, labels, new Set([g.id]), moves[g.key]);
-    if (g.key === 'patellar_tendon' && kc[L.patellar_tendon] > 100) {
-      geo = tendonToLabel(geo, makeClosest(subGeometry(knee, kLab, new Set([L.patellar_tendon]))));
+    let geo = g.from === 'knee' ? subGeometry(knee, kLab, new Set([g.id])) : subGeometry(open, labels, new Set([g.id]), moves[g.key]);
+    if (g.from === 'knee') log(`${LABELS[g.id].name}: taken straight from your knee.glb label (${geo.index.count / 3} triangles)`);
+    else if (OUTER.includes(g.key) && kc[g.id] > 100) {
+      geo = fitToLabel(g.key, geo, makeClosest(subGeometry(knee, kLab, new Set([g.id]))));
     } else if (g.key === 'patellar_tendon') {
       // the tendon is an outside structure, so knee.glb shows where it lies: bits of the band that end up more than
       // 8 mm from knee.glb's surface (e.g. a loop that hung loose while the patella was pushed aside) are left out
@@ -352,12 +359,13 @@ async function main() {
       geo.setIndex(keep);
     }
     const bone = ['femur', 'tibia', 'fibula', 'patella'].includes(g.key), file = `${g.key}.glb`;
-    await writePart(path.join(OUT, file), geo, g.key, COLOURS[g.key], jpeg);   // every part keeps the photo (Photo view)
+    // every part keeps its scan's photo (Photo view); "photo" says which scan's picture it uses
+    await writePart(path.join(OUT, file), geo, g.key, COLOURS[g.key], g.from === 'knee' ? kneeJpeg : jpeg);
     parts.push({ key: g.key, name: g.key === 'rubber' ? 'Rubber (auto)' : LABELS[g.id].name + (source === 'auto' ? ' (auto)' : ''),
-      file, triangles: geo.index.count / 3, color: COLOURS[g.key], bone });
+      file, triangles: geo.index.count / 3, color: COLOURS[g.key], bone, photo: g.from });
   }
   const manifest = { version: 1, date: new Date().toISOString().slice(0, 10), labels: source, kneeLabels: kLab ? 'user' : 'none',
-    frame: 'knee.glb scan frame (metres)', align, patella, tendon: tendonInfo, parts };
+    frame: 'knee.glb scan frame (metres)', align, patella, labelFits, parts };
   fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   log(`Wrote ${parts.length} parts to ${path.relative(ROOT, OUT) || OUT}/: ${parts.map(p => `${p.file} (${p.triangles})`).join(', ')}`);
 }

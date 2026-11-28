@@ -19,7 +19,7 @@ export class Parts {
     this.manifest = null;
     this.meshes = {};                   // key -> mesh
     this.patCentre = new THREE.Vector3();
-    this.photoMap = null;               // the one shared photo texture
+    this.photoMaps = {};                // one shared photo texture per scan ('open', 'knee')
   }
 
   /** Load manifest + part files. Resolves false if there are no parts (the scope then shows the plain bone). */
@@ -38,9 +38,11 @@ export class Parts {
       if (geo.computeBoundsTree) geo.computeBoundsTree();   // fast ray tests: the scope tip stops at the surface
       const colour = new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.5, metalness: 0, side: THREE.DoubleSide });
       // all parts use the same inside-scan photo: keep ONE copy (11 copies would fill the Quest's memory)
+      // (one per scan: parts made from knee.glb carry knee.glb's photo)
       let map = src.material.map || null;
-      if (map && this.photoMap) { map.dispose(); if (map.image && map.image.close) map.image.close(); map = this.photoMap; }
-      else if (map) this.photoMap = map;
+      const scan = p.photo || 'open', shared = this.photoMaps[scan];
+      if (map && shared) { map.dispose(); if (map.image && map.image.close) map.image.close(); map = shared; }
+      else if (map) this.photoMaps[scan] = map;
       const photo = map ? new THREE.MeshStandardMaterial({ map, roughness: 0.45, metalness: 0, side: THREE.DoubleSide }) : colour;
       const mesh = new THREE.Mesh(geo, colour);
       mesh.userData.looks = { colour, photo };
@@ -112,6 +114,6 @@ export class Parts {
     const m = this.manifest;
     if (!m || !this.meshes.patella) return 'Patella: not labelled yet';
     const p = m.patella || {};
-    return p.done ? `Patella: placed automatically (${p.rmsMM} mm)` : 'Patella: place it with the sliders below';
+    return p.done ? `Patella: placed ${p.method ? 'on your knee.glb label' : 'automatically'} (${p.rmsMM} mm)` : 'Patella: place it with the sliders below';
   }
 }
