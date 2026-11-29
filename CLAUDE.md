@@ -30,7 +30,8 @@ Full build plan and per-step details: SPEC.md (read only the section for the cur
 Done: 1 skeleton + rod; 2 rod calibration; 3 landmarks + registration; 4 scope view on an OR monitor;
 5a inside parts from the user's 2nd scan. Now the REALISM PLAN (SPEC.md), one phase per session:
 - Phase 1 stop rule (joint SDF, closed bones, point refine, envelope, debug overlay): BUILT v6.0.
-- Phase 2 atlas knee (Open Knee(s)) warped onto the Sawbones; meniscus trace. Phase 3 soft tissue that bends.
+- Phase 2 atlas knee (Open Knee(s) oks001) warped onto the Sawbones; meniscus trace: BUILT v7.0.
+- Phase 3 soft tissue that bends.
 - Phase 4 scope optics. Phase 5 desktop tune page + user screenshots (/reference-private, never committed).
 - Phase 6 72 fps + timed 9-landmark diagnostic tour. Then step 8 accuracy check.
 KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the real Sawbones / silicone menisci).
@@ -38,7 +39,7 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
 - js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
-- js/menu.js: headset panel layout, 6 tabs (Calibrate, Register, Scope, Parts, Smooth, Manual).
+- js/menu.js: headset panel layout, 7 tabs (Calibrate, Register, Scope, Parts, Menisci, Smooth, Manual).
 - js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor;
   near 0.5 mm, far 150 mm. Stop rule (updateTip): lens pulled back along the shaft to 0.5 mm outside bone/menisci
   (smoothed), joint envelope (soft push), "outside the joint"; debug overlay on the monitor.
@@ -59,6 +60,13 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
 - tools/parts (Node, `npm install` there; print numbers only): build.mjs = split + align + patella -> models/parts;
   THEN sdf.mjs = close bone holes (close.mjs: ear clip / fan, refine, bi-Laplacian fairing) + joint SDF
   (sdfbuild.mjs: exact distance + fast winding-number sign) -> models/parts/joint_sdf.bin (gzip). Rerun after build.mjs.
+  THEN atlas.mjs (Phase 2, ~7 min; needs tools/atlas/fetch.sh once: Open Knee(s) oks001 STLs, not committed):
+  atlas fitted to the scanned bones (stl.mjs reader, warp.mjs non-rigid warp, js/menwarp.js meniscus warp, ACL/PCL bands)
+  -> models/atlas/atlas.glb (Draco) + manifest.json + joint_sdf.bin. Licence CC BY-SA 3.0: CREDITS.md.
+- js/parts.js also loads the atlas (DRACOLoader, decoder from jsDelivr three@0.176.0): settings.parts.atlas = ATLAS view
+  (default), parts.sdf = atlas SDF then; menDist() = meniscus distance through the trace warp.
+- js/menwarp.js: meniscus polar warp (profile per 10°: rims + top heights; exact inverse). Plain JS, shared with Node.
+- js/meniscus.js: meniscus trace (Menisci tab): hold right trigger, slide the tip along a rim; let go = fit; A = next rim.
 
 ## Testing
 - Container cannot reach jsDelivr: serve three + three-mesh-bvh from `npm pack` folders (`<dir>/pkgs/<name>-<version>/package`)
@@ -66,7 +74,9 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
 - Node: `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`, same for regmath. Browser: `node tests/mr.test.cjs <dir> <url>`, reg, scope.
   Emulator is software-rendered (~10 fps): mr/reg tests switch the scope view off.
   Session 5a: `node tests/parts.test.mjs` (Node), `tests/label.test.cjs <dir> <url>/label.html`, `tests/parts.test.cjs`.
-  Phase 1: `node tests/sdf.test.mjs` (hole closing, SDF, pull-back); parts.test.cjs has the stop rule checks.
+  Phase 1: `node tests/sdf.test.mjs` (hole closing, SDF, pull-back); parts.test.cjs has the stop rule checks (scan view).
+  Phase 2: `node tests/atlas.test.mjs` (warp + meniscus warp maths), `tests/atlas.test.cjs <dir> <url>` (atlas view,
+  stop rule on the atlas, meniscus trace, reload). Draco decoder comes from the three npm pack (examples/jsm/libs/draco).
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).

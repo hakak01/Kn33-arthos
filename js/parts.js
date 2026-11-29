@@ -7,13 +7,24 @@
 // (js/registration.js) uses closestBone(): the scanned bone surfaces only, not the guessed hole patches.
 // Each part can be hidden; the patella can be nudged by hand (offset saved in settings.parts.patella, in the scan frame;
 // the sliders work in room axes; the patella's SDF field follows it through patInv).
+// Phase 2: the ATLAS knee (Open Knee(s), fitted to the Sawbones offline by tools/parts/atlas.mjs: models/atlas/atlas.glb,
+// Draco) replaces the scanned femur, tibia, patella, menisci, ACL, PCL in the scope when "Scope view: ATLAS" is on;
+// it has cartilage, its own joint SDF (closed solids) and menisci that the trace mode can re-shape (js/meniscus.js).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { settings } from './settings.js';
 import { SCOPE_LAYER } from './scope.js';
 import { loadSDF } from './sdf.js';
 
 const BASE = 'models/parts/';
+const ATLAS = 'models/atlas/';
+const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.176.0/examples/jsm/libs/draco/gltf/';   // same three version as the import map
+// scanned parts the atlas replaces (hidden in the ATLAS view); the others (tendon, MCL, LCL, capsule, fat pad, fibula) stay
+export const ATLAS_REPLACES = ['femur', 'tibia', 'patella', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl'];
+const SHORT = { femoral_cartilage: 'Fem cart', tibial_cartilage_m: 'Tib cart M', tibial_cartilage_l: 'Tib cart L', patellar_cartilage: 'Pat cart',
+  medial_meniscus: 'Med menisc', lateral_meniscus: 'Lat menisc', femur: 'Femur', tibia: 'Tibia', patella: 'Patella', acl: 'ACL', pcl: 'PCL' };
+const MEN_FIELDS = [['meniscus_m', 'medial_meniscus'], ['meniscus_l', 'lateral_meniscus']];
 const TOUCH = ['femur', 'tibia', 'patella'];   // bones the rod tip can touch (point refine)
 const INSIDE = 0x9c8d70;                       // fail-safe colour of the inside of a bone
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -28,8 +39,95 @@ export class Parts {
     this.patCentre = new THREE.Vector3();
     this.photoMaps = {};                // one shared photo texture per scan ('open', 'knee')
     this.touch = {};                    // key -> geometry of the scanned bone surface only (with a BVH)
-    this.sdf = null;                    // joint SDF (js/sdf.js), if the manifest has one
+    this.scanSdf = null;                // joint SDF of the scanned parts (js/sdf.js), if the manifest has one
     this.patInv = new THREE.Matrix4();  // scan frame -> the patella's own (build) frame
+    this.atlas = null;                  // atlas manifest (models/atlas/manifest.json)
+    this.atlasMeshes = {};              // key -> mesh
+    this.atlasSdf = null;               // joint SDF of the atlas (bones + cartilage, patella, each meniscus)
+    this.menBase = {};                  // meniscus key -> its positions as built (the trace warp starts from these)
+    this.menWarp = {};                  // meniscus key -> warp from the trace (js/menwarp.js), or none
+  }
+
+  /** The ATLAS view is on (and loaded). */
+  atlasOn() { return !!(this.atlas && settings.parts.atlas); }
+  /** The joint SDF the stop rule uses: the atlas one in the ATLAS view, else the scanned parts' one. */
+  get sdf() { return this.atlasOn() && this.atlasSdf ? this.atlasSdf : this.scanSdf; }
+
+  /** Signed distance (m) to the nearest meniscus, scan frame. Atlas menisci follow the trace warp (looked up through
+   *  its inverse: the field was built for the menisci as made offline). */
+  menDist(x, y, z) {
+    const F = this.sdf ? this.sdf.fields : {};
+    if (F.menisci) return F.menisci.dist(x, y, z);
+    let d = Infinity;
+    for (const [fk, key] of MEN_FIELDS) {
+      if (!F[fk]) continue;
+      const w = this.menWarp[key], q = w ? w.invert([x, y, z]) : [x, y, z];
+      d = Math.min(d, F[fk].dist(q[0], q[1], q[2]));
+    }
+    return d;
+  }
+
+  /** Signed distance (m) to one atlas meniscus AS BUILT (no trace warp), scan frame; Infinity without its field. */
+  menDistBuilt(key, p) {
+    const F = this.atlasSdf && this.atlasSdf.fields[MEN_FIELDS.find(m => m[1] === key)[0]];
+    return F ? F.dist(p[0], p[1], p[2]) : Infinity;
+  }
+
+  /** Parts that can be switched on/off in the current view: [{ key, short }]. */
+  list() {
+    const scan = this.manifest ? this.manifest.parts.map(p => p.key) : [];
+    if (!this.atlasOn()) return scan.map(key => ({ key, short: null }));
+    return [...this.atlas.parts.map(p => ({ key: p.key, short: SHORT[p.key] || p.name })),
+      ...scan.filter(k => !ATLAS_REPLACES.includes(k)).map(key => ({ key, short: null }))];
+  }
+
+  /** Load the atlas knee (Draco GLB) + its SDF. False if there is none. */
+  async loadAtlas() {
+    const res = await fetch(ATLAS + 'manifest.json', { cache: 'no-store' }).catch(() => null);
+    if (!res || !res.ok) return false;
+    const man = await res.json();
+    const loader = new GLTFLoader(), draco = new DRACOLoader().setDecoderPath(DRACO);
+    loader.setDRACOLoader(draco);
+    const gltf = await loader.loadAsync(ATLAS + man.file);
+    draco.dispose();
+    for (const p of man.parts) {
+      const src = gltf.scene.getObjectByName(p.key);
+      if (!src || !src.isMesh) continue;
+      const geo = src.geometry;
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: p.roughness, metalness: 0, side: THREE.FrontSide });
+      const mesh = new THREE.Mesh(geo, mat);
+      if (p.hard) {                               // fail-safe: from inside bone/cartilage you see flat opaque bone colour
+        const inside = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: INSIDE, side: THREE.BackSide }));
+        inside.matrixAutoUpdate = false;
+        mesh.add(inside);
+        mesh.userData.inside = inside;
+      }
+      mesh.name = 'atlas ' + p.key;
+      mesh.matrixAutoUpdate = false;
+      this.atlasMeshes[p.key] = mesh;
+      this.group.add(mesh);
+      if (p.key.endsWith('meniscus')) this.menBase[p.key] = geo.attributes.position.array.slice();
+    }
+    this.atlasSdf = await loadSDF(ATLAS + man.sdf.file).catch(err => { console.warn('atlas SDF not loaded', err); return null; });
+    this.atlas = man;
+    this.apply();
+    return true;
+  }
+
+  /** Re-shape an atlas meniscus with a trace warp (js/menwarp.js), or back to as built (warp = null). */
+  setMeniscusWarp(key, warp) {
+    const mesh = this.atlasMeshes[key], base = this.menBase[key];
+    if (!mesh || !base) return;
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < base.length; i += 3) {
+      const q = warp ? warp.apply([base[i], base[i + 1], base[i + 2]]) : [base[i], base[i + 1], base[i + 2]];
+      pos.array[i] = q[0]; pos.array[i + 1] = q[1]; pos.array[i + 2] = q[2];
+    }
+    pos.needsUpdate = true;
+    mesh.geometry.computeVertexNormals();
+    mesh.geometry.computeBoundingSphere();
+    if (warp) this.menWarp[key] = warp; else delete this.menWarp[key];
   }
 
   /** Load manifest + part files. Resolves false if there are no parts (the scope then shows the plain bone). */
@@ -76,8 +174,9 @@ export class Parts {
       if (p.key === 'patella') { geo.computeBoundingBox(); geo.boundingBox.getCenter(this.patCentre); }
       if (onProgress) onProgress(++k / this.manifest.parts.length);
     }
-    if (this.manifest.sdf) this.sdf = await loadSDF(BASE + this.manifest.sdf.file).catch(err => { console.warn('SDF not loaded', err); return null; });
+    if (this.manifest.sdf) this.scanSdf = await loadSDF(BASE + this.manifest.sdf.file).catch(err => { console.warn('SDF not loaded', err); return null; });
     this.apply();
+    await this.loadAtlas().catch(err => { console.warn('atlas not loaded', err); });
     return true;
   }
 
@@ -98,11 +197,16 @@ export class Parts {
 
   /** Read settings.parts: which parts show, in the scope and/or the room view, patella offset. */
   apply() {
-    const s = settings.parts;
+    const s = settings.parts, atlasOn = this.atlasOn();
+    const mask = on => (on ? ((s.useInScope ? 1 << SCOPE_LAYER : 0) | (s.room ? 1 : 0)) : 0);   // layer 0 = room view
     for (const [key, mesh] of Object.entries(this.meshes)) {
-      const on = s.show[key] !== false;
+      const on = s.show[key] !== false && !(atlasOn && ATLAS_REPLACES.includes(key));
       mesh.material = s.photo ? mesh.userData.looks.photo : mesh.userData.looks.colour;
-      mesh.layers.mask = on ? ((s.useInScope ? 1 << SCOPE_LAYER : 0) | (s.room ? 1 : 0)) : 0;  // layer 0 = room view
+      mesh.layers.mask = mask(on);
+      if (mesh.userData.inside) mesh.userData.inside.layers.mask = mesh.layers.mask;
+    }
+    for (const [key, mesh] of Object.entries(this.atlasMeshes)) {
+      mesh.layers.mask = mask(atlasOn && s.show[key] !== false);
       if (mesh.userData.inside) mesh.userData.inside.layers.mask = mesh.layers.mask;
     }
     const pat = this.meshes.patella;
@@ -114,6 +218,10 @@ export class Parts {
         .premultiply(new THREE.Matrix4().makeTranslation(c.x + P.offM[0], c.y + P.offM[1], c.z + P.offM[2]));
       pat.matrixWorldNeedsUpdate = true;
       this.patInv.copy(pat.matrix).invert();
+      for (const k of ['patella', 'patellar_cartilage']) {           // the atlas patella moves with the sliders too
+        const a = this.atlasMeshes[k];
+        if (a) { a.matrix.copy(pat.matrix); a.matrixWorldNeedsUpdate = true; }
+      }
     }
   }
 
@@ -145,6 +253,10 @@ export class Parts {
   summary() {
     const m = this.manifest;
     if (!m) return 'Inside parts: none (plain bone in the scope)';
+    if (this.atlasOn()) {
+      const f = this.atlas.fit;
+      return `Atlas knee (Open Knee(s)) on your scan: femur ${f.femur.after.medMM} / tibia ${f.tibia.after.medMM} / patella ${f.patella.after.medMM} mm (median)`;
+    }
     const a = m.align || {}, f = a.femur, t = a.tibia;
     return `Parts: ${m.parts.length}, ${m.labels === 'user' ? 'your labels' : 'AUTO labels'}` +
       (f && t ? ` · fit femur ${f.medianMM} / tibia ${t.medianMM} mm` : '');

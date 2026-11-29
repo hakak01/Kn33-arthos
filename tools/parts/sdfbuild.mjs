@@ -175,15 +175,14 @@ export function buildField(dists, box, F = SDF_FORMAT) {
   const { coarseCell: CC, fineCell: FC, qCoarse, qFine, fineSatM, bandM } = F;
   const o = box.min, dims = [0, 1, 2].map(a => Math.ceil((box.max[a] - o[a]) / CC) + 1);
   const solids = dists.filter(f => f.sign), shells = dists.filter(f => !f.sign);
-  const D = (x, y, z, maxM) => {           // union: nearest surface; inside if inside any solid
-    let best = null, u = null, inside = false;
+  const D = (x, y, z, maxM) => {           // union = minimum of the signed distances (outside: nearest surface; inside
+    let best = null;                       // overlapping solids, e.g. cartilage on bone: the deeper one, not the border between them)
     for (const f of solids) {
       const d = f.unsigned(x, y, z, maxM);
       if (d === null) continue;
-      if (u === null || d < u) u = d;
-      if (f.sign(x, y, z, d) < 0) inside = true;
+      const v = f.sign(x, y, z, d) * d;
+      if (best === null || v < best) best = v;
     }
-    if (u !== null) best = inside ? -u : u;
     for (const f of shells) { const d = f(x, y, z, maxM); if (d !== null && (best === null || d < best)) best = d; }
     return best;
   };

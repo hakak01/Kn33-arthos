@@ -64,12 +64,17 @@ export function defaults() {
     // session 5a: inside parts from the second scan (models/parts, made by tools/parts/build.mjs)
     parts: {
       useInScope: true,               // the scope shows the parts instead of the plain knee.glb bone
+      atlas: true,                    // Phase 2: the atlas knee (models/atlas) replaces the scanned bones/menisci/ACL/PCL
       photo: false,                   // parts with the inside scan's photo texture (else plain colours)
       room: false,                    // also show them on the knee in the room view (to check the fit)
       show: { femur: true, tibia: true, fibula: true, patella: true, medial_meniscus: true, lateral_meniscus: true, acl: true, pcl: true,
-        patellar_tendon: true, mcl: true, lcl: true, capsule: true, fat_pad: true, rubber: true },
+        patellar_tendon: true, mcl: true, lcl: true, capsule: true, fat_pad: true, rubber: true,
+        femoral_cartilage: true, tibial_cartilage_m: true, tibial_cartilage_l: true, patellar_cartilage: true },
       patella: { offM: [0, 0, 0], q: [0, 0, 0, 1] },   // hand correction of the patella (scan frame, about its centre)
     },
+    // Phase 2: meniscus trace (js/meniscus.js). Points the tip touched along each rim of the real silicone menisci,
+    // scan frame, metres, x,y,z,x,y,z… (mi/mo = medial inner/outer rim, li/lo = lateral inner/outer rim)
+    meniscus: { use: true, mi: [], mo: [], li: [], lo: [], date: '' },
   };
 }
 
@@ -95,7 +100,8 @@ function merge(dst, src) {
   for (const k of Object.keys(dst)) {
     if (!(k in src)) continue;
     const d = dst[k], s = src[k];
-    if (Array.isArray(d)) { if (Array.isArray(s) && s.length === d.length && s.every(Number.isFinite)) dst[k] = [...s]; }
+    // fixed-size arrays must keep their size; an EMPTY default array is a list of any length (e.g. trace points)
+    if (Array.isArray(d)) { if (Array.isArray(s) && (s.length === d.length || (d.length === 0 && s.length <= 30000)) && s.every(Number.isFinite)) dst[k] = [...s]; }
     else if (d && typeof d === 'object') merge(d, s);
     else if (typeof s === typeof d && (typeof s !== 'number' || Number.isFinite(s))) dst[k] = s;
   }

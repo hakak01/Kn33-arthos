@@ -1,9 +1,77 @@
 # Progress
 
-**Status (28 Nov 2026, end of session): v6.0 on the branch.** Sessions 1–5a done. REALISM PLAN (SPEC.md) Phase 1
-"stop rule" BUILT: the scope lens never enters bone; joint SDF; closed bones; point refine; joint envelope; debug
-overlay. Waiting for the user's Quest test of v6.0; then Phase 2 (atlas knee).
+**Status (28 Nov 2026, end of session): v7.0 on the branch.** Sessions 1–5a done. REALISM PLAN Phase 1 "stop rule"
+BUILT (v6.0), Phase 2 "atlas knee + meniscus trace" BUILT (v7.0). Waiting for the user's Quest test of v6.0 + v7.0.
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
+
+## REALISM PLAN Phase 2 — atlas knee fitted to the Sawbones: BUILT (v7.0, 28 Nov 2026)
+**Source:** Open Knee(s) specimen **oks001** (right knee, male 71 y; the Sawbones is a right knee too: in the scan
+frame +x = medial (medial meniscus), −x = lateral (fibula), +y = up the tibia, +z = front (patella)). simtk.org was
+blocked by the container network: a personal cloud environment "kn33-arthos" that allows simtk.org was made (user
+approved). The file release page needs a login, but the project's public SVN does not: `tools/atlas/fetch.sh` downloads
+11 smoothed STL surfaces (femur, femoral cartilage, tibia, medial/lateral tibial cartilage, patella, patellar cartilage,
+medial/lateral meniscus, ACL, PCL), all closed and clean. Licence CC BY-SA 3.0 (share-alike): CREDITS.md; the files in
+models/atlas carry the same licence. Raw STLs are not committed.
+
+**Built**
+- `tools/parts/atlas.mjs` (+ `stl.mjs`, `warp.mjs`; run after build.mjs and sdf.mjs; ~7 min; `--quick` skips the SDF):
+  - meshoptimizer: 135 640 triangles in total (limit 250 000).
+  - Femur, tibia, patella each: rigid + size fit of the atlas OUTER surface (outside of the cartilage + bare bone) onto
+    the scanned Sawbones bone (scanned triangles only, not the guessed patches), from anatomical axes, 13 starts.
+    The atlas is bigger than the Sawbones: size ×0.862 (femur), ×0.879 (tibia), ×0.963 (patella).
+    Then a smooth non-rigid warp (Gaussian field, coarse 16 mm -> fine 2.5 mm; Coherent Point Drift / non-rigid ICP idea).
+  - Result (cartilage/bone outer surface to the scan, where the scan has surface): femur median 1.32 -> 0.07 mm
+    (90 % within 0.34 mm), tibia 1.48 -> 0.18 mm (90 % within 0.72 mm), patella 0.72 -> 0.14 mm (90 % within 0.48 mm).
+    Folded triangles 0.08 / 0.24 / 0.06 %. In the joint box 91 % of the scanned bone is within 1 mm of the atlas; the
+    rest is mostly the outer sides of the tibia > 5 mm below the joint line (metaphysis, outside the joint).
+  - 90° flexion comes free: each bone is fitted where the Sawbones bone is.
+  - Menisci: ride on the tibia (only its smooth part: the fine levels wrinkled them), rigid ICP onto the scanned silicone
+    menisci, then the polar rim warp (`js/menwarp.js`) limited to 3 mm (the scanned menisci include loose sheets).
+    Top surface to the scan (median): medial 1.71 -> 0.77 mm, lateral 0.63 -> 0.53 mm (90 % within 3.1 / 2.0 mm).
+    The scanned menisci are noisy: only 29 % / 44 % of their scan lies within 1 mm of the atlas menisci.
+  - ACL and PCL: twisted fibre bands between the atlas footprints (they follow the femur / tibia warps): ACL 26.8 mm long,
+    footprints 97 / 68 mm²; PCL 41.9 mm, 22 / 31 mm²; path ≥ 1.5 mm clear of bone; ends sunk into the bone.
+  - Output `models/atlas/atlas.glb` (Draco, 0.31 MB; colours only, NO textures yet: KTX2 comes with the looks in
+    Phase 4/5), `manifest.json` (all fit numbers, meniscus frames + profiles), `joint_sdf.bin` (2.9 MB gzip; fields:
+    bones = femur + tibia + their cartilage, patella (+ cartilage, follows the patella sliders), each meniscus; all closed
+    solids now: no guessed patches, menisci solid). SDF check: stored vs exact mean 0.024 mm, 99 % within 0.18 mm,
+    inside/outside right 100 %.
+- App (v7.0): Parts tab "Scope view: ATLAS / colours / PHOTO" (ATLAS is the default). ATLAS view: the atlas parts
+  replace the scanned femur, tibia, patella, menisci, ACL, PCL; the scanned patellar tendon, MCL, LCL, capsule, fat pad,
+  fibula stay. Per-part on/off buttons (17). The stop rule uses the atlas SDF in the ATLAS view.
+- **Meniscus trace** (new panel tab "Menisci", `js/meniscus.js`): pick a rim (medial/lateral, inner/outer), put the
+  tip on the rim of the REAL silicone meniscus, HOLD the right trigger and slide slowly along it, let go. A point per mm
+  (scan frame, saved in the settings, survives a new registration, in Export/Import). Letting go fits the meniscus: its
+  profile (per 10°: inner/outer rim radius + rim heights) is stretched onto the traced rims (changes ≤ 8 mm, angles not
+  traced fade back). The stop rule follows the new shape (exact inverse warp). Dots show the trace on the knee in the
+  room. A = next rim. "Use trace" on/off, "Clear this rim", "Clear all".
+
+**Tested (container only)**
+- tests/atlas.test.mjs (Node): sphere -> ellipsoid warp median 0.78 -> 0 mm, no folds; riders follow the coarse warp
+  only; meniscus warp: traced rims reached within 0.2 mm, heights moved, base kept, untraced angles fade back, exact
+  inverse (error 3.5e-11 µm), 3 mm limit works.
+- tests/atlas.test.cjs (IWER): all pass. 11 atlas parts, 135 640 triangles, Draco decoded; ATLAS view default, scanned
+  bones/menisci/ACL hidden, MCL kept; 17 part buttons; monitor says "Atlas"; tip 10 mm above the medial femoral cartilage:
+  free, scope sees the atlas; pushed 5 mm in (1 mm steps): lens held 0.50 mm outside the atlas cartilage, pulled back
+  5.50 mm, lowest 0.42 mm during the push (smoothing lag), never inside; all hidden -> dark; back to colours -> scan SDF.
+  Meniscus trace: a synthetic inner rim 2 mm beyond the atlas edge (33 points, trigger held on the Menisci tab), let go
+  -> rims moved ≤ 2.8 mm, trace points to the meniscus (stop-rule field) 1.42 -> 0.14 mm; lateral untouched; saved;
+  A = next rim; "Use trace" off/on; after reload the trace and the fitted meniscus come back.
+- tests/scope.test.cjs, mr.test.cjs, reg.test.cjs, label.test.cjs: all pass.
+- tests/parts.test.cjs (scan view, Phase 1 checks): all pass. sdf, calibmath, regmath, parts.test.mjs: pass.
+- Real Quest 3: NOT yet tested.
+
+**Open problems**
+- Inside overlapping solids (cartilage on bone) the SDF depth reads too small (lower bound): the lens stop is right,
+  but the debug "real tip" number is shallower than the true depth by up to the cartilage thickness.
+- The scanned silicone menisci are noisy (loose sheets): the offline meniscus fit is rough (see numbers above).
+  Trace the rims in the headset.
+- No textures yet (plain colours): cartilage/bone/meniscus look comes in Phase 4–5.
+- The atlas ACL/PCL bands are smooth shapes (no synovium, no vessels) and do not bend yet (Phase 3).
+- The meniscus base sinks ~8 % into the tibial cartilage (hidden; the stop rule uses separate fields).
+- Patella: the atlas patella follows the scanned patella (and its sliders); check it sits right in the trochlea at 90°.
+- Trace fitting: stray points > 10 mm from the meniscus are ignored; the ends of the C (horns) fit less well (≤ 0.8 mm).
+- Cloud environment "kn33-arthos" (personal, allows simtk.org) was created for this; later sessions can use it.
 
 ## REALISM PLAN Phase 1 — stop rule: BUILT (v6.0, 28 Nov 2026)
 **Built**
@@ -223,6 +291,8 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
 - Tests: parts.test.cjs with the 13 parts: all pass (Photo view; scope tip 1.41 mm outside the bone).
 
 ## Next step
-1. On the Quest (v6.0): test Phase 1 (steps in the session message / SPEC.md Phase 1): calibrate, dots, point refine,
-   debug overlay, push the scope into bone, envelope. Report the numbers (point refine femur/tibia mm).
-2. Then REALISM PLAN Phase 2: atlas knee (Open Knee(s)). Read SPEC.md REALISM PLAN Phase 2 only.
+0. Pull request #1 (branch ccr-db570e1b-bd0cvj -> main) is open; it now also has v7.0. The user merges it so GitHub
+   Pages serves v7.0.
+1. On the Quest (v7.0): test Phase 1 (calibrate, dots, point refine, push the scope into bone, envelope) and Phase 2
+   (atlas look in the scope, stop on the atlas cartilage, meniscus trace of all 4 rims). Report the numbers.
+2. Then REALISM PLAN Phase 3: missing soft tissue that bends. Read SPEC.md REALISM PLAN Phase 3 only.

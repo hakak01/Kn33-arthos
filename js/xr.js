@@ -34,6 +34,7 @@ export class XRSystem {
     this.onRightTrigger = null; // right trigger pressed (not while its laser is on a panel)
     this.onAButton = null;      // right A button pressed
     this.rPrev = { trig: false, a: false };
+    this.rightTriggerHeld = false;  // right trigger held down, laser not on a panel
     this.rightStickX = 0;       // right thumbstick left/right, -1..1 (light post)
     this.onLeftSqueeze = null;  // (down: boolean, state) => {}  left grip button pressed / released
 
@@ -100,6 +101,7 @@ export class XRSystem {
     if (trig && !this.rPrev.trig && !onPanel && this.onRightTrigger) this.onRightTrigger();
     if (a && !this.rPrev.a && this.onAButton) this.onAButton();
     this.rPrev.trig = trig; this.rPrev.a = a;
+    this.rightTriggerHeld = trig && !onPanel;   // held (not on a panel): the meniscus trace records while true
   }
 
   /** Vibrate a controller (intensity 0..1, duration ms). Ignored if not supported. */

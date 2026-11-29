@@ -1,9 +1,10 @@
 // Knee arthroscopy MR simulator: start-up and frame loop.
 // Outside MR: 3D viewer of the knee scan; tap to mark the 7 pencil dots on it (js/landmarks.js).
 // In MR (Quest 3 passthrough): virtual rod on the right controller (calibrated tip + direction, or manual sliders),
-// smoothed by a One Euro filter; registration of the scan to the real knee (js/registration.js); a 5-tab panel;
+// smoothed by a One Euro filter; registration of the scan to the real knee (js/registration.js); a 7-tab panel;
 // the arthroscope view (30° lens at the rod tip) on a virtual OR monitor (js/scope.js), which never enters bone
-// (Phase 1 stop rule: joint SDF, js/sdf.js, built by tools/parts/sdf.mjs).
+// (Phase 1 stop rule: joint SDF, js/sdf.js, built by tools/parts/sdf.mjs). Phase 2: atlas knee (Open Knee(s)) fitted
+// to the Sawbones (tools/parts/atlas.mjs -> models/atlas), meniscus trace (js/meniscus.js).
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
@@ -18,8 +19,9 @@ import { Landmarks, parseNotes, DOT_IDS } from './landmarks.js';
 import { Registrar, regSummary } from './registration.js';
 import { Scope, postClock } from './scope.js';
 import { Parts } from './parts.js';
+import { MeniscusTrace } from './meniscus.js';
 
-const APP_VERSION = 'v6.0 · Phase 1 stop rule';
+const APP_VERSION = 'v7.0 · Phase 2 atlas knee';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -95,6 +97,16 @@ const scope = new Scope({ renderer, scene, rod });
 const parts = new Parts();   // inside parts from the second scan (loaded after the knee)
 scope.onTouch = () => xr.pulse('right', 0.5, 30);   // short buzz when the stop rule starts holding the lens off bone
 
+/** Real rod tip in the knee scan frame (metres), or null when the knee is not registered or the rod not tracked. */
+function tipScan() {
+  if (!reg.T || !knee || !rodMount.visible) return null;
+  knee.group.updateMatrixWorld(true);
+  const p = rod.tipWorld(new THREE.Vector3()).applyMatrix4(knee.model.matrixWorld.clone().invert());
+  return [p.x, p.y, p.z];
+}
+// Phase 2: meniscus trace (panel tab "Menisci")
+const men = new MeniscusTrace({ parts, tipScan: () => tipScan(), haptic: (k, ms) => xr.pulse('right', k, ms) });
+
 /** Rotation of the knee scan in the room (scan frame -> room), for the patella sliders. */
 function kneeQ() {
   const q = new THREE.Quaternion();
@@ -127,9 +139,14 @@ const reg = new Registrar({
 // right trigger and A go to the Register tab when it is open (or busy), else to the calibration.
 // On the Scope and Parts tabs they do nothing (so a trigger press while scoping does not start a calibration).
 const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isBusy());
-const scopeQuiet = () => ['scope', 'parts'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
+// On the Menisci tab the trigger is HELD to trace (frame loop) and A picks the next rim.
+const scopeQuiet = () => ['scope', 'parts', 'men'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
 xr.onRightTrigger = () => { if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); } };
-xr.onAButton = () => { if (scopeQuiet()) return; if (regActive()) reg.next(); else { menu.setTab('cal'); calib.next(); } };
+xr.onAButton = () => {
+  if (menu.tab() === 'men' && scopeQuiet()) { men.next(); panelDirty = true; return; }
+  if (scopeQuiet()) return;
+  if (regActive()) reg.next(); else { menu.setTab('cal'); calib.next(); }
+};
 
 // orange balls: where the rod tip touched each dot in this MR session
 const touchMarks = DOT_IDS.map(() => {
@@ -251,7 +268,7 @@ const menu = makeMenu({
   adjusted: () => { rodSource = 'adjusted'; },
   monitorHere: () => monitorHere(),
   monitorText: () => monitorText(),
-  parts, kneeQ,
+  parts, kneeQ, men,
 });
 panel = menu.panel;
 panel.mesh.visible = false;
@@ -325,7 +342,7 @@ $('btnImport').onclick = () => $('fileImport').click();
 $('fileImport').onchange = async e => {
   const f = e.target.files[0];
   if (!f) return;
-  try { await S.importJSON(f); rodSource = 'imported'; calib.reset(); reg.reset(); status('Settings imported.'); } catch (err) { status('Import failed: ' + err.message); }
+  try { await S.importJSON(f); rodSource = 'imported'; calib.reset(); reg.reset(); men.refit(); status('Settings imported.'); } catch (err) { status('Import failed: ' + err.message); }
   e.target.value = '';
 };
 
@@ -347,12 +364,13 @@ function status(text) { $('status').textContent = text; }
 function refreshPartsInfo() {
   const m = parts.manifest, p = S.settings.parts;
   $('partsinfo').textContent = m ? `${parts.summary()}. ${parts.patellaText()}.` +
-    (parts.sdf ? ' Stop rule: joint SDF loaded (the scope never enters bone).' : ' Stop rule: NO joint SDF file (run tools/parts/sdf.mjs).') +
+    (parts.atlas && !parts.atlasOn() ? ' Atlas knee loaded (switch "Scope view" on the Parts tab).' : '') +
+    (parts.sdf ? ` Stop rule: joint SDF loaded${parts.atlasOn() ? ' (atlas)' : ''} (the scope never enters bone).` : ' Stop rule: NO joint SDF file (run tools/parts/sdf.mjs).') +
     (m.align && m.align.kneeMovedDeg > 1 ? ` Note: in the second scan the tibia sat ${m.align.kneeMovedDeg}° differently, so femur and tibia were fitted separately.` : '')
     : 'No inside parts yet (models/parts). The scope shows the plain bone.';
   $('btnPartsRoom').textContent = `Show parts on the knee: ${p.room ? 'ON' : 'off'}`;
   $('btnPartsRoom').disabled = !m;
-  scope.partsLine = !m ? '' : !p.useInScope ? 'Plain bone' : p.photo ? 'Photo' : m.labels === 'user' ? 'Parts' : 'Parts: auto';
+  scope.partsLine = !m ? '' : !p.useInScope ? 'Plain bone' : parts.atlasOn() ? 'Atlas' : p.photo ? 'Photo' : m.labels === 'user' ? 'Parts' : 'Parts: auto';
 }
 $('btnPartsRoom').onclick = () => { S.settings.parts.room = !S.settings.parts.room; S.changed(); };
 
@@ -480,7 +498,7 @@ async function start() {
   kneeToViewer(knee);
   scope.setKnee(knee);
   refreshPartsInfo();
-  parts.load().then(ok => { if (ok) { scope.setParts(parts); refreshPartsInfo(); panelDirty = true; } })
+  parts.load().then(ok => { if (ok) { scope.setParts(parts); men.attach(); refreshPartsInfo(); panelDirty = true; } })
     .catch(err => { console.warn('inside parts not loaded', err); });
   landmarks = new Landmarks({ knee, camera, dom: renderer.domElement, names: notes.names, ruler: notes.ruler });
   landmarks.buildPage({ buttons: $('lmbuttons'), hint: $('lmhint'), scale: $('lmscale'), clear: $('btnLmClear') });
@@ -508,6 +526,7 @@ async function start() {
       if (reg.T) { kneeToRoom(knee, reg.T); kneeFloat = false; } // locked to the real knee
       if (knee.group.visible !== (S.settings.kneeLook !== 'off' && (!!reg.T || kneeFloat))) applyKnee();
       updateTouchMarks();
+      men.update(menu.tab() === 'men' && xr.rightTriggerHeld);   // meniscus trace: records while the trigger is held
       if (placeFrames > 0 && --placeFrames === 0) {
         placeInFront(panel.mesh, 0.55, 0.28, 0.12);
         if (!loadMonitor()) placeInFront(monitor, 1.0, -0.25, 0);
@@ -516,7 +535,7 @@ async function start() {
       else if (placeFrames === 0 && S.settings.scope.monitor.rel === 'knee') loadMonitor(); // follows the knee anchor
       scope.render(dt);               // the arthroscope picture, before the headset view
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register tab
-      if ((calib.isRecording() || menu.tab() === 'reg') && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || ['reg', 'men'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -532,6 +551,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ,
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };
