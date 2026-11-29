@@ -184,10 +184,11 @@ export class Scope {
       m[2] * x + m[6] * y + m[10] * z + m[14])) : d;
   };
 
-  /** Signed distance (m) to what stops the lens: bone, and the menisci if "Menisci stop lens" is on. Scan frame. */
+  /** Signed distance (m) to what stops the lens: bone, and the menisci if "Menisci stop lens" is on. Scan frame.
+   *  (Atlas menisci: one field each, following the meniscus trace warp, js/parts.js menDist.) */
   stopDist = (x, y, z) => {
-    const M = this.parts.sdf.fields.menisci, d = this.hardDist(x, y, z);
-    return settings.scope.menisciStop && M ? Math.min(d, M.dist(x, y, z)) : d;
+    const d = this.hardDist(x, y, z);
+    return settings.scope.menisciStop ? Math.min(d, this.parts.menDist(x, y, z)) : d;
   };
 
   // ---------- settings ----------

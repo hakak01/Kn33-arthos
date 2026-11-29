@@ -41,6 +41,9 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 
   await page.goto(PAGE);
   await loaded();
+  // Phase 1 checks use the SCANNED parts (Phase 2's atlas view is tested in tests/atlas.test.cjs)
+  await page.waitForFunction(() => !!__app.parts.atlas, null, { timeout: 30000 }).catch(() => {});
+  await page.evaluate(() => { __app.settings.parts.atlas = false; __app.S.changed(); });
   const man = await page.evaluate(() => __app.parts.manifest);
   ok(man.parts.length >= 3, `parts loaded: ${man.parts.map(p => p.key).join(', ')} (${man.labels} labels)`);
   console.log('   page: ' + await page.textContent('#partsinfo'));
@@ -185,7 +188,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   s0 = await st();
   ok(!s0.clamped && s0.gapMM < 0.1, `pulled back out: camera on the real tip again (${s0.gapMM.toFixed(3)} mm)`);
   // inside a bone (stop rule off): flat opaque bone colour, not a see-through hole
-  await page.evaluate(() => { window.__sdf = __app.parts.sdf; __app.parts.sdf = null; });
+  await page.evaluate(() => { window.__sdf = __app.parts.scanSdf; __app.parts.scanSdf = null; });
   await tipAt(-6); await sleep(700);
   const inside = await inFrame(() => {
     const sc = __app.scope, N = sc.rt.width, buf = new Uint8Array(N * N * 4);
@@ -193,7 +196,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
     const v = []; for (let y = N / 4; y < N * 3 / 4; y += 8) for (let x = N / 4; x < N * 3 / 4; x += 8) { const i = (y * N + x) * 4; v.push((buf[i] + buf[i + 1] + buf[i + 2]) / 3); }
     const m = v.reduce((s, x) => s + x, 0) / v.length; return { mean: m, sd: Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / v.length) };
   });
-  await page.evaluate(() => { __app.parts.sdf = window.__sdf; });
+  await page.evaluate(() => { __app.parts.scanSdf = window.__sdf; });
   ok(inside.mean > 60 && inside.sd < 10, `camera 6 mm inside the femur (stop off): flat bone colour (brightness ${inside.mean.toFixed(0)}, spread ${inside.sd.toFixed(1)})`);
   // joint envelope: 25 mm from bone -> pushed back softly; 40 mm -> "outside the joint"
   const sFor = mm => page.evaluate(want => { const sc = __app.scope; for (let s = 10; s < 120; s += 0.5) { const h = sc.hardDist(...window.__p.clone().addScaledVector(window.__n, s / 1000).toArray()) * 1000; if (!(h < want)) return s; } return 120; }, mm);

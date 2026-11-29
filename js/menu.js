@@ -1,9 +1,10 @@
-// The headset panel ("MR menu"): 6 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
+// The headset panel ("MR menu"): 7 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
 //  Calibrate:  big step-by-step instructions, live numbers, result, buttons.
 //  Register:   touch dots 1–7, fit, error per dot, point refine (30–40 touched points, ICP), knee look.
 //  Scope:      arthroscope view (light post, lens, field of view, light), OR monitor, stop rule (Phase 1):
 //              debug overlay, menisci stop the lens, joint envelope size.
-//  Parts:      inside parts from the second scan: show/hide, use in the scope, patella placed by hand.
+//  Parts:      scope view ATLAS (Phase 2) / scan colours / scan photo; show/hide each part; patella by hand.
+//  Menisci:    meniscus trace (Phase 2): hold the right trigger and slide the tip along each rim of the real menisci.
 //  Smooth:     One Euro filter on/off and its two settings, debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
 import { Panel } from './panel.js';
@@ -13,6 +14,7 @@ import { DOT_IDS } from './landmarks.js';
 import * as S from './settings.js';
 import { postClock } from './scope.js';
 import { LABELS } from './partlabels.js';
+import { RIMS } from './meniscus.js';
 
 const W = 600, H = 1076, PX_PER_M = 1800;
 const LOOK = { off: 'off', see: 'see-thru', solid: 'solid' };
@@ -58,7 +60,7 @@ function setFilterParam(p, v) {
 
 /**
  * @param ctx { calib, reg, debug, exit(), resetRod(), toggleKnee(), kneeOn(), kneeLook(), adjusted(), monitorHere(), monitorText(),
- *              parts (js/parts.js), kneeQ() }
+ *              parts (js/parts.js), kneeQ(), men (js/meniscus.js) }
  * @returns { panel, setTab(name), tab() }
  */
 export function makeMenu(ctx) {
@@ -67,9 +69,9 @@ export function makeMenu(ctx) {
   const view = () => calib.view();
 
   // ---------- shared top and bottom ----------
-  const tabs = [['cal', 'Calibrate'], ['reg', 'Register'], ['scope', 'Scope'], ['parts', 'Parts'], ['smooth', 'Smooth'], ['rod', 'Manual']];
+  const tabs = [['cal', 'Calibrate'], ['reg', 'Register'], ['scope', 'Scope'], ['parts', 'Parts'], ['men', 'Menisci'], ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
-    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 94, y: 14, w: 88, h: 58, size: 18, weight: 700,
+    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 80, y: 14, w: 76, h: 58, size: 16, weight: 700,
       label: name, active: () => tab === key, onPress: () => setTab(key) })),
     { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 17, color: '#8fa6b2',
       label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
@@ -165,26 +167,34 @@ export function makeMenu(ctx) {
 
   // ---------- Parts tab (inside parts from the second scan) ----------
   const pt = () => S.settings.parts, parts = ctx.parts;
-  const partKeys = () => (parts.manifest ? parts.manifest.parts : []);
+  const partKeys = () => parts.list();
+  // scope view: ATLAS (Phase 2) -> scan colours -> scan PHOTO -> ATLAS
+  const lookName = () => (parts.atlasOn() ? 'ATLAS' : pt().photo ? 'PHOTO' : 'colours');
+  const nextLook = () => {
+    if (parts.atlasOn()) { pt().atlas = false; pt().photo = false; }
+    else if (!pt().photo) pt().photo = true;
+    else { pt().photo = false; pt().atlas = !!parts.atlas; }
+    pt().useInScope = true; S.changed();
+  };
   const partItems = [
-    { type: 'label', x: 24, y: 82, w: 552, h: 42, size: 32, weight: 700, color: '#ffffff', label: 'Inside parts (scan 2)' },
+    { type: 'label', x: 24, y: 82, w: 552, h: 42, size: 32, weight: 700, color: '#ffffff', label: () => (parts.atlasOn() ? 'Atlas knee + scan parts' : 'Inside parts (scan 2)') },
     { type: 'label', x: 24, y: 128, w: 552, h: 60, size: 22, lineHeight: 28, wrap: true, color: '#e6eef2', label: () => parts.summary() },
     { type: 'label', x: 24, y: 190, w: 552, h: 30, size: 22, weight: 700, color: '#7fd0ef', label: () => parts.patellaText() },
-    // one on/off button per part (up to 15), 5 per row
-    ...Array.from({ length: 15 }, (_, i) => ({ type: 'button', x: 20 + (i % 5) * 113, y: 226 + Math.floor(i / 5) * 48, w: 107, h: 42, size: 16,
-      label: () => { const p = partKeys()[i], l = p && LABELS.find(x => x.key === p.key); return p ? (l ? l.short : p.name) : ''; },
+    // one on/off button per part (up to 20), 5 per row
+    ...Array.from({ length: 20 }, (_, i) => ({ type: 'button', x: 20 + (i % 5) * 113, y: 226 + Math.floor(i / 5) * 44, w: 107, h: 40, size: 15,
+      label: () => { const p = partKeys()[i], l = p && LABELS.find(x => x.key === p.key); return p ? (p.short || (l ? l.short : p.key)) : ''; },
       disabled: () => !partKeys()[i], active: () => !!partKeys()[i] && pt().show[partKeys()[i].key] !== false,
       onPress: () => { const k = partKeys()[i].key; pt().show[k] = pt().show[k] === false; S.changed(); } })),
-    { type: 'button', x: 20, y: 376, w: 275, h: 48, size: 21, label: () => `Scope view: ${pt().photo ? 'PHOTO' : 'colours'}`,
-      disabled: () => !parts.manifest, active: () => pt().photo, onPress: () => { pt().photo = !pt().photo; pt().useInScope = true; S.changed(); } },
-    { type: 'button', x: 305, y: 376, w: 275, h: 48, size: 21, label: () => `Parts in room: ${pt().room ? 'ON' : 'off'}`,
+    { type: 'button', x: 20, y: 408, w: 275, h: 42, size: 21, label: () => `Scope view: ${lookName()}`,
+      disabled: () => !parts.manifest, active: () => parts.atlasOn(), onPress: nextLook },
+    { type: 'button', x: 305, y: 408, w: 275, h: 42, size: 21, label: () => `Parts in room: ${pt().room ? 'ON' : 'off'}`,
       disabled: () => !parts.manifest, active: () => pt().room, onPress: () => { pt().room = !pt().room; S.changed(); } },
-    { type: 'label', x: 24, y: 430, w: 552, h: 26, size: 19, color: '#8fa6b2', label: 'Patella by hand (room axes, Y = up):' },
+    { type: 'label', x: 24, y: 456, w: 552, h: 24, size: 19, color: '#8fa6b2', label: 'Patella by hand (room axes, Y = up):' },
   ];
   const PAT = [['move', 0, 'Move X', 'mm'], ['move', 1, 'Move Y (up)', 'mm'], ['move', 2, 'Move Z', 'mm'],
     ['turn', 0, 'Turn about X', '°'], ['turn', 1, 'Turn about Y', '°'], ['turn', 2, 'Turn about Z', '°']];
   PAT.forEach(([kind, axis, name, unit], i) => {
-    const y = 494 + i * 66, lim = kind === 'move' ? 30 : 45;
+    const y = 516 + i * 62, lim = kind === 'move' ? 30 : 45;
     const get = () => (parts.meshes.patella ? parts.patellaRoom(ctx.kneeQ())[kind === 'move' ? 'moveMM' : 'turnDeg'][axis] : 0);
     const set = val => { if (!parts.meshes.patella) return; parts.setPatellaRoom(ctx.kneeQ(), kind, axis, Math.max(-lim, Math.min(lim, Math.round(val)))); S.changed(); };
     const off = () => !parts.meshes.patella;
@@ -197,6 +207,28 @@ export function makeMenu(ctx) {
   });
   partItems.push({ type: 'button', x: 20, y: 886, w: 560, h: 44, size: 21, label: 'Reset patella (automatic place)',
     disabled: () => !parts.meshes.patella, onPress: () => { pt().patella = { offM: [0, 0, 0], q: [0, 0, 0, 1] }; S.changed(); } });
+
+  // ---------- Menisci tab (Phase 2: trace the rims of the real silicone menisci) ----------
+  const men = ctx.men, mv = () => men.view();
+  const menItems = [
+    { type: 'label', x: 24, y: 82, w: 552, h: 42, size: 32, weight: 700, color: '#ffffff', label: 'Meniscus trace' },
+    { type: 'label', x: 24, y: 128, w: 552, h: 170, size: 25, lineHeight: 31, wrap: true, color: '#e6eef2',
+      label: 'Pick a rim. Put the scope tip on the rim of the REAL silicone meniscus, HOLD the right trigger and slide ' +
+        'slowly along the rim, then let go: the virtual meniscus is stretched to your trace. A = next rim.' },
+    { type: 'label', x: 24, y: 302, w: 552, h: 34, size: 24, weight: 700, color: () => mv().liveColor, label: () => mv().live },
+    ...RIMS.map((r, i) => ({ type: 'button', x: 20 + (i % 2) * 285, y: 344 + Math.floor(i / 2) * 64, w: 275, h: 56, size: 22,
+      label: () => `${r.name}: ${men.count(r.id)}`, active: () => men.cur === r.id, onPress: () => men.select(r.id) })),
+    { type: 'label', x: 30, y: 478, w: 540, h: 130, size: 22, lineHeight: 29, wrap: true, weight: 700, color: '#9fe0b0',
+      bg: '#0b1418', label: () => mv().result },
+    { type: 'button', x: 20, y: 620, w: 180, h: 58, size: 22, label: 'Clear this rim', onPress: () => men.clear() },
+    { type: 'button', x: 210, y: 620, w: 180, h: 58, size: 22, label: 'Clear all', onPress: () => men.clearAll() },
+    { type: 'button', x: 400, y: 620, w: 180, h: 58, size: 22, label: () => `Use trace: ${S.settings.meniscus.use ? 'ON' : 'off'}`,
+      active: () => S.settings.meniscus.use, onPress: () => men.toggleUse() },
+    { type: 'button', x: 20, y: 690, w: 275, h: 54, size: 22, label: () => `Menisci stop lens: ${sc().menisciStop ? 'ON' : 'off'}`,
+      active: () => sc().menisciStop, onPress: toggleScope('menisciStop') },
+    { type: 'button', x: 305, y: 690, w: 275, h: 54, size: 22, label: () => `Knee: ${LOOK[ctx.kneeLook()]}`, active: ctx.kneeOn, onPress: ctx.toggleKnee },
+    ...debugLines(760, 5),
+  ];
 
   // ---------- Smoothing tab ----------
   const smoothItems = [
@@ -242,7 +274,7 @@ export function makeMenu(ctx) {
     ...debugLines(690, 8),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

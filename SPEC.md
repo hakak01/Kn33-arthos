@@ -58,6 +58,26 @@ mean error before → after and per bone. Debug overlay = Scope tab button, bott
 5. ACL and PCL rebuilt as twisted fibre bands between atlas footprints at 90°.
 6. All mesh work offline. Output one Draco GLB with KTX2 textures, < ~250k triangles for the scope view.
 
+**As built (v7.0):** specimen oks001 (right knee, like the Sawbones; public SVN, no login: `tools/atlas/fetch.sh`,
+CC BY-SA 3.0 -> CREDITS.md; models/atlas is CC BY-SA too). `tools/parts/atlas.mjs` (after build.mjs + sdf.mjs;
+`--quick` skips the SDF, `--stages` saves the medial meniscus after each step): meshoptimizer -> 136k triangles;
+femur / tibia / patella groups each: rigid + size fit of the OUTER surface (cartilage outside + bare bone; not the bone
+under cartilage, not the MRI cut end) onto the scanned bone (scanned triangles only), started from anatomical axes
+(scan frame: +x medial, +y up the tibia, +z anterior; femur shaft -z), 13 starts; then `warp.mjs` non-rigid warp
+(Gaussian field, σ 16 -> 2.5 mm, forward + backward pairs with matching normals). 90° flexion comes free (each bone
+fitted where the Sawbones bone is). Menisci ride on the tibia but only its smooth part (σ ≥ 6 mm, else they wrinkle),
+then rigid ICP onto the scanned silicone menisci + polar rim warp (`js/menwarp.js`, changes ≤ 3 mm: the scan has loose
+sheets). ACL/PCL = lofted bands between the warped atlas footprints (ellipse per footprint, waist, rounder middle,
+spiral fibre grooves, twist 90° / -60°, path bent ≥ 1.5 mm clear of bone, ends sunk into bone). Output
+`models/atlas/atlas.glb` (Draco, NO textures yet: colours only; KTX2 waits for Phase 4/5 looks), `manifest.json`
+(fit numbers, meniscus frames + profiles), `joint_sdf.bin` (fields bones = femur + tibia + cartilages (union = min of
+signed distances), patella, meniscus_m, meniscus_l: all closed solids). App: Parts tab "Scope view: ATLAS / colours /
+PHOTO" (ATLAS default; scanned bones/menisci/ACL/PCL hidden, scanned tendon/MCL/LCL/capsule/fat pad/fibula kept);
+the stop rule uses the atlas SDF in the ATLAS view. Meniscus trace = new "Menisci" tab (`js/meniscus.js`): hold the
+right trigger and slide the tip along a rim (a point per mm, scan frame, saved in settings.meniscus), let go = fit
+(polar warp of the atlas profile onto the traced rims, ≤ 8 mm; untraced angles fade back); the meniscus SDF lookups go
+through the exact inverse warp.
+
 ### Phase 3 — Missing soft tissue
 Infrapatellar fat pad, synovial lining with small vessels, capsule, suprapatellar pouch, medial plica, ligamentum
 mucosum, a few floating synovial fronds. Vertices near the scope shaft/tip pushed away (smooth falloff), spring back
