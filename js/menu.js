@@ -11,7 +11,8 @@
 //  Tour:       Phase 6 timed diagnostic tour of 9 stops (js/tour.js): start, skip, stop, target marker, results.
 //  Check:      step 8 accuracy check (js/check.js): touch the dots again vs the saved registration, pass/fail, drift,
 //              register from these dots; pivot check of the rod tip.
-//  Probe:      second instrument (js/probe.js): pivot calibration of the probe hook (or the scope tip), hand swap, hook turn.
+//  Probe:      second instrument (js/probe.js): calibration like the scope, hand swap, Adjust page, Landmark check page
+//              (js/probecheck.js: 3 spots on the atlas knee).
 //  Smooth:     One Euro filter on/off and its two settings, debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
 import { Panel } from './panel.js';
@@ -25,6 +26,7 @@ import { RIMS } from './meniscus.js';
 import { STOPS } from './tourmath.js';
 import { LEVELS } from './perf.js';
 import { probeSummary } from './probe.js';
+import { PROBE_MARKS } from './probemath.js';
 
 const W = 600, H = 1076, PX_PER_M = 1800;
 const LOOK = { off: 'off', see: 'see-thru', solid: 'solid' };
@@ -97,7 +99,7 @@ export function makeMenu(ctx) {
     ['tour', 'Tour'], ['check', 'Check'], ['probe', 'Probe'], ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
     ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 51, y: 14, w: 49, h: 58, size: 11, weight: 700,
-      label: name, active: () => tab === key || (key === 'probe' && tab === 'probeAdj'), onPress: () => setTab(key) })),
+      label: name, active: () => tab === key || (key === 'probe' && tab.startsWith('probe')), onPress: () => setTab(key) })),
     { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 17, color: '#8fa6b2',
       label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
     { type: 'button', x: 20, y: 980, w: 560, h: 76, size: 34, weight: 700, color: '#a31616', label: 'Exit MR', onPress: ctx.exit },
@@ -389,9 +391,11 @@ export function makeMenu(ctx) {
       onPress: () => { pr().on = !pr().on; S.changed(); } },
     { type: 'button', x: 400, y: 752, w: 180, h: 54, size: 19, label: 'No tube: 2 touches', active: () => shc.active(), disabled: () => pcal.isRecording(),
       onPress: () => (shc.active() ? shc.cancel() : shc.start()) },
-    { type: 'label', x: 24, y: 816, w: 552, h: 56, size: 19, lineHeight: 25, wrap: true, color: '#b8c8d0',
-      label: () => `Probe = ${roleHand('probe')} trigger · A = next. No tube for step 2? "2 touches" with the scope tip (right trigger).` },
-    { type: 'label', x: 24, y: 880, w: 552, h: 28, size: 19, color: '#9fe0b0', label: () => probeSummary() },
+    { type: 'button', x: 20, y: 814, w: 560, h: 52, size: 22, weight: 700, label: 'Landmark check: 3 spots on the knee…', disabled: busy,
+      onPress: () => { ctx.pcheck.reset(); setTab('probeCheck'); } },
+    { type: 'label', x: 24, y: 872, w: 552, h: 26, size: 16, color: '#b8c8d0',
+      label: () => `Probe = ${roleHand('probe')} trigger · A = next · no tube: "2 touches" (scope tip, ${roleHand('scope')} trigger)` },
+    { type: 'label', x: 24, y: 902, w: 552, h: 28, size: 18, color: '#9fe0b0', label: () => probeSummary() },
   ];
 
   // Adjust page: change the probe angle and tip by hand while watching the live drift (tip on a dot, tilt around it)
@@ -429,6 +433,32 @@ export function makeMenu(ctx) {
     { type: 'label', x: 24, y: 776, w: 552, h: 84, size: 19, lineHeight: 25, wrap: true, color: '#b8c8d0',
       label: 'Steps: 0.5° and 0.5 mm, in the probe controller frame. Saved at once. A new tip or shaft calibration sets them back to 0.' },
     { type: 'label', x: 24, y: 880, w: 552, h: 28, size: 19, color: '#9fe0b0', label: () => probeSummary() },
+  ];
+
+  // Landmark check page (probe phase 2): touch 3 spots on the atlas knee, gap to the virtual surface, tip shift
+  const pk = ctx.pcheck, kv = () => pk.view();
+  const probeCheckItems = [
+    { type: 'label', x: 24, y: 86, w: 552, h: 42, size: 32, weight: 700, label: () => kv().title,
+      color: () => (pk.step === 'result' && pk.res ? (pk.res.pass ? '#3fe07a' : '#ff6b6b') : '#ffffff') },
+    { type: 'label', x: 24, y: 132, w: 552, h: 150, size: 22, lineHeight: 28, wrap: true, color: '#e6eef2', label: () => kv().text },
+    { type: 'label', x: 24, y: 286, w: 552, h: 30, size: 21, weight: 700, color: () => pk.msgColor, label: () => pk.msg },
+    ...PROBE_MARKS.map((m, i) => ({ type: 'button', align: 'left', x: 20, y: 322 + i * 40, w: 560, h: 36, size: 21, weight: 500,
+      label: () => pk.row(i).text, right: () => pk.row(i).right, rightColor: () => pk.row(i).color,
+      active: () => pk.row(i).now, onPress: () => pk.select(i) })),
+    { type: 'label', x: 30, y: 448, w: 540, h: 160, size: 20, lineHeight: 26, wrap: true, weight: 700,
+      color: () => kv().resultColor, bg: () => (kv().result ? '#0b1418' : null), label: () => kv().result },
+    { type: 'button', x: 20, y: 620, w: 275, h: 64, size: 26, weight: 700, label: () => kv().a || '—',
+      disabled: () => !kv().a || pk.isBusy(), onPress: () => pk.next() },
+    { type: 'button', x: 305, y: 620, w: 275, h: 64, size: 24, label: 'Skip this spot',
+      disabled: () => pk.step !== 'touch' || pk.cur < 0, onPress: () => pk.skip() },
+    { type: 'button', x: 20, y: 694, w: 275, h: 56, size: 22, label: () => (pk.shift && pk.shift.used ? 'Tip shifted' : 'Apply tip shift'),
+      disabled: () => !pk.canShift(), onPress: () => pk.applyShift() },
+    { type: 'button', x: 305, y: 694, w: 275, h: 56, size: 22, weight: 700, label: 'Back', disabled: () => pk.isBusy(), onPress: () => setTab('probe') },
+    { type: 'label', x: 24, y: 760, w: 552, h: 32, size: 22, weight: 700, color: '#9fe0ff', label: () => pk.liveText() },
+    { type: 'label', x: 24, y: 798, w: 552, h: 96, size: 18, lineHeight: 24, wrap: true, color: '#b8c8d0',
+      label: 'Gap = probe tip to the virtual bone surface: + above it, − inside it. Expect about +0.7 mm (the round end of the hook). ' +
+        'Results are saved with the accuracy checks (web page box).' },
+    { type: 'label', x: 24, y: 902, w: 552, h: 28, size: 18, color: '#9fe0b0', label: () => probeSummary() },
   ];
 
   // ---------- Smoothing tab ----------
@@ -475,7 +505,7 @@ export function makeMenu(ctx) {
     ...debugLines(690, 8),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

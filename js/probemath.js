@@ -2,6 +2,7 @@
 // The pivot calibration gives the hook TIP. The shaft direction is MEASURED (two touches on the shaft with the scope tip,
 // shaftFromTouches) or, if not measured, guessed as grip point -> tip. The last HOOK_LEN_M is bent 90° (the hook).
 // hookDeg turns the hook about the shaft (0 = points down in the grip frame).
+import { eigSym3 } from './calibmath.js';
 export const HOOK_LEN_M = 0.005;     // hook leg of a real arthroscopic probe: about 3–5 mm
 export const SHAFT_D_M = 0.003;      // shaft diameter 3 mm
 export const TIP_R_M = 0.0007;       // hook tip radius
@@ -48,6 +49,91 @@ export function tiltTurn(v, tiltDeg, turnDeg) {
   const a = tiltDeg * Math.PI / 180, b = -turnDeg * Math.PI / 180;
   const y = v[1] * Math.cos(a) - v[2] * Math.sin(a), z = v[1] * Math.sin(a) + v[2] * Math.cos(a);
   return [v[0] * Math.cos(b) + z * Math.sin(b), y, -v[0] * Math.sin(b) + z * Math.cos(b)];
+}
+
+// ---------- Phase 2: 3-landmark check on the ATLAS knee (js/probecheck.js) ----------
+// Three spots on hard surfaces (cartilage) of the atlas knee, scan frame mm, found by tools/parts/probemarks.mjs.
+// Each faces a different way (up, front, side), so together they test the probe tip in all 3 directions. All on the femur,
+// reachable at 90° flexion (the lateral plateau was tried: only ~1.7 mm room for a 3 mm probe under the condyle).
+// n = outward surface normal there (the app measures it again from the SDF at the touch).
+export const PROBE_MARKS = [
+  { name: 'Trochlear groove', short: 'Trochlea', p: [-1.1, -7.3, -6.9], n: [-0.12, 0.89, 0.43],
+    hint: 'Deepest point of the groove at the front of the femur, just above the patella.' },
+  { name: 'Medial femoral condyle', short: 'Med. condyle', p: [18.2, -33.2, 14.1], n: [-0.03, -0.03, 1],
+    hint: 'Front-most point of the medial condyle (at 90° it faces you), in the middle of the condyle.' },
+  { name: 'Lateral wall of the notch', short: 'Notch wall', p: [-9.4, -28.0, 6.3], n: [0.92, -0.09, 0.39],
+    hint: 'Inner side of the LATERAL condyle, front part of the notch (where the ACL starts). It faces the middle.' },
+];
+// gapMM: the tip may be this far off the virtual surface. spotMM: this far from the marked spot (found by eye).
+// The calibrated tip is the CENTRE of the hook's round end, so on a surface it sits about TIP_R_M above it.
+// sameMM: probe and scope gaps at the same spot closer than this = "off the same way" (registration).
+export const MARK_LIMITS = { gapMM: 2, spotMM: 5, minMarks: 2, sameMM: 1, maxShiftMM: 8, minEig: 0.25 };
+
+const rmsOf = a => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / (a.length || 1));
+
+/**
+ * Grade the landmark touches.
+ * @param rows [{ gapMM, spotMM, scope: { gapMM, spotMM } | null }] (only the touched landmarks)
+ * @returns { ok, reason, n, gapRmsMM, maxGapMM, maxSpotMM, pass, nScope, scopeRmsMM, diffRmsMM, cause, advice }
+ *   cause: '' (pass) | 'probe' (probe off, scope fine) | 'registration' (both off the same way) | 'both' | 'spot' | 'unknown'
+ */
+export function gradeMarks(rows) {
+  const L = MARK_LIMITS, n = rows.length;
+  if (n < L.minMarks) return { ok: false, n, reason: `Touch at least ${L.minMarks} spots with the probe (have ${n}).` };
+  const gaps = rows.map(r => r.gapMM), gapRmsMM = rmsOf(gaps);
+  const maxGapMM = Math.max(...gaps.map(Math.abs)), maxSpotMM = Math.max(...rows.map(r => r.spotMM));
+  const pass = maxGapMM <= L.gapMM && maxSpotMM <= L.spotMM;
+  const both = rows.filter(r => r.scope);
+  const scopeRmsMM = both.length ? rmsOf(both.map(r => r.scope.gapMM)) : null;
+  const diffRmsMM = both.length ? rmsOf(both.map(r => r.gapMM - r.scope.gapMM)) : null;
+  let cause = '', advice = 'The probe tip lies on the virtual surface: probe + registration are good.';
+  if (!pass) {
+    // the probe is off the surface: is the scope (same spots) on it? yes = probe calibration; no = registration
+    // (both off the same way) or both (they also differ by > 1 mm). Probe on the surface but far from the spots = 'spot'.
+    if (maxGapMM <= L.gapMM) cause = 'spot';
+    else if (both.length >= L.minMarks) {
+      const scopeOff = Math.max(...both.map(r => Math.abs(r.scope.gapMM))) > L.gapMM;
+      const differ = Math.max(...both.map(r => Math.abs(r.gapMM - r.scope.gapMM))) > L.sameMM;
+      cause = !scopeOff ? 'probe' : differ ? 'both' : 'registration';
+    } else cause = 'unknown';
+    advice = {
+      probe: 'The SCOPE is on the surface but the probe is not: probe calibration is off. Press "Apply tip shift" or calibrate the probe again.',
+      registration: 'Scope and probe are off the SAME way: the registration is off. Register again (or Point refine on the Register tab).',
+      both: 'Scope and probe are both off, differently: calibrate the probe, then register again.',
+      spot: 'The tip is on the surface but far from the marked spot: the knee is shifted along the bone. Register again.',
+      unknown: 'Touch the same spots with the SCOPE tip too (right trigger) to tell if the probe or the registration is off.',
+    }[cause];
+  }
+  return { ok: true, reason: '', n, gapRmsMM, maxGapMM, maxSpotMM, pass, nScope: both.length, scopeRmsMM, diffRmsMM, cause, advice };
+}
+
+/**
+ * Probe tip shift (grip frame) that best removes the surface gaps.
+ * If the measured tip is off by d (grip frame), a touch on a real surface reads gap ≈ (Rᵀn)·d (R = grip rotation, n = surface normal).
+ * @param rows [{ a: Rᵀn (unit, grip frame), bMM: gap to remove (mm) }]
+ * @returns { ok, reason, shiftMM [x,y,z] to ADD to the tip, sizeMM, dirs (how many directions could be measured: 1–3),
+ *   beforeMM, afterMM (RMS of the gaps before / after the shift) }
+ *   Directions the touches cannot see (all normals nearly parallel in the grip frame) are left at 0.
+ */
+export function tipShift(rows) {
+  const L = MARK_LIMITS;
+  if (rows.length < 3) return { ok: false, reason: 'Needs all 3 spots touched with the probe.' };
+  const M = [0, 0, 0, 0, 0, 0, 0, 0, 0], g = [0, 0, 0];
+  for (const r of rows) for (let i = 0; i < 3; i++) { g[i] += r.a[i] * r.bMM; for (let j = 0; j < 3; j++) M[i * 3 + j] += r.a[i] * r.a[j]; }
+  const d = [0, 0, 0];
+  let dirs = 0;
+  eigSym3(M).forEach(({ value: lam, vector: v }) => {
+    if (lam < L.minEig) return;                         // this direction is not seen by the touches
+    const c = dot(v, g) / lam;
+    for (let i = 0; i < 3; i++) d[i] += c * v[i];
+    dirs++;
+  });
+  const shiftMM = d.map(x => -x), sizeMM = Math.hypot(...d);
+  const beforeMM = rmsOf(rows.map(r => r.bMM)), afterMM = rmsOf(rows.map(r => r.bMM - dot(r.a, d)));
+  const out = { ok: true, reason: '', shiftMM, sizeMM, dirs, beforeMM, afterMM };
+  if (!dirs) { out.ok = false; out.reason = 'Touch the spots with the probe held at different angles.'; }
+  else if (sizeMM > L.maxShiftMM) { out.ok = false; out.reason = `Shift ${sizeMM.toFixed(1)} mm is too big: calibrate the probe again.`; }
+  return out;
 }
 
 /** The probe as used (grip frame): calibrated tip + fine shift; shaft direction (measured, else grip point -> tip)

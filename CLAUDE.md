@@ -42,8 +42,15 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
 Phase 1 BUILT v13.0 (model + pivot calibration + hand swap); v13.1 shaft by 2 scope-tip touches (js/shaftcal.js);
 v13.2 probe calibrated by the SAME js/calibration.js Calibrator as the scope (store/label/hand options -> settings.probe:
 tip, shaft roll, wander) + Adjust page (adjDeg tilt/turn, adjMM tip shift, live drift: probe.js LiveWander;
-probemath.effective). js/pivotcap.js removed. Tab pages 'probe' + 'probeAdj'. Next: 2 3-landmark check on atlas, 3 1€ filter + tracking-loss
-freeze, 4 collision/haptics/scuff count, 5 hook in scope view + meniscus dents, 6 triangulation metrics. Shaver later.
+probemath.effective). js/pivotcap.js removed. Tab pages 'probe' + 'probeAdj' + 'probeCheck'.
+Phase 2 BUILT v14.0: js/probecheck.js ProbeChecker (page 'probeCheck', Probe tab button "Landmark check…"): 3 atlas femur spots
+(probemath PROBE_MARKS, from tools/parts/probemarks.mjs: trochlear groove, medial condyle front, lateral notch wall; normals
+in 3 directions), yellow ball (room on top + scope layer), probe-hand trigger = probe touch, scope-hand trigger = optional scope
+touch, A = start/result; gap = scope.hardDist at the tip, spot distance; probemath gradeMarks (PASS |gap| ≤ 2, spot ≤ 5 mm;
+cause probe/registration/both/spot/unknown) + tipShift (eigen solve of (Rᵀn)·d = gap, -> adjMM "Apply tip shift");
+results in settings.check.results kind 'probeMarks' (checkSummary).
+Next: 3 1€ filter + tracking-loss freeze, 4 collision/haptics/scuff count, 5 hook in scope view + meniscus dents,
+6 triangulation metrics. Shaver later.
 "left"/"right" in code are ROLES: xr.left = probe/pointer hand, xr.right = scope hand (settings.hands.swap exchanges them).
 js/probe.js (model, settings.probe), js/probemath.js (hook geometry, effective), tab "Probe" (11 tabs). Tests: tests/probe.test.mjs, tests/probe.test.cjs.
 
@@ -146,6 +153,9 @@ js/probe.js (model, settings.probe), js/probemath.js (hook geometry, effective),
   Step 8: `node tests/check.test.mjs` (Node: pass/fail, drift by shift / turn, one bad dot is not drift, trend, pivot
   check, saving); `tests/check.test.cjs <dir> <url>` (Check tab, PASS, knee moved 4 mm -> FAIL + drift + monitor warning,
   register from these dots, limit, pivot check with the rod slipped 3 mm + Use new tip, page box, reload; check-*.png).
+  Probe: `node tests/probe.test.mjs` (hook maths, phase 2 spots/grade/tip shift); `tests/probe.test.cjs <dir> <url>`
+  (calibration, Adjust, 2 touches, swap); `tests/probecheck.test.cjs <dir> <url>` (landmark check: PASS, knee moved =
+  registration, probe tip off = probe + Apply tip shift; probecheck-*.png). Packages: three-0.176.0, three-mesh-bvh-0.9.1, iwer-2.8.0.
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).

@@ -1,5 +1,8 @@
 // Node test: probe hook geometry. Run: node tests/probe.test.mjs
-import { hookFrame, HOOK_LEN_M, shaftFromTouches, tiltTurn, effective } from '../js/probemath.js';
+import { hookFrame, HOOK_LEN_M, shaftFromTouches, tiltTurn, effective, PROBE_MARKS, MARK_LIMITS, gradeMarks, tipShift } from '../js/probemath.js';
+import { parseSDF } from '../js/sdf.js';
+import fs from 'fs';
+import zlib from 'zlib';
 import { solvePivot } from '../js/calibmath.js';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -54,5 +57,48 @@ ok(Math.abs(E.tip[0] - 0.011) < 1e-12 && Math.abs(E.tip[2] + 0.198) < 1e-12, 'ti
 ok(Math.abs(ang - Math.hypot(3, 2)) < 0.05, `shaft turned ${ang.toFixed(2)}° by tilt 3° + turn −2°`);
 const G = effective({ ...P, hasAxis: false, adjDeg: [0, 0], adjMM: [0, 0, 0] });
 ok(Math.abs(G.lenM - Math.hypot(...P.tipM)) < 1e-12 && Math.abs(G.axis[2] + 0.997) < 0.01, 'no measured shaft: guess = grip point -> tip');
+
+// ---------- phase 2: 3-landmark check on the atlas knee ----------
+{
+const sdfFile = new URL('../models/atlas/joint_sdf.bin', import.meta.url);
+if (fs.existsSync(sdfFile)) {
+  const b = zlib.gunzipSync(fs.readFileSync(sdfFile)), F = parseSDF(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)).fields;
+  const gaps = PROBE_MARKS.map(m => F.bones.dist(...m.p.map(x => x / 1000)) * 1000);
+  ok(PROBE_MARKS.length === 3 && gaps.every(x => Math.abs(x) < 0.3), `3 spots, each on the atlas bone/cartilage surface (${gaps.map(x => x.toFixed(2)).join(', ')} mm)`);
+  const men = PROBE_MARKS.map(m => Math.min(F.meniscus_m.dist(...m.p.map(x => x / 1000)), F.meniscus_l.dist(...m.p.map(x => x / 1000))) * 1000);
+  ok(men.every(d => d > 3), `spots are clear of the menisci (${men.map(d => d.toFixed(1)).join(', ')} mm)`);
+} else console.log('SKIP atlas SDF not found');
+const nAng = (a, b) => Math.acos(dot(a, b) / len(a) / len(b)) * 180 / Math.PI;
+ok(nAng(PROBE_MARKS[0].n, PROBE_MARKS[1].n) > 45 && nAng(PROBE_MARKS[1].n, PROBE_MARKS[2].n) > 45 && nAng(PROBE_MARKS[0].n, PROBE_MARKS[2].n) > 45, 'the spots face different ways (normals > 45° apart)');
+
+const row = (g, s, sc) => ({ gapMM: g, spotMM: s, scope: sc === undefined ? null : { gapMM: sc, spotMM: s } });
+let gr = gradeMarks([row(0.6, 1.5), row(0.9, 2), row(0.4, 3)]);
+ok(gr.ok && gr.pass && !gr.cause, 'gaps 0.4–0.9 mm, spots ≤ 3 mm: PASS');
+ok(!gradeMarks([row(0.6, 1)]).ok, 'one spot only: refused');
+gr = gradeMarks([row(3.5, 1, 0.5), row(-2.8, 2, 0.7), row(2.6, 1, 0.3)]);
+ok(!gr.pass && gr.cause === 'probe', 'probe off, scope on the surface: cause = probe calibration');
+gr = gradeMarks([row(3.2, 2, 3.0), row(2.9, 2, 2.6), row(3.4, 2, 3.1)]);
+ok(!gr.pass && gr.cause === 'registration', 'probe and scope off the same way: cause = registration');
+gr = gradeMarks([row(0.5, 7, 0.4), row(0.7, 6, 0.6), row(0.6, 2, 0.5)]);
+ok(!gr.pass && gr.cause === 'spot', 'on the surface but 6–7 mm from the spots: knee shifted along the bone');
+gr = gradeMarks([row(3.5, 1), row(0.2, 1), row(0.3, 1)]);
+ok(!gr.pass && gr.cause === 'unknown' && /SCOPE/.test(gr.advice), 'fail without scope touches: asks for scope touches');
+
+// tip shift: a tip error d (grip frame) shows as gap = (Rᵀn)·d on each touch; the solver gives the shift back (−d)
+const rotY = a => [Math.cos(a), 0, Math.sin(a), 0, 1, 0, -Math.sin(a), 0, Math.cos(a)];   // row-major
+const rotX = a => [1, 0, 0, 0, Math.cos(a), -Math.sin(a), 0, Math.sin(a), Math.cos(a)];
+const mulMt = (R, v) => [R[0] * v[0] + R[3] * v[1] + R[6] * v[2], R[1] * v[0] + R[4] * v[1] + R[7] * v[2], R[2] * v[0] + R[5] * v[1] + R[8] * v[2]];
+const unitV = v => v.map(x => x / len(v));
+const d = [1.5, -1, 2];
+const touches = PROBE_MARKS.map((m, i) => { const R = i === 1 ? rotY(0.4) : i === 2 ? rotX(-0.3) : rotY(-0.2); return mulMt(R, unitV(m.n)); });
+let sh = tipShift(touches.map(a => ({ a, bMM: dot(a, d) })));
+ok(sh.ok && sh.dirs === 3 && len(sh.shiftMM.map((x, i) => x + d[i])) < 0.01 && sh.afterMM < 0.01,
+  `tip off by (1.5, −1, 2) mm: shift found (${sh.shiftMM.map(x => x.toFixed(2)).join(', ')}) mm, gaps ${sh.beforeMM.toFixed(2)} -> ${sh.afterMM.toFixed(2)} mm`);
+sh = tipShift([0, 1, 2].map(() => ({ a: [0, 1, 0], bMM: 1.2 })));
+ok(sh.ok && sh.dirs === 1 && Math.abs(sh.shiftMM[1] + 1.2) < 1e-9 && sh.shiftMM[0] === 0 && sh.shiftMM[2] === 0, 'all normals the same way: only that direction is shifted');
+ok(!tipShift(touches.map(a => ({ a, bMM: dot(a, [9, 6, 0]) }))).ok, 'shift over 8 mm: refused (calibrate again)');
+ok(!tipShift(touches.slice(0, 2).map(a => ({ a, bMM: 1 }))).ok, 'fewer than 3 spots: no shift');
+ok(MARK_LIMITS.gapMM === 2 && MARK_LIMITS.spotMM === 5, 'limits: gap 2 mm, spot 5 mm');
+}
 
 console.log(fails ? `${fails} FAILED` : 'all pass'); process.exit(fails ? 1 : 0);
