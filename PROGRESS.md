@@ -1,7 +1,8 @@
 # Progress
 
 **Status (29 Nov 2026, end of session): v14.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 2: 3-landmark check on the
-atlas knee; v13.0 is merged, PR #9). Next: Quest test of v13.2 + v14.0, then probe phase 3 (1€ filter + tracking-loss freeze).
+atlas knee; v13.0 is merged, PR #9). Pull request #11 (v13.1–v14.0) is open: https://github.com/hakak01/Kn33-arthos/pull/11
+Next: Quest test of v13.2 + v14.0, then probe phase 3 (1€ filter + tracking-loss freeze).
 Pull request #6 (v11.0) is merged, so v11.0 is on GitHub Pages; v12.0 goes live when a new pull request with this
 branch is merged to main.
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
