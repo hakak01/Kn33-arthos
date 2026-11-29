@@ -196,8 +196,11 @@ export class ProbeChecker {
     const rec = { room: c.toArray(), scan, gapMM, spotMM };
     if (who === 'probe') {
       // surface normal at the touch (scan -> room -> probe grip frame) for the tip shift
-      let n = gradient(f, scan);
-      if (!n.some(x => x)) n = PROBE_MARKS[i].n;
+      // Far off the surface (> 1.5 mm) the nearest bone may be ANOTHER wall (e.g. in the notch): take the normal at the
+      // marked spot instead (0.5 mm above its own surface), so the tip shift sees the intended surface.
+      const m = PROBE_MARKS[i].n, at = Math.abs(gapMM) > 1.5 ? sp.map((x, k) => x + m[k] * 0.0005) : scan;
+      let n = gradient(f, at);
+      if (!n.some(x => x)) n = m;
       const toRoom = M.clone().invert(), q = S[S.length >> 1].q;
       rec.a = new THREE.Vector3(...n).transformDirection(toRoom).applyQuaternion(q.clone().invert()).toArray();
     }

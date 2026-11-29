@@ -54,7 +54,16 @@ yes; real atlas SDF: tip on the 3 landmark spots gap within 0.03 mm, walk vs den
 slow slide 25 mm/s no scuff, fast 100 mm/s scuff; scope sheath on the trochlea = scope scuff + buzz on the scope hand;
 Buzz OFF, Contact OFF, touch distance 0.5 vs 1.5 mm with the tip 1.2 mm above, frozen probe ignored, tour saves 1 scuff,
 web page box, Reset, Back, reload): all pass (twice). Older tests: see the line below.
-Older tests: Node all pass (calibmath, regmath, probe, check, tour, sdf, look, atlas, parts, soft, track); browser probe passes, the rest are being rerun.
+Older tests: Node all pass (calibmath, regmath, probe, check, tour, sdf, look, atlas, parts, soft, track); browser probe,
+probecheck (5 of 5), track, tour, check, mr, reg (3 of 3), scope, atlas, parts, soft, optics, tune, label all pass.
+Three fixes found by these runs:
+- Touch recording (registration, accuracy check, probe landmark check): on slow frames (< 5 samples in the 0.5 s hold) it now
+  records up to 1 s longer instead of saying "Controller not seen" (the reg test failed this way on the ~10 fps emulator).
+- Probe landmark check, tip shift: when a touch is > 1.5 mm off the surface, the surface direction is now taken at the marked
+  spot, not at the touch. In the notch, 4 mm off the lateral wall, the nearest bone can be another wall, which gave a wrong
+  tip shift in about half the runs (2.7 mm off; now 0.4–0.5 mm, 5 of 5).
+- tests/parts.test.cjs: "inside the bone = flat colour" now asks for ≥ 95 % flat pixels (98.8 % found) instead of a spread
+  limit that a small fold of the scan surface (~1 % of the picture) pushed just over (it failed the same way on v15.0).
 Real Quest 3: NOT yet tested.
 
 **What to do on the Quest (short)**
