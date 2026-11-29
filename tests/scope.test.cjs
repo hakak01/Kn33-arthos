@@ -201,13 +201,14 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   // ---------- 6. tip light: brighter with more light, the room lights do not reach inside ----------
   await setRod(above(25), [0.15, -1, 0.1]);
   await atTip();
-  await page.evaluate(() => { __app.settings.scope.lightPct = 300; __app.S.changed(); });
+  // fixed light (Phase 4 auto-exposure off: then Light % = light power; with it on, Light % = target brightness)
+  await page.evaluate(() => { __app.settings.optics.autoExp = false; __app.settings.scope.lightPct = 300; __app.S.changed(); });
   await sleep(200);
   const bHi = await bright();
   await page.evaluate(() => { __app.settings.scope.lightPct = 20; __app.S.changed(); });
   await sleep(200);
   const bLo = await bright();
-  await page.evaluate(() => { __app.settings.scope.lightPct = 100; __app.S.changed(); });
+  await page.evaluate(() => { __app.settings.scope.lightPct = 100; __app.settings.optics.autoExp = true; __app.S.changed(); });
   console.log(`   light 20 % -> ${bLo.toFixed(1)}, 300 % -> ${bHi.toFixed(1)}`);
   ok(bHi > bLo * 2, 'Light slider changes the picture brightness (the scope has its own light)');
 

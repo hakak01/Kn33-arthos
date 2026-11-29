@@ -97,6 +97,12 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   const mm = a => a.map(x => x / 1000);
   // scope picture: share of fat-pad-yellow pixels in the round middle, and a PNG for the eye
   const shot = async name => {
+    // Phase 4 auto-exposure: the emulator draws only a few frames a second, wait until the exposure has settled
+    for (let t = 0; t < 30; t++) {
+      const m = await inFrame(() => __app.scope.meter.mean);
+      if (m && Math.abs(Math.log(m / 0.16)) < 0.3) break;
+      await sleep(500);
+    }
     const r = await inFrame(() => {
       const sc = __app.scope, N = sc.rt.width, buf = new Uint8Array(N * N * 4);
       __app.renderer.readRenderTargetPixels(sc.rt, 0, 0, N, N, buf);

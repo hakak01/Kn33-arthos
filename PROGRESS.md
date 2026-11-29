@@ -35,7 +35,21 @@ model files: all tissue detail is drawn by the graphics card from the 3D positio
   Saline haze, Light. Saved in the settings (Export/Import too). Debug overlay shows "Exposure ×g".
 
 **Tested (container only)**
-TESTS_HERE
+- tests/optics.test.cjs (new, IWER): all pass. 11 atlas parts + 4 soft parts are wet physical materials, each with its
+  look; lens maths (edge always = half angle; 0 % rectilinear: half radius sees 62 % of the edge angle, 50 % fisheye 50 %,
+  100 % barrel 39 %); 8 panel tabs. Light fall-off: centre 6 mm vs 12 mm from the cartilage = 3.9× darker (inverse
+  square 4×). Haze 100 % darkens 12 mm a little. Auto-exposure: 4 mm gain ×0.09, 12 mm gain ×1.13, metered mean
+  0.156 / 0.170 (target 0.16); Light 200 % = brighter. 90 particles (scope only); bubbles start in the fluid, rise, end.
+  Distortion / fringe + noise / 512–1024 px / wet off-on / particles off switches; debug overlay shows the gain; reload
+  keeps the settings. Monitor pictures (optics-*.png) checked by eye: round picture, wet highlights, villi, fibres.
+- Fixed on the way: three.js leaves its async read buffer bound, which made every other pixel read fail during MR
+  (the meter now unbinds it).
+- Older tests updated for the slower emulator (auto-exposure needs frames to settle): soft.test.cjs waits for the exposure
+  before each picture (entry: 38 % fat-pad yellow, deeper in 1 %), scope.test.cjs checks the Light slider with
+  auto-exposure off, atlas.test.cjs waits for the trace to be saved.
+- All tests pass: mr, reg, scope, parts, atlas, soft, optics, label (browser) and calibmath, regmath, sdf, parts, atlas,
+  soft (Node).
+- Real Quest 3: NOT yet tested.
 
 **Open problems**
 - Speed on the Quest is unknown: the wet materials (MeshPhysical + clear coat + shader detail) cost more per pixel.
