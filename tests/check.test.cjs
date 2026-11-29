@@ -122,7 +122,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 
   // ---------- Check tab ----------
   const tabs = await page.evaluate(() => { __app.menu.setTab('check'); return __app.panel.items.filter(i => i.y === 14).map(i => i.label); });
-  ok(tabs.length === 10 && tabs[7] === 'Check', `panel has 10 tabs incl. Check (${tabs.join(', ')})`);
+  ok(tabs.length === 11 && tabs[7] === 'Check', `panel has 11 tabs incl. Check (${tabs.join(', ')})`);
   let r = await C();
   ok(r.step === 'start' && /SAVED registration/.test(r.view.text), 'Check tab opens at the start text');
   await press('trigger');

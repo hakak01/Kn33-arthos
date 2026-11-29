@@ -1,6 +1,6 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v12.0 BUILT on branch ccr-db570e1b-bd0cvj** (Step 8 "accuracy check").
+**Status (29 Nov 2026, end of session): v13.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe hook phase 1 of 6; v12.0 step 8 before it).
 Pull request #6 (v11.0) is merged, so v11.0 is on GitHub Pages; v12.0 goes live when a new pull request with this
 branch is merged to main.
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
@@ -10,6 +10,54 @@ Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## PROBE HOOK — Phase 1 of 6: BUILT (v13.0, 29 Nov 2026) — stop here and test on the Quest
+Plan (one phase per session): 1 model + pivot calibration (this one) · 2 3-landmark accuracy check on the atlas knee ·
+3 1€ filter on the tip + freeze/warning on tracking loss · 4 tip/shaft collision with the atlas bones, haptic pulse,
+cartilage-scuff count · 5 hook visible in the scope view at true scale, meniscus dents and lifts · 6 triangulation metrics
+panel. The shaver comes later.
+
+**Built** (`js/probe.js`, `js/probemath.js`, `js/pivotcap.js` new; `js/xr.js`, `js/menu.js`, `js/main.js`, `js/settings.js` changed)
+- **Probe model** (true scale): shaft 3 mm, hook leg 5 mm bent 90°, tip sphere. Grey shaft, tip ORANGE = not calibrated,
+  GREEN = calibrated. It hangs on the LEFT controller grip (raw pose for now; the filter comes in phase 3).
+  Hook direction: 0° = pointing down. Buttons "Hook −15° / +15°" turn it about the shaft (tap the middle button = 0°).
+  Set it to match how the real hook points.
+- **New tab "Probe"** (11 tabs now; tab buttons are slightly narrower).
+- **Pivot calibration, one step:** tip in a dent, press the LEFT trigger (laser not on the panel), swing a wide cone ~10 s
+  (buzz at 10 s), trigger again. Shows RMS error in mm (green < 1.5, orange < 3, red = refused/poor), samples, swing, tip
+  distance from grip. Saved in localStorage (`settings.probe`) and in Export JSON. Solver = the algebraic one-step
+  least-squares pivot fit already in `js/calibmath.js` (solvePivot, one outlier pass), shared with the scope.
+- **Same tool for the scope:** button "Calibrate: PROBE / SCOPE". With SCOPE the RIGHT trigger starts it and the result is
+  saved as the scope tip (`settings.calib`, the rod direction stays). Then register again. The old Calib tab still works.
+- **Hand swap:** button "Probe hand: LEFT/RIGHT" (`settings.hands.swap`). In the code "left" and "right" are ROLES
+  (`xr.left` = probe/pointer hand, `xr.right` = scope hand); swap exchanges which real controller has which role at once.
+  Scope buttons (trigger, A, thumbstick) then belong to the other controller. Probe ON/OFF button too.
+- With the probe ON: the left laser shows only when it points at the panel, and the left grip no longer grabs the OR
+  monitor (the probe hand squeezes the grip while holding). Use the Scope tab "Monitor here" to move the monitor.
+
+**Tested (container only)**
+- `node tests/probe.test.mjs` (hook geometry, pivot fit): all pass.
+- `tests/probe.test.cjs <dir> <url>` (IWER Quest 3 emulator, 0.3 mm noise): 11 tabs; orange model; small swing refused;
+  10 s swing RMS 0.5 mm; tip sphere 0.0 mm from the dent; green; saved; hook leg 5.00 mm; scope target (right trigger,
+  left trigger ignored); hand swap (probe follows the real RIGHT controller, capture works); reload keeps it; no errors.
+  Writes probe-panel.png.
+- Older tests pass: mr, reg, check (browser; check.test/optics.test/tour.test now expect 11 tabs), calibmath, regmath,
+  check, tour (Node). The check browser test failed twice once under load (timing) and passed on rerun.
+- Real Quest 3: NOT yet tested.
+
+**What to do on the Quest (short)**
+1. Clamp the probe hook to the LEFT controller (like the scope rod on the right). Open the Probe tab.
+2. Put the hook tip in a small dent. Press the LEFT trigger, swing a wide cone ~10 s, trigger again.
+3. Note the RMS error (aim < 1.5 mm). Do it twice: do the two tips agree within ~1 mm?
+4. Look at the model in the room: does the green tip sit on the real hook tip? Turn "Hook" until the bent part matches.
+5. Try "Calibrate: SCOPE" once (right trigger). Try "Probe hand" swap if you want the probe in the right hand.
+6. Tell me: RMS values, and whether the drawn probe lines up with the real one. Then phase 2.
+
+**Open problems / notes**
+- Only the TIP is calibrated. The shaft is drawn from the grip point to the tip (a guess); if the real probe is clamped
+  at an angle the drawn shaft may differ from the real one. Phase 4 collision uses tip + shaft, so we may add a
+  direction step (twist, like the scope) then.
+- The probe is on the default layer: it is not in the scope picture yet (phase 5).
 
 ## Step 8 — accuracy check: BUILT (v12.0, 29 Nov 2026)
 **Built** (`js/check.js`, `js/checkmath.js` new; `js/menu.js`, `js/main.js`, `js/registration.js`, `js/calibration.js`,

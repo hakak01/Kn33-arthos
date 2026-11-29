@@ -1,4 +1,4 @@
-// The headset panel ("MR menu"): 10 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
+// The headset panel ("MR menu"): 11 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
 //  Calibrate:  big step-by-step instructions, live numbers, result, buttons.
 //  Register:   touch dots 1–7, fit, error per dot, point refine (30–40 touched points, ICP), knee look.
 //  Scope:      arthroscope view (light post, lens, field of view, light), OR monitor, stop rule (Phase 1):
@@ -11,6 +11,7 @@
 //  Tour:       Phase 6 timed diagnostic tour of 9 stops (js/tour.js): start, skip, stop, target marker, results.
 //  Check:      step 8 accuracy check (js/check.js): touch the dots again vs the saved registration, pass/fail, drift,
 //              register from these dots; pivot check of the rod tip.
+//  Probe:      second instrument (js/probe.js): pivot calibration of the probe hook (or the scope tip), hand swap, hook turn.
 //  Smooth:     One Euro filter on/off and its two settings, debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
 import { Panel } from './panel.js';
@@ -23,6 +24,7 @@ import { LABELS } from './partlabels.js';
 import { RIMS } from './meniscus.js';
 import { STOPS } from './tourmath.js';
 import { LEVELS } from './perf.js';
+import { probeSummary } from './probe.js';
 
 const W = 600, H = 1076, PX_PER_M = 1800;
 const LOOK = { off: 'off', see: 'see-thru', solid: 'solid' };
@@ -92,9 +94,9 @@ export function makeMenu(ctx) {
 
   // ---------- shared top and bottom ----------
   const tabs = [['cal', 'Calib'], ['reg', 'Register'], ['scope', 'Scope'], ['parts', 'Parts'], ['men', 'Menisci'], ['optics', 'Optics'],
-    ['tour', 'Tour'], ['check', 'Check'], ['smooth', 'Smooth'], ['rod', 'Manual']];
+    ['tour', 'Tour'], ['check', 'Check'], ['probe', 'Probe'], ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
-    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 56, y: 14, w: 53, h: 58, size: 12, weight: 700,
+    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 51, y: 14, w: 49, h: 58, size: 11, weight: 700,
       label: name, active: () => tab === key, onPress: () => setTab(key) })),
     { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 17, color: '#8fa6b2',
       label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
@@ -362,6 +364,32 @@ export function makeMenu(ctx) {
     { type: 'label', x: 24, y: 900, w: 552, h: 30, size: 17, color: '#9fe0b0', label: () => `${debug.text()[0] || ''} · ${calibSummary()}` },
   ];
 
+  // ---------- Probe tab (second instrument: probe hook in the left hand) ----------
+  const pc = ctx.pivot, pv = () => pc.view(), pr = () => S.settings.probe;
+  const roleHand = role => (S.settings.hands.swap ? (role === 'probe' ? 'RIGHT' : 'LEFT') : (role === 'probe' ? 'LEFT' : 'RIGHT'));
+  const probeItems = [
+    { type: 'label', x: 24, y: 82, w: 552, h: 44, size: 34, weight: 700, color: '#ffffff', label: () => pv().title },
+    { type: 'label', x: 24, y: 130, w: 552, h: 200, size: 26, lineHeight: 34, wrap: true, color: '#e6eef2', label: () => pv().text },
+    { type: 'label', x: 24, y: 338, w: 552, h: 64, size: 26, weight: 700, wrap: true, color: () => pv().liveColor, label: () => pv().live },
+    { type: 'label', x: 30, y: 408, w: 540, h: 130, size: 26, lineHeight: 34, weight: 700, wrap: true,
+      color: () => pv().resultColor, bg: () => (pv().result ? '#0b1418' : null), label: () => pv().result },
+    { type: 'button', x: 20, y: 552, w: 275, h: 70, size: 28, weight: 700, label: () => pv().trig, active: () => pc.isRecording(), onPress: () => pc.trigger() },
+    { type: 'button', x: 305, y: 552, w: 275, h: 70, size: 26, weight: 700, label: () => `Calibrate: ${pc.target === 'probe' ? 'PROBE' : 'SCOPE'}`,
+      disabled: () => pc.isRecording(), onPress: () => pc.setTarget(pc.target === 'probe' ? 'scope' : 'probe') },
+    { type: 'button', x: 20, y: 632, w: 275, h: 58, size: 24, label: () => `Probe hand: ${roleHand('probe')}`,
+      onPress: () => { S.settings.hands.swap = !S.settings.hands.swap; S.changed(); } },
+    { type: 'button', x: 305, y: 632, w: 275, h: 58, size: 24, label: () => `Probe: ${pr().on ? 'ON' : 'OFF'}`, active: () => pr().on,
+      onPress: () => { pr().on = !pr().on; S.changed(); } },
+    { type: 'button', x: 20, y: 700, w: 180, h: 54, size: 24, label: 'Hook −15°', onPress: () => { pr().hookDeg = (pr().hookDeg + 345) % 360; S.changed(); } },
+    { type: 'button', x: 210, y: 700, w: 180, h: 54, size: 24, label: () => `Hook ${pr().hookDeg}°`, onPress: () => { pr().hookDeg = 0; S.changed(); } },
+    { type: 'button', x: 400, y: 700, w: 180, h: 54, size: 24, label: 'Hook +15°', onPress: () => { pr().hookDeg = (pr().hookDeg + 15) % 360; S.changed(); } },
+    { type: 'button', x: 20, y: 764, w: 560, h: 52, size: 22, label: 'Clear probe calibration',
+      onPress: () => { Object.assign(S.settings.probe, S.defaults().probe, { on: pr().on }); S.changed(); } },
+    { type: 'label', x: 24, y: 828, w: 552, h: 60, size: 20, lineHeight: 26, wrap: true, color: '#b8c8d0',
+      label: 'Scope: RIGHT hand. Probe: LEFT hand (swap above). Hook turn: match the real hook (0° = down).' },
+    { type: 'label', x: 24, y: 896, w: 552, h: 28, size: 19, color: '#9fe0b0', label: () => probeSummary() },
+  ];
+
   // ---------- Smoothing tab ----------
   const smoothItems = [
     { type: 'button', x: 20, y: 96, w: 560, h: 70, size: 30, weight: 700,
@@ -406,7 +434,7 @@ export function makeMenu(ctx) {
     ...debugLines(690, 8),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

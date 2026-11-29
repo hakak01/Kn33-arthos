@@ -121,6 +121,11 @@ export function defaults() {
     // Phase 6: speed (js/perf.js). auto = make the scope picture cheaper when the frame rate drops; level = the step it
     // settled on (0 = full); hz = the frame rate asked from the headset
     perf: { auto: true, level: 0, hz: 72 },
+    // second instrument: the arthroscopic probe hook (js/probe.js), tracked by the LEFT controller grip.
+    // tipM = hook tip in that grip's frame (pivot calibration). hookDeg = how the hook is turned about the shaft (0 = hook points down).
+    // hands.swap = true: scope in the LEFT hand, probe in the RIGHT hand (all "right"/"left" in the code are ROLES, see js/xr.js).
+    hands: { swap: false },
+    probe: { on: true, hasTip: false, tipM: [0, 0, -0.2], hookDeg: 0, rmsMM: 0, swingDeg: 0, n: 0, date: '' },
     // step 8: accuracy check (js/check.js). limitMM = pass limit (RMS of the dot errors). results = saved checks, last 50:
     // dots { date, time, regStamp, n, rmsMM, meanMM, maxMM, worstDot, pass, limitMM, errMM[7], shiftMM, turnDeg, driftWarn }
     // or pivot { date, time, savedRmsMM, savedMaxMM, newRmsMM, movedMM, swingDeg, pass }
