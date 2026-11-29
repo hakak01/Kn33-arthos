@@ -193,8 +193,8 @@ compartment, lateral meniscus, popliteus hiatus), counting bone hits.
 
 ## PROBE PLAN — second instrument (probe hook), one phase per session
 1 model + calibration like the scope (BUILT v13.0–v13.2) · 2 3-landmark accuracy check on the atlas knee (BUILT v14.0) ·
-3 1€ filter on the tip + freeze/warning on tracking loss · 4 tip/shaft collision with the atlas bones, haptic pulse,
-cartilage-scuff count · 5 hook in the scope view at true scale, meniscus dents and lifts · 6 triangulation metrics panel.
+3 1€ filter on the tip + freeze/warning on tracking loss (BUILT v15.0) · 4 tip/shaft collision with the atlas bones, haptic
+pulse, cartilage-scuff count (BUILT v16.0) · 5 hook in the scope view at true scale, meniscus dents and lifts · 6 triangulation metrics panel.
 
 ### Probe Phase 2 — 3-landmark check: BUILT (v14.0)
 Probe tab -> "Landmark check": touch 3 spots on the atlas femur (trochlear groove, medial condyle front-most point, lateral
@@ -211,6 +211,15 @@ one frame AND > 3 m/s), or a frozen position (grip < 0.2 mm in 0.3 s while turni
 good pose, drawn red, one buzz, monitor warning ("Scope tracking lost" big / "PROBE TRACKING LOST" corner); back after
 0.4 s of good frames (jumps, no slide), light buzz. Raw grips for calibration / registration / checks / probe check only
 while trusted. settings.track { guard, instr }. Details: PROGRESS.md.
+
+### Probe Phase 4 — contact, buzz, cartilage scuffs: BUILT (v16.0)
+js/contactmath.js (plain): probe = tip (0.7 mm) + hook leg (0.7 mm, last 2.5 mm = tip) + shaft (1.5 mm, from 2 mm behind the
+bend); scope = last 20 mm of the 4 mm sheath. segmentGap walks the joint SDF (bone + cartilage + patella + menisci) without
+skipping points nearer than touch + 1 mm. ContactTracker: touch < touchMM (settings.contact.touchMM, default 1), ends at
++1 mm; scuffs = probe shaft on cartilage, tip dragged > 50 mm/s (mean over 0.15–0.2 s) on cartilage, scope sheath on
+cartilage. js/contact.js: tissue = meniscus / cartilage (parts.cartilageDist, BVH on the atlas cartilage meshes) / bone;
+pulses (bone 0.55, cartilage 0.3, meniscus 0.18; scuff 1.0 90 ms), monitor flash "CARTILAGE SCUFF" + "Scuffs n";
+Probe tab -> "Contact + scuffs…" (page 'probeContact'); tour results save `scuffs`. Details: PROGRESS.md.
 
 ## Step 1 — Skeleton + rod: DONE (v1.1)
 See PROGRESS.md.

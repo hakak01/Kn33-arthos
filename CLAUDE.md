@@ -35,7 +35,7 @@ Done: 1 skeleton + rod; 2 rod calibration; 3 landmarks + registration; 4 scope v
 - Phase 4 scope optics (wet looks, tip light fall-off, auto-exposure, haze, particles/bubbles, lens, fringe, noise): BUILT v9.0.
 - Phase 5 desktop tune page + user screenshots (/reference-private, never committed): BUILT v10.0.
 - Phase 6 72 fps (auto speed) + timed 9-landmark diagnostic tour: BUILT v11.0.
-- Step 8 accuracy check (dots again vs saved fit, pass/fail, drift, pivot check): BUILT v12.0. Next: real Quest test of v11–v12.
+- Step 8 accuracy check (dots again vs saved fit, pass/fail, drift, pivot check): BUILT v12.0. Next: real Quest test of v11–v16.
 KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the real Sawbones / silicone menisci).
 
 ## Second instrument: probe hook (PROBE PLAN, one phase per session; see PROGRESS.md)
@@ -54,9 +54,14 @@ one, jump > 25 mm & > 3 m/s, frozen position) + js/track.js InstrumentTrack (One
 'lost'/'back' -> buzz) for BOTH instruments (main.js rodTrack/probeTrack, trustedGrip(role) feeds every rawGrip);
 settings.probeFilter, settings.track { guard, instr }; Smooth tab "Sliders for: SCOPE/PROBE", "Tracking guard", state line.
 Tests: tests/track.test.mjs, tests/track.test.cjs (patches XRFrame.getPose: IWER marks every pose emulated).
-Next: 4 collision/haptics/scuff count, 5 hook in scope view + meniscus dents, 6 triangulation metrics. Shaver later.
+Phase 4 BUILT v16.0: js/contactmath.js (plain: segmentGap SDF walk, probeGaps tip/hook/shaft, ContactTracker touches +
+scuffs, pulseFor) + js/contact.js Contact (main.js `contact`; drawn probe + scope sheath vs joint SDF incl. menisci; tissue
+via parts.cartilageDist = BVH on atlas cartilage meshes; buzz; scuffs = shaft on cartilage / fast tip drag / scope sheath on
+cartilage; monitor scope.contactLines + 'CARTILAGE SCUFF' flash; page 'probeContact'; settings.contact { on, buzz, touchMM,
+scope }; tour result `scuffs`). Tests: tests/contact.test.mjs, tests/contact.test.cjs.
+Next: 5 hook in scope view + meniscus dents, 6 triangulation metrics. Shaver later.
 "left"/"right" in code are ROLES: xr.left = probe/pointer hand, xr.right = scope hand (settings.hands.swap exchanges them).
-js/probe.js (model, settings.probe), js/probemath.js (hook geometry, effective), tab "Probe" (11 tabs). Tests: tests/probe.test.mjs, tests/probe.test.cjs.
+js/probe.js (model, settings.probe, pointsWorld), js/probemath.js (hook geometry, effective), tab "Probe" (11 tabs). Tests: tests/probe.test.mjs, tests/probe.test.cjs.
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
@@ -159,7 +164,8 @@ js/probe.js (model, settings.probe), js/probemath.js (hook geometry, effective),
   register from these dots, limit, pivot check with the rod slipped 3 mm + Use new tip, page box, reload; check-*.png).
   Probe: `node tests/probe.test.mjs` (hook maths, phase 2 spots/grade/tip shift); `tests/probe.test.cjs <dir> <url>`
   (calibration, Adjust, 2 touches, swap); `tests/probecheck.test.cjs <dir> <url>` (landmark check: PASS, knee moved =
-  registration, probe tip off = probe + Apply tip shift; probecheck-*.png). Packages: three-0.176.0, three-mesh-bvh-0.9.1, iwer-2.8.0.
+  registration, probe tip off = probe + Apply tip shift; probecheck-*.png). Phase 4: `node tests/contact.test.mjs`,
+  `tests/contact.test.cjs <dir> <url>` (tissue, touch + buzz, shaft / drag / scope scuffs, switches, tour; contact-*.png). Packages: three-0.176.0, three-mesh-bvh-0.9.1, iwer-2.8.0.
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).

@@ -72,6 +72,7 @@ export class Scope {
     this.tipScan = null; this.hardTipMM = null;    // real tip in the scan frame + its distance to bone/cartilage (Phase 6 tour)
     this.speed = null;        // Phase 6 auto speed (js/perf.js), set by main.js
     this.tourLines = [];      // Phase 6 tour lines for the monitor (bottom left)
+    this.contactLines = [];   // probe phase 4: contact + scuff count lines (top right, js/contact.js)
     this.frameN = 0;          // frame counter (picture every 2nd frame at the lowest speed step)
     this.tissue = null;       // lens in soft tissue: { mm, fat, amount } (js/soft.js tissueAt), or null
     this.onTouch = null;      // called when the lens starts touching (e.g. a short buzz)
@@ -440,7 +441,7 @@ export class Scope {
     const left = [`${s.lensDeg}° scope`, `Post ${postClock(s.postDeg)}`, `FOV ${s.fovDeg}°`, this.partsLine].filter(Boolean);
     const tipMM = this.tipMM !== null ? this.tipMM : this.boneMM;   // stop-rule distance (signed), else the scan's
     const right = [...(tipMM === null ? [] : ['Tip → bone', tipMM < 50 ? `${tipMM.toFixed(1)} mm` : 'far']),
-      ...(this.clamped ? ['TOUCHING'] : [])];
+      ...(this.clamped ? ['TOUCHING'] : []), ...this.contactLines];
     const big = !s.on ? 'Scope view OFF' : this.rodLost ? this.lostText || 'Rod not tracked' : this.outside ? 'Scope outside the joint' : '';
     const rg = settings.reg, cb = settings.calib;
     const dbg = !s.debug ? [] : !this.parts || !this.parts.sdf ? ['Debug: no SDF file'] : [

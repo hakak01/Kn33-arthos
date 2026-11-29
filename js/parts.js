@@ -85,6 +85,22 @@ export class Parts {
     return F ? F.dist(p[0], p[1], p[2]) : Infinity;
   }
 
+  /** Probe phase 4: distance (m) from scan point p to the nearest atlas CARTILAGE surface (the patellar cartilage follows
+   *  the patella sliders); Infinity without the atlas. js/contact.js: a contact is on cartilage when this is about the
+   *  same as the distance to the hard surface (the SDF has bone + cartilage as one solid). */
+  cartilageDist(p) {
+    let best = Infinity;
+    for (const [key, mesh] of Object.entries(this.atlasMeshes)) {
+      const bvh = key.includes('cartilage') && mesh.geometry.boundsTree;
+      if (!bvh) continue;
+      v.fromArray(p);
+      if (key === 'patellar_cartilage') v.applyMatrix4(this.patInv);
+      const h = bvh.closestPointToPoint(v, hit, 0, best);
+      if (h && h.distance < best) best = h.distance;
+    }
+    return best;
+  }
+
   /** Parts that can be switched on/off in the current view: [{ key, short }]. */
   list() {
     const scan = this.manifest ? this.manifest.parts.map(p => p.key) : [];
@@ -124,6 +140,7 @@ export class Parts {
       this.atlasMeshes[p.key] = mesh;
       this.group.add(mesh);
       if (p.key.endsWith('meniscus')) this.menBase[p.key] = geo.attributes.position.array.slice();
+      if (p.key.includes('cartilage') && geo.computeBoundsTree) geo.computeBoundsTree();   // probe phase 4: cartilage or bone?
     }
     this.atlasSdf = await loadSDF(ATLAS + man.sdf.file).catch(err => { console.warn('atlas SDF not loaded', err); return null; });
     await this.soft.load().catch(err => console.warn('soft tissue not loaded', err));

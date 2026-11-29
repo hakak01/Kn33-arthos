@@ -111,7 +111,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 
   // ---------- Probe tab button opens the page ----------
   await page.evaluate(() => __app.menu.setTab('probe'));
-  const btn = await page.evaluate(() => { const b = __app.panel.items.find(x => x.label === 'Landmark check: 3 spots on the knee…'); if (b) b.onPress(); return !!b; });
+  const btn = await page.evaluate(() => { const b = __app.panel.items.find(x => x.label === 'Landmark check…'); if (b) b.onPress(); return !!b; });
   ok(btn && await page.evaluate(() => __app.menu.tab() === 'probeCheck'), 'Probe tab: "Landmark check" opens the page');
   ok(await page.evaluate(() => __app.panel.items.find(x => x.y === 14 && x.label === 'Probe').active()), 'the Probe tab stays lit');
   ok(await page.evaluate(() => /3 spots on the knee/.test(__app.pcheck.view().text) && __app.pcheck.view().a === 'Start (A)'), 'start text, A = Start');

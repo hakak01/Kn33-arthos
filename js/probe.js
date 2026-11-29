@@ -37,6 +37,7 @@ export class Probe {
     this.dir = new THREE.Vector3(...f.d);
     const base = f.corner.map((x, i) => x - e.lenM * f.d[i]);   // shaft runs from the clamp end to the hook corner
     this.base.position.fromArray(base);
+    this.cornerL = new THREE.Vector3(...f.corner);   // where the shaft bends (grip frame), for contact (js/contact.js)
     this.seg(this.shaft, base, f.corner);
     this.seg(this.hook, f.corner, f.tip);
     this.tip.position.fromArray(f.tip);
@@ -49,6 +50,13 @@ export class Probe {
   /** Hook tip in the grip frame / in the room (metres); shaft direction in the room (towards the tip). */
   tipLocal(v = new THREE.Vector3()) { this.apply(); return v.copy(this.tip.position); }
   tipWorld(v = new THREE.Vector3()) { return this.tip.getWorldPosition(v); }
+  /** Probe phase 4: tip, bend (corner) and clamp end (base) of the shaft in the room (metres). */
+  pointsWorld() {
+    this.apply();
+    this.group.updateWorldMatrix(true, false);
+    const M = this.group.matrixWorld;
+    return { tip: this.tip.position.clone().applyMatrix4(M), corner: this.cornerL.clone().applyMatrix4(M), base: this.base.position.clone().applyMatrix4(M) };
+  }
   dirWorld(v = new THREE.Vector3()) { this.apply(); return v.copy(this.dir).applyQuaternion(this.group.getWorldQuaternion(new THREE.Quaternion())); }
 }
 
