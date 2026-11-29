@@ -48,7 +48,8 @@ and registration live there).
   7 dots touched: PASS RMS 0.5 mm; real knee moved 4.1 mm: FAIL + drift 4.2 mm, monitor warning; "Register from these
   dots": new fit 0.5 mm, the knee is drawn on the moved knee (worst dot 0.2 mm), warning gone, check again PASS;
   limit button; pivot check: rod slipped 3.0 mm, found 3.0 mm, Use new tip saves it; page box; results kept after reload.
-- Older tests: see the end of this section (run after the change).
+- All older tests pass: mr, reg, scope, tour, optics (browser; tour + optics now expect 10 tabs) and calibmath, regmath,
+  tour, sdf, atlas, parts, soft, look (Node).
 - Real Quest 3: NOT yet tested.
 
 **What to do on the Quest (short)**
