@@ -580,12 +580,13 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
 - Tests: parts.test.cjs with the 13 parts: all pass (Photo view; scope tip 1.41 mm outside the bone).
 
 ## Next step
-0. Done: pull requests #1 (v6.0), #2 (v7.0), #3 (v8.0) merged; v8.0 is live. v9.0 (Phase 4) is on branch
-   ccr-db570e1b-bd0cvj: open + merge a pull request to main to put it on GitHub Pages.
-1. On the Quest (v9.0): register as usual, Parts tab "Scope view: ATLAS". Look around the joint. New "Optics" tab:
-   switch each effect off/on and watch the monitor. Report: FPS with the scope on (debug box) at 1024 and 768 px; does the
-   brightness stay steady when you move near/far (auto-exposure); too shiny / too dull; too much haze; bubbles and particles
-   OK or distracting; field of view and distortion compared with your real scope. Screenshots of real arthroscopy (your
-   own, not to be shared) for Phase 5 go in a folder /reference-private (never committed).
-   Still open from v8.0: fat pad on entry, capsule push + red-out, sizes of pouch / gutters.
-2. Then REALISM PLAN Phase 5: desktop tune page + your screenshots. Read SPEC.md REALISM PLAN Phase 5 only.
+0. v9.0 to v12.0 are on branch ccr-db570e1b-bd0cvj. A pull request to main puts them on GitHub Pages.
+1. Real Quest test of v11.0 and v12.0 (nothing has been tried on the headset yet):
+   1. Open the page in the Quest Browser, press Enter MR, register as usual (Register tab).
+   2. Parts tab: Scope view ATLAS. Open the debug box and note FPS with the scope on.
+   3. Tour tab: pull the right trigger to start the 9-stop tour, A = skip a stop. Note which stops are found and any that are not.
+   4. Check tab: touch the 7 dots again. Note PASS or FAIL, the error per dot, and any drift warning.
+   5. Check tab: run the pivot check once.
+   6. Report: FPS and Auto speed level, tour results, check results, anything that looks wrong or feels slow.
+2. Still open from earlier versions: fat pad on entry, capsule push and red-out, optics (shine, haze, bubbles, distortion).
+3. After the test: fix what the Quest shows. Then decide the next phase (see SPEC.md, read only the needed section).
