@@ -365,7 +365,8 @@ export function makeMenu(ctx) {
   ];
 
   // ---------- Probe tab (second instrument: probe hook in the left hand) ----------
-  const pc = ctx.pivot, pv = () => pc.view(), pr = () => S.settings.probe;
+  const pc = ctx.pivot, shc = ctx.shaft, pr = () => S.settings.probe;
+  const pv = () => (shc.active() ? shc.view() : pc.view());   // shaft-direction step shows in the same places
   const roleHand = role => (S.settings.hands.swap ? (role === 'probe' ? 'RIGHT' : 'LEFT') : (role === 'probe' ? 'LEFT' : 'RIGHT'));
   const probeItems = [
     { type: 'label', x: 24, y: 82, w: 552, h: 44, size: 34, weight: 700, color: '#ffffff', label: () => pv().title },
@@ -373,9 +374,9 @@ export function makeMenu(ctx) {
     { type: 'label', x: 24, y: 338, w: 552, h: 64, size: 26, weight: 700, wrap: true, color: () => pv().liveColor, label: () => pv().live },
     { type: 'label', x: 30, y: 408, w: 540, h: 130, size: 26, lineHeight: 34, weight: 700, wrap: true,
       color: () => pv().resultColor, bg: () => (pv().result ? '#0b1418' : null), label: () => pv().result },
-    { type: 'button', x: 20, y: 552, w: 275, h: 70, size: 28, weight: 700, label: () => pv().trig, active: () => pc.isRecording(), onPress: () => pc.trigger() },
+    { type: 'button', x: 20, y: 552, w: 275, h: 70, size: 28, weight: 700, label: () => pv().trig, active: () => pc.isRecording(), onPress: () => (shc.active() ? shc.trigger() : pc.trigger()) },
     { type: 'button', x: 305, y: 552, w: 275, h: 70, size: 26, weight: 700, label: () => `Calibrate: ${pc.target === 'probe' ? 'PROBE' : 'SCOPE'}`,
-      disabled: () => pc.isRecording(), onPress: () => pc.setTarget(pc.target === 'probe' ? 'scope' : 'probe') },
+      disabled: () => pc.isRecording() || shc.active(), onPress: () => pc.setTarget(pc.target === 'probe' ? 'scope' : 'probe') },
     { type: 'button', x: 20, y: 632, w: 275, h: 58, size: 24, label: () => `Probe hand: ${roleHand('probe')}`,
       onPress: () => { S.settings.hands.swap = !S.settings.hands.swap; S.changed(); } },
     { type: 'button', x: 305, y: 632, w: 275, h: 58, size: 24, label: () => `Probe: ${pr().on ? 'ON' : 'OFF'}`, active: () => pr().on,
@@ -383,7 +384,9 @@ export function makeMenu(ctx) {
     { type: 'button', x: 20, y: 700, w: 180, h: 54, size: 24, label: 'Hook −15°', onPress: () => { pr().hookDeg = (pr().hookDeg + 345) % 360; S.changed(); } },
     { type: 'button', x: 210, y: 700, w: 180, h: 54, size: 24, label: () => `Hook ${pr().hookDeg}°`, onPress: () => { pr().hookDeg = 0; S.changed(); } },
     { type: 'button', x: 400, y: 700, w: 180, h: 54, size: 24, label: 'Hook +15°', onPress: () => { pr().hookDeg = (pr().hookDeg + 15) % 360; S.changed(); } },
-    { type: 'button', x: 20, y: 764, w: 560, h: 52, size: 22, label: 'Clear probe calibration',
+    { type: 'button', x: 20, y: 764, w: 275, h: 52, size: 22, label: () => (shc.active() ? 'Back (A)' : 'Shaft: 2 touches'),
+      active: () => shc.active(), disabled: () => pc.isRecording(), onPress: () => (shc.active() ? shc.cancel() : shc.start()) },
+    { type: 'button', x: 305, y: 764, w: 275, h: 52, size: 22, label: 'Clear probe calibration', disabled: () => pc.isRecording() || shc.active(),
       onPress: () => { Object.assign(S.settings.probe, S.defaults().probe, { on: pr().on }); S.changed(); } },
     { type: 'label', x: 24, y: 828, w: 552, h: 60, size: 20, lineHeight: 26, wrap: true, color: '#b8c8d0',
       label: 'Scope: RIGHT hand. Probe: LEFT hand (swap above). Hook turn: match the real hook (0° = down).' },

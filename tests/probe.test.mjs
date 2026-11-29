@@ -1,5 +1,5 @@
 // Node test: probe hook geometry. Run: node tests/probe.test.mjs
-import { hookFrame, HOOK_LEN_M } from '../js/probemath.js';
+import { hookFrame, HOOK_LEN_M, shaftFromTouches } from '../js/probemath.js';
 import { solvePivot } from '../js/calibmath.js';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -30,4 +30,18 @@ for (let i = 0; i < 600; i++) {
 }
 const r = solvePivot(samples);
 ok(r.ok && Math.hypot(...r.tip.map((x, i) => x - tip[i])) * 1000 < 0.5 && r.rmsMM < 1, `pivot fit: tip within 0.5 mm (RMS ${r.rmsMM.toFixed(2)} mm)`);
+// shaft direction from two touches
+const ax = [0.1, -0.25, -0.96].map((x, _, a) => x / Math.hypot(...a));
+const corner = tip.map((x, i) => x - 0.005 * hookFrame(tip, 0, HOOK_LEN_M, ax).h[i]);
+const side = [0.0035, 0, 0];   // touches on the shaft surface, 3.5 mm off its centre line
+const near = corner.map((x, i) => x - 0.01 * ax[i] + side[i]), far = corner.map((x, i) => x - 0.1 * ax[i] + side[i]);
+const sh = shaftFromTouches(near, far, tip);
+const angErr = Math.acos(Math.min(1, sh.axis.reduce((s, a, i) => s + a * ax[i], 0))) * 180 / Math.PI;
+ok(sh.ok && angErr < 0.01 && Math.abs(sh.apartMM - 90) < 0.01, `shaft from 2 touches: direction error ${angErr.toFixed(3)}°, ${sh.apartMM.toFixed(0)} mm apart, tip ${sh.tipOffMM.toFixed(1)} mm off the line, guess was ${sh.guessDeg.toFixed(0)}° off`);
+ok(!shaftFromTouches(far, near, tip).ok, 'wrong order (clamp first) is refused');
+ok(!shaftFromTouches(near, near.map((x, i) => x + 0.02 * ax[i]), tip).ok, 'touches 20 mm apart are refused');
+ok(!shaftFromTouches(near.map((x, i) => x + [0.05, 0, 0][i]), far.map((x, i) => x + [0.05, 0, 0][i]), tip).ok, 'touches 50 mm away from the tip are refused');
+const hf = hookFrame(tip, 0, HOOK_LEN_M, ax);
+ok(Math.abs(dot(hf.d, hf.h)) < 1e-9 && Math.abs(dot(hf.d, ax) - 1) < 1e-9, 'with a measured axis the hook stays square to it');
+
 console.log(fails ? `${fails} FAILED` : 'all pass'); process.exit(fails ? 1 : 0);

@@ -30,11 +30,14 @@ export class Probe {
 
   /** Read settings.probe and move the meshes. Cheap: does nothing when the tip and hook did not change. */
   apply() {
-    const p = settings.probe, key = `${p.hasTip}|${p.tipM.join(',')}|${p.hookDeg}`;
+    const p = settings.probe, key = `${p.hasTip}|${p.tipM.join(',')}|${p.hookDeg}|${p.hasAxis}|${p.axis.join(',')}|${p.lenM}`;
     if (key === this.key) return;
     this.key = key;
-    const f = hookFrame(p.tipM, p.hookDeg);
-    this.seg(this.shaft, [0, 0, 0], f.corner);
+    const f = hookFrame(p.tipM, p.hookDeg, undefined, p.hasAxis ? p.axis : null);
+    // measured shaft: from the hook back along the real shaft to the clamp; guessed: from the grip point
+    const base = p.hasAxis ? f.corner.map((x, i) => x - p.lenM * f.d[i]) : [0, 0, 0];
+    this.base.position.fromArray(base);
+    this.seg(this.shaft, base, f.corner);
     this.seg(this.hook, f.corner, f.tip);
     this.tip.position.fromArray(f.tip);
     this.tip.material.color.setHex(p.hasTip ? 0x3fe07a : 0xff8a2a);   // green = calibrated, orange = guess
@@ -49,5 +52,5 @@ export class Probe {
 export function probeSummary() {
   const p = settings.probe;
   if (!p.hasTip) return 'Probe: not calibrated';
-  return `Probe: tip ${p.rmsMM.toFixed(2)} mm RMS · ${Math.round(Math.hypot(...p.tipM) * 1000)} mm from grip${p.on ? '' : ' · OFF'}`;
+  return `Probe: tip ${p.rmsMM.toFixed(2)} mm RMS · shaft ${p.hasAxis ? 'measured' : 'guessed'}${p.on ? '' : ' · OFF'}`;
 }

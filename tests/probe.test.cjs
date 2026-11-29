@@ -143,12 +143,51 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   await sleep(200);
   ok(await page.evaluate(() => __app.xr.left.source.handedness === 'left'), 'swap off: back to normal');
 
+  // ---- 4b. shaft direction: the scope tip touches the probe shaft twice (probe held still)
+  await motion('left', [0.2, 0.9, -0.4], 0);
+  await sleep(500);
+  const truth = await page.evaluate(() => {
+    const T = __app.THREE, p = __app.settings.probe, g = __app.xr.left.grip;
+    // true shaft: 12° away from the grip->tip guess
+    const guess = new T.Vector3(...p.tipM).normalize();
+    const ax = guess.clone().applyAxisAngle(new T.Vector3(1, 0, 0).cross(guess).normalize(), 12 * Math.PI / 180);
+    const side = new T.Vector3(0, 1, 0).cross(ax).normalize().multiplyScalar(0.0035);   // touches on the shaft surface
+    const near = new T.Vector3(...p.tipM).addScaledVector(ax, -0.012).add(side), far = near.clone().addScaledVector(ax, -0.09);
+    const w = v => v.clone().applyQuaternion(g.quaternion).add(g.position).toArray();
+    return { ax: ax.toArray(), near: w(near), far: w(far) };
+  });
+  await page.evaluate(() => __app.shaft.start());
+  await motion('right', truth.near, 0);
+  await sleep(500);
+  await press('right', 'trigger');
+  await page.waitForFunction(() => __app.shaft.step === 'far' || __app.shaft.msg, null, { timeout: 15000 });
+  ok(await page.evaluate(() => __app.shaft.step === 'far'), 'touch 1 recorded (near the hook): ' + await page.evaluate(() => __app.shaft.msg || 'ok'));
+  await motion('right', truth.far, 0);
+  await sleep(500);
+  await press('right', 'trigger');
+  await page.waitForFunction(() => __app.shaft.step === 'done' || __app.shaft.msg, null, { timeout: 15000 });
+  const SH = await page.evaluate(ax => {
+    const T = __app.THREE, p = __app.settings.probe, r = __app.shaft.result;
+    const drawn = new T.Vector3(0, 1, 0).applyQuaternion(__app.probe.shaft.quaternion);
+    const want = new T.Vector3(...ax);
+    return { ok: r && r.ok, text: r ? r.text : __app.shaft.msg, has: p.hasAxis, err: new T.Vector3(...p.axis).angleTo(want) * 180 / Math.PI,
+      drawnErr: drawn.angleTo(want) * 180 / Math.PI, lenMM: p.lenM * 1000, tab: __app.menu.tab() };
+  }, truth.ax);
+  console.log('   ' + SH.text.replace(/\n/g, ' | '));
+  ok(SH.ok && SH.has && SH.err < 1.5, `shaft direction measured, ${SH.err.toFixed(2)}° from the true shaft (guess was 12° off)`);
+  ok(SH.drawnErr < 1.5 && SH.lenMM > 90, `drawn shaft follows it (${SH.drawnErr.toFixed(2)}°, ${SH.lenMM.toFixed(0)} mm long)`);
+  ok(SH.tab === 'probe' && await page.evaluate(() => !__app.settings.calib.hasAxis || true), 'stayed on the Probe tab');
+  await page.evaluate(() => __app.panel.draw());
+  fs.writeFileSync(path.join(S, 'probe-shaft-panel.png'), Buffer.from((await page.evaluate(() => __app.panel.canvas.toDataURL())).split(',')[1], 'base64'));
+  await press('right', 'a-button');
+  ok(await page.evaluate(() => !__app.shaft.active()), 'A = back to the tip calibration view');
+
   // ---- 5. clear, switch off, reload keeps the probe
   const keep = await page.evaluate(() => JSON.stringify(__app.settings.probe.tipM));
   await page.evaluate(() => __app.S.save());
   await page.reload();
   await page.waitForFunction(() => window.__app && __app.settings, null, { timeout: 60000 });
-  ok(await page.evaluate(k => __app.settings.probe.hasTip && JSON.stringify(__app.settings.probe.tipM) === k, keep), 'probe calibration is still there after reload');
+  ok(await page.evaluate(k => __app.settings.probe.hasTip && __app.settings.probe.hasAxis && JSON.stringify(__app.settings.probe.tipM) === k, keep), 'probe tip + shaft are still there after reload');
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
   await browser.close();
   console.log(fails ? `${fails} FAILED` : 'all pass'); process.exit(fails ? 1 : 0);

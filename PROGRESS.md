@@ -1,6 +1,6 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v13.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe hook phase 1 of 6; v12.0 step 8 before it).
+**Status (29 Nov 2026, end of session): v13.1 BUILT on branch ccr-db570e1b-bd0cvj** (probe shaft direction; v13.0 probe phase 1 is merged, PR #9).
 Pull request #6 (v11.0) is merged, so v11.0 is on GitHub Pages; v12.0 goes live when a new pull request with this
 branch is merged to main.
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
@@ -10,6 +10,26 @@ Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## PROBE HOOK — Phase 1b: shaft direction (v13.1, 29 Nov 2026)
+**Why:** on the Quest the probe TIP was right but the drawn shaft did not line up with the real probe. Phase 1 only
+measured the tip; the shaft was guessed as a line from the controller grip point to the tip, which is wrong when the
+probe is clamped at an angle.
+**Built** (`js/shaftcal.js` new; `js/probemath.js` shaftFromTouches + hookFrame(axis), `js/probe.js`, `js/menu.js`,
+`js/main.js`, `js/settings.js` changed)
+- Probe tab button **"Shaft: 2 touches"**: hold the probe still, put the calibrated SCOPE rod tip on the probe shaft just
+  behind the hook, right trigger; then on the shaft near the clamp, right trigger. Each touch = average of 15 frames,
+  stored in the probe grip's frame (so the probe may move between touches); refused if the tips moved > 1.5 mm RMS.
+  Needs ≥ 40 mm between touches, hook touch first, the tip within 20 mm of the touched line.
+- Saved: settings.probe.hasAxis, axis (grip frame, towards the tip), lenM (shaft drawn back to the clamp touch + 10 mm).
+  The drawn shaft then runs along the measured line through the hook corner. "Hook" turn is still set by eye.
+  Result shows how far the old guess was off (degrees). "Clear probe calibration" clears it too. A / "Back" = leave.
+- Needs a calibrated scope tip (Calib tab or Probe tab "Calibrate: SCOPE").
+**Tested (container):** probe.test.mjs (exact direction from surface touches; wrong order, too close, far from the
+tip refused) and probe.test.cjs (emulator: true shaft 12° off the guess, measured within 1.5°, drawn shaft follows,
+kept after reload) pass twice; mr.test passes. Real Quest: NOT yet tested.
+**On the Quest:** Probe tab → "Shaft: 2 touches" → touch 1 behind the hook, touch 2 near the clamp (right trigger
+each) → check the drawn shaft lies on the real one → turn "Hook" until the bent part matches. Then go on to phase 2.
 
 ## PROBE HOOK — Phase 1 of 6: BUILT (v13.0, 29 Nov 2026) — stop here and test on the Quest
 Plan (one phase per session): 1 model + pivot calibration (this one) · 2 3-landmark accuracy check on the atlas knee ·

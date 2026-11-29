@@ -39,7 +39,8 @@ Done: 1 skeleton + rod; 2 rod calibration; 3 landmarks + registration; 4 scope v
 KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the real Sawbones / silicone menisci).
 
 ## Second instrument: probe hook (PROBE PLAN, one phase per session; see PROGRESS.md)
-Phase 1 BUILT v13.0 (model + pivot calibration + hand swap). Next: 2 3-landmark check on atlas, 3 1€ filter + tracking-loss
+Phase 1 BUILT v13.0 (model + pivot calibration + hand swap); v13.1 shaft direction = 2 touches on the probe shaft with
+the scope tip (js/shaftcal.js, probemath.shaftFromTouches, settings.probe.hasAxis/axis/lenM). Next: 2 3-landmark check on atlas, 3 1€ filter + tracking-loss
 freeze, 4 collision/haptics/scuff count, 5 hook in scope view + meniscus dents, 6 triangulation metrics. Shaver later.
 "left"/"right" in code are ROLES: xr.left = probe/pointer hand, xr.right = scope hand (settings.hands.swap exchanges them).
 js/probe.js (model, settings.probe), js/probemath.js (hook geometry), js/pivotcap.js (pivot capture for probe OR scope tip,

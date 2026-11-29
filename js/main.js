@@ -18,6 +18,7 @@ import { Debug, mm } from './debug.js';
 import { Calibrator, calibSummary } from './calibration.js';
 import { Probe, probeSummary } from './probe.js';
 import { PivotCapture } from './pivotcap.js';
+import { ShaftCal } from './shaftcal.js';
 import { PoseFilter } from './oneeuro.js';
 import { makeMenu, fmtParam } from './menu.js';
 import { Landmarks, parseNotes, DOT_IDS } from './landmarks.js';
@@ -29,7 +30,7 @@ import { Tour } from './tour.js';
 import { Speed } from './perf.js';
 import { Checker, checkSummary } from './check.js';
 
-const APP_VERSION = 'v13.0 · probe hook phase 1';
+const APP_VERSION = 'v13.1 · probe shaft direction';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -173,7 +174,14 @@ const pivot = new PivotCapture({
   haptic: (t, k, ms) => xr.pulse(t === 'probe' ? 'left' : 'right', k, ms),
   onChange: () => { panelDirty = true; },
 });
-xr.onLeftTrigger = () => { if (menu.tab() === 'probe' && pivot.target === 'probe' && !calib.isRecording() && !reg.isBusy()) pivot.trigger(); };
+// probe shaft direction: two touches on the probe shaft with the scope tip (raw poses of both hands)
+const shaft = new ShaftCal({
+  scopeTip: () => { const g = xr.right && xr.right.grip.visible ? xr.right.grip : null; return g ? rod.tipLocal(new THREE.Vector3()).applyQuaternion(g.quaternion).add(g.position) : null; },
+  probeGrip: () => (xr.left && xr.left.grip.visible ? xr.left.grip : null),
+  haptic: (k, ms) => xr.pulse('right', k, ms),
+  onChange: () => { panelDirty = true; },
+});
+xr.onLeftTrigger = () => { if (menu.tab() === 'probe' && !shaft.active() && pivot.target === 'probe' && !calib.isRecording() && !reg.isBusy()) pivot.trigger(); };
 
 // right trigger and A go to the Register tab when it is open (or busy), else to the calibration.
 // On the Scope, Parts and Optics tabs they do nothing (so a trigger press while scoping does not start a calibration).
@@ -183,13 +191,17 @@ const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isB
 const scopeQuiet = () => ['scope', 'parts', 'men', 'optics', 'tour'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
 const checkTab = () => menu.tab() === 'check' && !calib.isRecording() && !reg.isBusy();
 xr.onRightTrigger = () => {
-  if (menu.tab() === 'probe') { if (pivot.target === 'scope' && !calib.isRecording() && !reg.isBusy()) pivot.trigger(); return; }
+  if (menu.tab() === 'probe') {
+    if (shaft.active()) shaft.trigger();
+    else if (pivot.target === 'scope' && !calib.isRecording() && !reg.isBusy()) pivot.trigger();
+    return;
+  }
   if (checkTab()) { check.trigger(); return; }
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.trigger(); panelDirty = true; return; }
   if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); }
 };
 xr.onAButton = () => {
-  if (menu.tab() === 'probe') return;
+  if (menu.tab() === 'probe') { if (shaft.active()) shaft.cancel(); return; }
   if (checkTab()) { check.next(); return; }
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.skip(); panelDirty = true; return; }
   if (menu.tab() === 'men' && scopeQuiet()) { men.next(); panelDirty = true; return; }
@@ -319,7 +331,7 @@ function updateScopeInfo() {
 // ---------- headset panel (5 tabs, js/menu.js) ----------
 let panelDirty = false;
 const menu = makeMenu({
-  calib, reg, debug, check, pivot,
+  calib, reg, debug, check, pivot, shaft,
   exit: () => xr.exit(),
   resetRod: () => resetRod(),
   toggleKnee: () => toggleKneeMR(),
@@ -622,6 +634,7 @@ async function start() {
       updateRodMount(dt);
       updateProbeMount();
       pivot.update(time / 1000);      // records the raw grip while a probe / scope pivot capture runs
+      shaft.update();                 // probe shaft touches (scope tip in the probe grip frame)
       if (scope.turnPost(xr.rightStickX, dt)) S.changed(); // right thumbstick X = light post (saved when let go)
       calib.update(time / 1000);      // records the raw grip while a calibration step runs
       reg.update(time / 1000, renderer.xr.getFrame(), renderer.xr.getReferenceSpace()); // dots, surface, anchor
@@ -642,7 +655,7 @@ async function start() {
       tour.update(dt);                // tour: is the current stop centred? hits, path (Phase 6)
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register / Menisci tab
       // (other tabs: 4 times a second with the debug lines; the panel skips the redraw when nothing changed)
-      if ((calib.isRecording() || pivot.isRecording() || check.isBusy() || ['reg', 'men', 'check'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || pivot.isRecording() || check.isBusy() || ['reg', 'men', 'check', 'probe'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -660,6 +673,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, pivot, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, pivot, shaft, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };

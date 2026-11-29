@@ -125,7 +125,9 @@ export function defaults() {
     // tipM = hook tip in that grip's frame (pivot calibration). hookDeg = how the hook is turned about the shaft (0 = hook points down).
     // hands.swap = true: scope in the LEFT hand, probe in the RIGHT hand (all "right"/"left" in the code are ROLES, see js/xr.js).
     hands: { swap: false },
-    probe: { on: true, hasTip: false, tipM: [0, 0, -0.2], hookDeg: 0, rmsMM: 0, swingDeg: 0, n: 0, date: '' },
+    probe: { on: true, hasTip: false, tipM: [0, 0, -0.2], hookDeg: 0, rmsMM: 0, swingDeg: 0, n: 0, date: '',
+      // shaft direction measured by two touches with the scope tip (js/shaftcal.js). lenM = drawn shaft length from the hook back
+      hasAxis: false, axis: [0, 0, -1], lenM: 0.15, axisApartMM: 0, axisDate: '' },
     // step 8: accuracy check (js/check.js). limitMM = pass limit (RMS of the dot errors). results = saved checks, last 50:
     // dots { date, time, regStamp, n, rmsMM, meanMM, maxMM, worstDot, pass, limitMM, errMM[7], shiftMM, turnDeg, driftWarn }
     // or pivot { date, time, savedRmsMM, savedMaxMM, newRmsMM, movedMM, swingDeg, pass }
