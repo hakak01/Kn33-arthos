@@ -12,6 +12,8 @@
 // red, buzz and warnings when a controller is lost; raw data for calibration / registration / checks only while trusted).
 // Probe phase 4: js/contact.js checks the probe (tip, hook, shaft) and the scope sheath against the atlas bone, cartilage
 // and menisci: buzz on touch, cartilage-scuff count + monitor flash (Probe tab -> "Contact + scuffs…").
+// Probe phase 5: the probe hook is drawn in the scope picture (metal, true scale, js/probe.js), pushes soft tissue aside
+// (js/soft.js), and the atlas menisci dent / lift under it (js/dent.js).
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
@@ -34,8 +36,9 @@ import { Tour } from './tour.js';
 import { Speed } from './perf.js';
 import { Checker, checkSummary } from './check.js';
 import { Contact } from './contact.js';
+import { Dent } from './dent.js';
 
-const APP_VERSION = 'v16.0 · probe contact, buzz + cartilage scuffs';
+const APP_VERSION = 'v17.0 · probe hook in the scope view, meniscus dents + lifts';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -219,6 +222,10 @@ const contact = new Contact({
   rod, scopeOK: () => rodMount.visible && !rodTrack.frozen,
   haptic: (role, k, ms) => xr.pulse(role, k, ms),
 });
+// probe phase 5: meniscus dents + lifts under the drawn probe; the probe in the scope picture pushes soft tissue
+const probeLive = () => S.settings.probe.on && probeMount.visible && !probeTrack.frozen;
+const dent = new Dent({ parts, probe, probeOK: probeLive, toScan: () => pcheck.toScan() });
+scope.probePoints = () => (probeLive() && S.settings.probe.inScope ? probe.pointsWorld() : null);
 const probeTab = () => ['probe', 'probeAdj', 'probeCheck', 'probeContact'].includes(menu.tab());
 xr.onLeftTrigger = () => {
   if (calib.isRecording() || reg.isBusy()) return;
@@ -364,7 +371,7 @@ function updateScopeInfo() {
   scope.warn = [...pw, ...(!(c.use && c.hasTip) ? ['Rod not', 'calibrated'] : !reg.T ? ['Knee not', 'registered'] : check.warning())];
   scope.boneMM = reg.T && reg.tipNow ? reg.tipNow.mm : null;
   scope.tourLines = tour.monitorLines();
-  scope.contactLines = contact.monitorLines();
+  scope.contactLines = [...contact.monitorLines(), ...(dent.text() ? [dent.text().replace(/^(\w+) meniscus/, (m, a) => a.slice(0, 3) + '. meniscus')] : [])];
   if (contact.flash) scope.warn.unshift(contact.flash);
   scope.drawInfo();
 }
@@ -372,7 +379,7 @@ function updateScopeInfo() {
 // ---------- headset panel (5 tabs, js/menu.js) ----------
 let panelDirty = false;
 const menu = makeMenu({
-  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact,
+  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent,
   exit: () => xr.exit(),
   resetRod: () => resetRod(),
   toggleKnee: () => toggleKneeMR(),
@@ -624,7 +631,7 @@ function refreshDebug() {
   debug.set('speed', speed.text());
   debug.set('tour', `Tour ${tour.state}${tour.state === 'run' ? ` · stop ${tour.i + 1}/9 · ${tour.whyText()}` : ''} · ${S.settings.tour.results.length} saved`);
   const cs = S.settings.contact, cl = contact.live;
-  debug.set('contact', !cs.on ? 'Contact OFF' : `Contact: tip ${cl ? cl.tip.gapMM.toFixed(1) : '—'} · shaft ${cl ? cl.shaft.gapMM.toFixed(1) : '—'} mm · scuffs ${contact.total()}`);
+  debug.set('contact', !cs.on ? 'Contact OFF' : `Contact: tip ${cl ? cl.tip.gapMM.toFixed(1) : '—'} · shaft ${cl ? cl.shaft.gapMM.toFixed(1) : '—'} mm · scuffs ${contact.total()}` + (dent.text() ? ` · ${dent.text()}` : ''));
   debug.set('ver', `${APP_VERSION} · ${inMR ? 'MR' : '3D viewer'}`);
   debug.show();
   if (panel.mesh.visible) panelDirty = true;
@@ -700,6 +707,8 @@ async function start() {
       if (grab) dragMonitor();
       else if (placeFrames === 0 && S.settings.scope.monitor.rel === 'knee') loadMonitor(); // follows the knee anchor
       const t0 = performance.now();
+      scope.followKnee();
+      dent.update(dt);                // probe phase 5: meniscus dent / lift under the probe (before the scope picture)
       scope.render(dt);               // the arthroscope picture, before the headset view
       speed.addCPU('scope', performance.now() - t0);
       tour.update(dt);                // tour: is the current stop centred? hits, path (Phase 6)
@@ -726,6 +735,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, contact, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, contact, dent, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };

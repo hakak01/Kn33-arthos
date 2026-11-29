@@ -59,7 +59,12 @@ scuffs, pulseFor) + js/contact.js Contact (main.js `contact`; drawn probe + scop
 via parts.cartilageDist = BVH on atlas cartilage meshes; buzz; scuffs = shaft on cartilage / fast tip drag / scope sheath on
 cartilage; monitor scope.contactLines + 'CARTILAGE SCUFF' flash; page 'probeContact'; settings.contact { on, buzz, touchMM,
 scope }; tour result `scuffs`). Tests: tests/contact.test.mjs, tests/contact.test.cjs.
-Next: 5 hook in scope view + meniscus dents, 6 triangulation metrics. Shaver later.
+Phase 5 BUILT v17.0: probe.js scope copy (metal, SCOPE_LAYER, true scale; settings.probe.inScope; hidden when frozen);
+soft.js probe push (uPA/uPB/uPR/uPW, scope.probePoints -> probeScan); js/dentmath.js DentTracker (dent from above, lift from
+below; plain) + js/dent.js (meniscus shader patch via scopeLook `before`, `_free` attribute, main.js `dent`, update before
+scope.render; settings.contact.dent; Contact page "In scope" / "Dents"; monitor "Med. meniscus: dent x mm").
+Tests: tests/dent.test.mjs, tests/hook.test.cjs.
+Next: 6 triangulation metrics. Shaver later.
 "left"/"right" in code are ROLES: xr.left = probe/pointer hand, xr.right = scope hand (settings.hands.swap exchanges them).
 js/probe.js (model, settings.probe, pointsWorld), js/probemath.js (hook geometry, effective), tab "Probe" (11 tabs). Tests: tests/probe.test.mjs, tests/probe.test.cjs.
 
@@ -165,7 +170,10 @@ js/probe.js (model, settings.probe, pointsWorld), js/probemath.js (hook geometry
   Probe: `node tests/probe.test.mjs` (hook maths, phase 2 spots/grade/tip shift); `tests/probe.test.cjs <dir> <url>`
   (calibration, Adjust, 2 touches, swap); `tests/probecheck.test.cjs <dir> <url>` (landmark check: PASS, knee moved =
   registration, probe tip off = probe + Apply tip shift; probecheck-*.png). Phase 4: `node tests/contact.test.mjs`,
-  `tests/contact.test.cjs <dir> <url>` (tissue, touch + buzz, shaft / drag / scope scuffs, switches, tour; contact-*.png). Packages: three-0.176.0, three-mesh-bvh-0.9.1, iwer-2.8.0.
+  `tests/contact.test.cjs <dir> <url>` (tissue, touch + buzz, shaft / drag / scope scuffs, switches, tour; contact-*.png).
+  Phase 5: `node tests/dent.test.mjs`, `tests/hook.test.cjs <dir> <url>` (scope ON, 0° lens: hook in the picture, soft push,
+  dent, lift, switches, frozen; hook-*.png; the emulator is ~2 fps with the scope on: glitch jumps must be metres).
+  Packages: three-0.176.0, three-mesh-bvh-0.9.1, iwer-2.8.0.
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).

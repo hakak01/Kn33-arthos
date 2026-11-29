@@ -15,6 +15,7 @@
 // Phase 4: the atlas parts get wet tissue looks (js/optics.js): cartilage, bone, menisci (circumferential fibres),
 // ACL/PCL (longitudinal fibres, sheath vessels); every scope material gets the tip-light fall-off and saline haze.
 // Phase 5: setLook() applies settings.look (tuned on tune.html): colours, shine, detail, fall-off, haze colour.
+// Probe phase 5: the atlas menisci dent / lift under the probe (js/dent.js shader patch + `_free` vertex attribute).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -23,6 +24,8 @@ import { SCOPE_LAYER } from './scope.js';
 import { loadSDF } from './sdf.js';
 import { Soft, SOFT_KEYS, SOFT_SHORT } from './soft.js';
 import { scopeLook, wetMaterial, mainAxis, applyLook, vesselTexture } from './optics.js';
+import { dentUniforms, dentBefore } from './dent.js';
+import { freeOfVertices } from './dentmath.js';
 
 const BASE = 'models/parts/';
 const ATLAS = 'models/atlas/';
@@ -79,6 +82,14 @@ export class Parts {
     return d;
   }
 
+  /** Probe phase 5: signed distance (m) to ONE meniscus (key), through its trace warp like menDist. Infinity without it. */
+  menDistKey(key, x, y, z) {
+    const m = MEN_FIELDS.find(f => f[1] === key), F = this.sdf ? this.sdf.fields : {};
+    if (!m || !F[m[0]]) return Infinity;
+    const w = this.menWarp[key], q = w ? w.invert([x, y, z]) : [x, y, z];
+    return F[m[0]].dist(q[0], q[1], q[2]);
+  }
+
   /** Signed distance (m) to one atlas meniscus AS BUILT (no trace warp), scan frame; Infinity without its field. */
   menDistBuilt(key, p) {
     const F = this.atlasSdf && this.atlasSdf.fields[MEN_FIELDS.find(m => m[1] === key)[0]];
@@ -129,6 +140,7 @@ export class Parts {
       geo.computeVertexNormals();
       const mat = this.atlasLook(p.key, geo, man);
       const mesh = new THREE.Mesh(geo, mat);
+      if (mat.userData.dentU) mesh.userData.dentU = mat.userData.dentU;   // probe phase 5: meniscus dents
       if (p.hard) {                               // fail-safe: from inside bone/cartilage you see flat opaque bone colour
         const inside = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: INSIDE, side: THREE.BackSide }));
         inside.matrixAutoUpdate = false;
@@ -139,7 +151,12 @@ export class Parts {
       mesh.matrixAutoUpdate = false;
       this.atlasMeshes[p.key] = mesh;
       this.group.add(mesh);
-      if (p.key.endsWith('meniscus')) this.menBase[p.key] = geo.attributes.position.array.slice();
+      if (p.key.endsWith('meniscus')) {
+        this.menBase[p.key] = geo.attributes.position.array.slice();
+        // probe phase 5 (js/dent.js): how free each vertex is (inner edge 1 … outer rim 0) for dents and lifts
+        const f = man.menisci && man.menisci[p.key] && man.menisci[p.key].frame;
+        if (f) geo.setAttribute('_free', new THREE.BufferAttribute(freeOfVertices(geo.attributes.position.array, f.c, f.u), 1));
+      }
       if (p.key.includes('cartilage') && geo.computeBoundsTree) geo.computeBoundsTree();   // probe phase 4: cartilage or bone?
     }
     this.atlasSdf = await loadSDF(ATLAS + man.sdf.file).catch(err => { console.warn('atlas SDF not loaded', err); return null; });
@@ -155,8 +172,10 @@ export class Parts {
     if (key.includes('cartilage')) return scopeLook(wetMaterial('cartilage'), 'cartilage');
     if (key.endsWith('meniscus')) {
       const f = man.menisci && man.menisci[key] && man.menisci[key].frame;
-      return scopeLook(wetMaterial('meniscus'), 'meniscus', { uMenC: { value: new THREE.Vector3(...(f ? f.c : [0, 0, 0])) },
-        uMenU: { value: new THREE.Vector3(...(f ? f.u : man.up || [0, 1, 0])).normalize() } });
+      const U = dentUniforms(), mat = scopeLook(wetMaterial('meniscus'), 'meniscus', { uMenC: { value: new THREE.Vector3(...(f ? f.c : [0, 0, 0])) },
+        uMenU: { value: new THREE.Vector3(...(f ? f.u : man.up || [0, 1, 0])).normalize() } }, dentBefore(U));
+      mat.userData.dentU = U;
+      return mat;
     }
     if (key === 'acl' || key === 'pcl') {
       const { c, ax } = mainAxis(geo);

@@ -14,6 +14,7 @@
 //   Phase 4 (js/optics.js): wet clear coat, synovial villi + fat lobule bumps, light fall-off, saline haze.
 //   Phase 5 (setLook): synovium / fat pad / vessel colours from settings.look (the plica, mucosum and fronds keep their
 //   shade relative to the synovium).
+// - Probe phase 5: the probe (hook leg + shaft, radius 2 mm) pushes tissue away too (no spring-back trail).
 // - Red-out: soft_cavity.bin holds the joint cavity and the fat pad (2 mm grid). When the lens is beyond the synovial
 //   wall (in tissue) the scope picture turns pink, in the fat pad partly yellow (tissueAt(); the monitor mixes it in).
 import * as THREE from 'three';
@@ -29,6 +30,7 @@ const N = 8;                  // scope places in the shader: now + 7 past
 const STEP_M = 0.0025;        // a past place every 2.5 mm the scope moves
 const SHAFT_M = 0.1;          // shaft length that pushes (lens -> back)
 const SWAY_M = 0.0006;        // floating sway of the fronds, 0.6 mm
+const PROBE_PUSH_M = 0.002;   // probe phase 5: the probe (3 mm shaft) pushes tissue 2 mm away from its centre line
 const TEX_M = 0.024;          // the vessel / lobule picture covers 24 × 24 mm (js/optics.js vesselTexture)
 const PERP = new THREE.Vector3(0.31, 0.72, 0.62).normalize();
 const SYN0 = new THREE.Color('#c97a70');   // synovium colour as built (soft.json); other parts keep their ratio to it
@@ -40,16 +42,27 @@ uniform vec3 uA[${N}];
 uniform vec3 uB[${N}];
 uniform float uW[${N}];
 uniform float uR, uTime, uSway;
+uniform vec3 uPA[2];                            // probe phase 5: the probe (hook leg, shaft) pushes too
+uniform vec3 uPB[2];
+uniform float uPR, uPW;
 varying vec3 vRest;
 varying vec3 vRestN;
 varying float vFat;
-vec3 segPush(vec3 p, vec3 a, vec3 b) {          // push away from the scope line a-b
+vec3 segPushR(vec3 p, vec3 a, vec3 b, float R) {   // push away from the line a-b (instrument radius R)
   vec3 ab = b - a;
   float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-12), 0.0, 1.0);
   vec3 d = p - (a + ab * t);
   float L = length(d);
   vec3 n = L > 1e-7 ? d / L : normalize(cross(ab, vec3(0.31, 0.72, 0.62)));
-  return n * (uR * exp(-L / (1.6 * uR)));
+  return n * (R * exp(-L / (1.6 * R)));
+}
+vec3 segPush(vec3 p, vec3 a, vec3 b) { return segPushR(p, a, b, uR); }   // the scope
+vec3 outOf(vec3 q, vec3 a, vec3 b, float need) {  // move q out of the line a-b to at least need
+  vec3 ab = b - a;
+  float t = clamp(dot(q - a, ab) / max(dot(ab, ab), 1e-12), 0.0, 1.0);
+  vec3 c = a + ab * t, d = q - c;
+  float L = length(d);
+  return L < need ? c + (L > 1e-7 ? d / L : normalize(cross(ab, vec3(0.31, 0.72, 0.62)))) * need : q;
 }
 vec3 softMove(vec3 p) {
   float fr = _soft.x;
@@ -61,16 +74,16 @@ vec3 softMove(vec3 p) {
     float l = dot(v, v);
     if (l > bl) { bl = l; best = v; }
   }
+  if (uPW > 0.0) for (int i = 0; i < 2; i++) {    // the probe (no spring-back trail: it is thin)
+    vec3 v = segPushR(p, uPA[i], uPB[i], uPR);
+    float l = dot(v, v);
+    if (l > bl) { bl = l; best = v; }
+  }
   vec3 q = p + best * fr;
   float ph = _soft.z * 6.2832;
   q += (_soft.w * fr * uSway) * vec3(sin(uTime * 1.3 + ph), sin(uTime * 1.1 + ph * 1.7), cos(uTime * 0.9 + ph * 2.3));
-  if (uW[0] > 0.0) {                              // never inside the scope as it is now
-    vec3 ab = uB[0] - uA[0];
-    float t = clamp(dot(q - uA[0], ab) / max(dot(ab, ab), 1e-12), 0.0, 1.0);
-    vec3 c = uA[0] + ab * t, d = q - c;
-    float L = length(d), need = uR * fr;
-    if (L < need) q = c + (L > 1e-7 ? d / L : normalize(cross(ab, vec3(0.31, 0.72, 0.62)))) * need;
-  }
+  if (uW[0] > 0.0) q = outOf(q, uA[0], uB[0], uR * fr);   // never inside the scope as it is now
+  if (uPW > 0.0) { q = outOf(q, uPA[0], uPB[0], uPR * fr); q = outOf(q, uPA[1], uPB[1], uPR * fr); }   // nor the probe
   return q;
 }`;
 const VERT_NORMAL = /* glsl */`
@@ -120,8 +133,15 @@ export function softMoveJS(p, soft, U) {
     const s = seg(p, A[i], B[i]), v = s.n.multiplyScalar(R * Math.exp(-s.L / (1.6 * R)) * W[i]);
     if (v.lengthSq() > bl) { bl = v.lengthSq(); best = v; }
   }
+  const PR = U.uPR.value;
+  if (U.uPW.value > 0) for (let i = 0; i < 2; i++) {
+    const s = seg(p, U.uPA.value[i], U.uPB.value[i]), v = s.n.multiplyScalar(PR * Math.exp(-s.L / (1.6 * PR)));
+    if (v.lengthSq() > bl) { bl = v.lengthSq(); best = v; }
+  }
   const q = p.clone().addScaledVector(best, fr);       // (the sway is left out: tests stop the clock)
-  if (W[0] > 0) { const s = seg(q, A[0], B[0]); if (s.L < R * fr) q.copy(s.c).addScaledVector(s.n, R * fr); }
+  const out = (a, b, need) => { const s = seg(q, a, b); if (s.L < need) q.copy(s.c).addScaledVector(s.n, need); };
+  if (W[0] > 0) out(A[0], B[0], R * fr);
+  if (U.uPW.value > 0) { out(U.uPA.value[0], U.uPB.value[0], PR * fr); out(U.uPA.value[1], U.uPB.value[1], PR * fr); }
   return q;
 }
 
@@ -140,6 +160,8 @@ export class Soft {
       uB: { value: Array.from({ length: N }, () => new THREE.Vector3()) },
       uW: { value: new Float32Array(N) },
       uR: { value: 0.003 }, uTime: { value: 0 }, uSway: { value: SWAY_M },
+      uPA: { value: [new THREE.Vector3(), new THREE.Vector3()] }, uPB: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+      uPR: { value: PROBE_PUSH_M }, uPW: { value: 0 },
       uTex: { value: null }, uTexScale: { value: 1 / TEX_M }, uVes: { value: new THREE.Color('#7a1a1c') },
     };
   }
@@ -196,12 +218,18 @@ export class Soft {
   /**
    * Each frame, before the scope renders. lens = scope lens (scan frame, metres, [x,y,z]) or null (no scope);
    * dir = unit direction of the scope (toward the tip), scan frame.
+   * probe = { tip, corner, base } of the probe hook (scan frame, [x,y,z]) or null (probe phase 5: it pushes tissue too).
    */
-  update(dt, lens, dir) {
+  update(dt, lens, dir, probe = null) {
     const s = settings.soft, U = this.U;
     this.time = performance.now() / 1000;   // real seconds (the spring back keeps its pace if frames drop)
     U.uTime.value = s.sway ? this.time : 0;
     U.uR.value = s.pushMM / 1000;
+    U.uPW.value = probe && s.on ? 1 : 0;
+    if (probe) {
+      U.uPA.value[0].fromArray(probe.tip); U.uPB.value[0].fromArray(probe.corner);       // hook leg
+      U.uPA.value[1].fromArray(probe.corner); U.uPB.value[1].fromArray(probe.base);      // shaft
+    }
     const W = U.uW.value;
     if (!lens || !s.on) { this.trail.length = 0; W.fill(0); return; }
     const a = new THREE.Vector3(...lens), b = a.clone().addScaledVector(new THREE.Vector3(...dir), -SHAFT_M);
