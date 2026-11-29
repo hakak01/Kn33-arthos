@@ -106,11 +106,13 @@
         <button id="btnClearCal">Clear calibration</button>
         <button id="btnExport">Export JSON</button>
         <button id="btnImport">Import JSON</button>
+        <button onclick="location.href='tune.html'">Tune the scope look</button>
         <input id="fileImport" type="file" accept=".json,application/json" hidden>
       </div>
       <p class="hint">Saved automatically in this browser. Export/Import JSON saves or loads the calibration,
         smoothing and slider settings together (e.g. to keep a backup, or move them between phone and Quest).
-        In the headset all of this is on the floating panel.</p>
+        In the headset all of this is on the floating panel. Import JSON also loads a scope look preset saved on the
+        tune page (only the look changes). "Tune the scope look" opens the desktop tune page (mouse, no headset).</p>
     </details>
     <pre id="debug"></pre>
   </section>

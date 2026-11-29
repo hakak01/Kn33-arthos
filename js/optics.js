@@ -8,6 +8,8 @@
 //     'soft' (synovium villi, fat pad lobules: colour from js/soft.js); 'plain' (scan parts: fall-off + haze only).
 // - wetMaterial(): MeshPhysicalMaterial with a clear coat = the wet film (tight highlights from the tip light).
 // - Saline: floating particles around the lens (GPU, wrap around the camera) and now and then small rising bubbles.
+// - Phase 5 (js/look.js, tune.html): applyLook() sets tissue colours, shine, detail strength, light fall-off power
+//   and haze colour from settings.look.
 // - Meter: auto-exposure. The scope picture is shrunk to 32×32 on the GPU and read back without stalling
 //   (readRenderTargetPixelsAsync); js/scope.js turns the light up/down to keep the centre-weighted mean steady.
 // Code in metres; the user sees mm.
@@ -23,6 +25,9 @@ export const OPT_U = {
   uHaze: { value: 0.4 },                // saline haze strength 0..1
   uHazeCol: { value: new THREE.Color(1.0, 0.62, 0.42) },   // warm, slightly blood-tinged
   uLightK: { value: 1 },                // light power × exposure gain (1 = normal), for the haze veil
+  uFallExp: { value: 2 },               // Phase 5: light fall-off power (2 = inverse square)
+  uDetail: { value: 1 },                // Phase 5: tissue detail strength (fibres, villi, bumps), 1 = as built
+  uFill: { value: 0 },                  // Phase 5: fill light = tip light bounced around the joint (0..1 of the direct light)
   uVesTex: { value: null },             // vessel texture (vesselTexture())
   uVesScale: { value: 1 / TEX_M },
 };
@@ -39,7 +44,7 @@ export const LOOKS = {
 
 // ---------- GLSL ----------
 const FRAG_HEAD = /* glsl */`
-uniform float uHaze, uLightK;
+uniform float uHaze, uLightK, uDetail, uFill;
 uniform vec3 uHazeCol;
 uniform sampler2D uVesTex;
 uniform float uVesScale;
@@ -108,12 +113,12 @@ void scopeDetail(out vec3 c, out float h, out float rm) {
 #endif
 }`;
 
-/** The light fall-off for scope materials: inverse square around D0 (three.js' own is clamped below 100 mm). */
+/** The light fall-off for scope materials: (D0 / d)^uFallExp, 2 = inverse square (three.js' own is clamped below 100 mm). */
 function falloffChunk() {
   const old = 'float distanceFalloff = 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );';
   const src = THREE.ShaderChunk.lights_pars_begin;
   if (!src.includes(old)) { console.warn('optics: light fall-off line not found (three.js changed)'); return src; }
-  return src.replace(old, `float distanceFalloff = uScope > 0.5 ? ${(D0_M * D0_M).toExponential(4)} / max( lightDistance * lightDistance, ${(DMIN_M * DMIN_M).toExponential(4)} )
+  return src.replace(old, `float distanceFalloff = uScope > 0.5 ? pow( ${D0_M.toFixed(4)} / max( lightDistance, ${DMIN_M.toFixed(4)} ), uFallExp )
     : 1.0 / max( pow( lightDistance, decayExponent ), 0.01 );`);
 }
 
@@ -131,24 +136,27 @@ export function scopeLook(mat, kind, own = {}, before = null) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vObj;\nvarying vec3 vObjN;')
       .replace('#include <project_vertex>', 'vObj = position; vObjN = normal;\n#include <project_vertex>');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uScope;')
+      .replace('#include <common>', '#include <common>\nuniform float uScope, uFallExp;')
       // after all other declarations (js/soft.js adds vFat etc. after <common>)
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\n#define SCOPE_KIND ${id}\n${decl}\n${FRAG_HEAD}`)
       .replace('#include <lights_pars_begin>', falloffChunk())
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         if (uScope > 0.5) {                     // saline: light lost with depth + faint warm veil from the tip light
           float dz = length(vViewPosition);
-          vec3 cc = gl_FragColor.rgb * mix(1.0, exp(-dz / 0.06), uHaze)
+          // fill: the tip light bounced off the white joint surfaces lights every side a little (same fall-off, no shine)
+          vec3 lit = gl_FragColor.rgb + diffuseColor.rgb * (uFill * ${(0.6 / Math.PI).toFixed(4)} * uLightK * pow(${D0_M.toFixed(4)} / max(dz, ${DMIN_M.toFixed(4)}), uFallExp));
+          vec3 cc = lit * mix(1.0, exp(-dz / 0.06), uHaze)
             + uHazeCol * (uLightK * uHaze * 0.05 * (1.0 - exp(-dz / 0.01)));
           // camera highlight roll-off ("knee"): above 0.6 brightness is compressed instead of clipped
           gl_FragColor.rgb = mix(cc, 0.6 + 0.4 * (1.0 - exp(-(cc - 0.6) / 0.4)), step(0.6, cc));
         }`);
     if (!id) return;                            // 'plain': fall-off + haze only
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 sdC; float sdH, sdR;\nscopeDetail(sdC, sdH, sdR);\ndiffuseColor.rgb *= sdC;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 sdC; float sdH, sdR;\nscopeDetail(sdC, sdH, sdR);\n' +
+        'sdC = max(mix(vec3(1.0), sdC, uDetail), vec3(0.0)); sdH *= uDetail; sdR = max(mix(1.0, sdR, uDetail), 0.05);\ndiffuseColor.rgb *= sdC;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * sdR, 0.03, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = scopeBump(normal, -vViewPosition, sdH);')
-      .replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\nclearcoatNormal = normalize(mix(clearcoatNormal, normal, 0.6));');
+      .replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\n#ifdef USE_CLEARCOAT\nclearcoatNormal = normalize(mix(clearcoatNormal, normal, 0.6));\n#endif');   // no clear coat (dry): no line
   };
   mat.customProgramCacheKey = () => `scope-look-${kind}${before ? '-pre' : ''}`;
   mat.userData.look = kind;
@@ -162,13 +170,28 @@ export function wetMaterial(kind, opts = {}) {
     clearcoat: L.cc ?? 1, clearcoatRoughness: L.ccR, side: opts.side ?? THREE.FrontSide });
 }
 
-/** Wet look on/off for every scope material (clear coat 0 = dry). */
-export function setWet(materials, on) {
+/** Wet look on/off for every scope material (clear coat 0 = dry), with the default shine. */
+export function setWet(materials, on) { applyLook(materials, null, on); }
+
+/**
+ * Phase 5: the tuned look (settings.look, js/look.js) on the scope materials: tissue colour (cartilage, bone, meniscus,
+ * ligament; soft tissue colours are set by js/soft.js), wet film strength, highlight size, roughness; and for all scope
+ * materials: detail strength, light fall-off power, haze colour. look = null: as built (v9.0).
+ */
+export function applyLook(materials, look, wet = true) {
+  const film = look ? look.filmPct / 100 : 1, spot = look ? look.spotPct / 100 : 1, rough = look ? look.roughPct / 100 : 1;
   for (const m of materials) {
-    if (!m.isMeshPhysicalMaterial || !LOOKS[m.userData.look]) continue;
-    const L = LOOKS[m.userData.look];
-    m.clearcoat = on ? (L.cc ?? 1) : 0;
+    const kind = m.userData.look, L = LOOKS[kind];
+    if (!m.isMeshPhysicalMaterial || !L || !L.id) continue;
+    if (kind !== 'soft') m.color.set(look && look[kind] ? look[kind] : L.color);
+    m.clearcoat = wet ? Math.min(1, (L.cc ?? 1) * film) : 0;
+    m.clearcoatRoughness = Math.min(1, Math.max(0.01, L.ccR * spot));
+    m.roughness = Math.min(1, Math.max(0.03, L.roughness * rough));
   }
+  OPT_U.uFallExp.value = look ? look.falloff : 2;
+  OPT_U.uDetail.value = look ? look.detailPct / 100 : 1;
+  OPT_U.uFill.value = look ? look.fillPct / 100 : 0;
+  OPT_U.uHazeCol.value.set(look ? look.haze : '#ffcead');
 }
 
 /** Main axis (unit) and centre of a geometry's points (power iteration on the covariance), scan frame. */

@@ -4,7 +4,8 @@
 // smoothed by a One Euro filter; registration of the scan to the real knee (js/registration.js); a 7-tab panel;
 // the arthroscope view (30° lens at the rod tip) on a virtual OR monitor (js/scope.js), which never enters bone
 // (Phase 1 stop rule: joint SDF, js/sdf.js, built by tools/parts/sdf.mjs). Phase 2: atlas knee (Open Knee(s)) fitted
-// to the Sawbones (tools/parts/atlas.mjs -> models/atlas), meniscus trace (js/meniscus.js).
+// to the Sawbones (tools/parts/atlas.mjs -> models/atlas), meniscus trace (js/meniscus.js). Phase 5: the scope look
+// (settings.look) is tuned on tune.html (js/tune.js) against the user's screenshots; Import JSON also loads a look preset.
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
@@ -21,7 +22,7 @@ import { Scope, postClock } from './scope.js';
 import { Parts } from './parts.js';
 import { MeniscusTrace } from './meniscus.js';
 
-const APP_VERSION = 'v9.0 · Phase 4 scope optics';
+const APP_VERSION = 'v10.0 · Phase 5 look tuning';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -343,10 +344,15 @@ $('btnImport').onclick = () => $('fileImport').click();
 $('fileImport').onchange = async e => {
   const f = e.target.files[0];
   if (!f) return;
-  try { await S.importJSON(f); rodSource = 'imported'; calib.reset(); reg.reset(); men.refit(); status('Settings imported.'); } catch (err) { status('Import failed: ' + err.message); }
+  try {
+    const d = await S.importJSON(f);
+    if (d && d.kind === 'knee-scope-look') { status(`Scope look "${S.settings.look.name}" imported (calibration unchanged).`); e.target.value = ''; return; }
+    rodSource = 'imported'; calib.reset(); reg.reset(); men.refit(); status('Settings imported.');
+  } catch (err) { status('Import failed: ' + err.message); }
   e.target.value = '';
 };
 
+window.addEventListener('pagehide', () => S.save());   // a change just before closing the page is not lost
 S.onChange(() => {
   rod.apply();
   scope.applySettings();

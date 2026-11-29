@@ -14,6 +14,7 @@
 // ligamentum mucosum, fronds. It bends away from the scope; in the ATLAS view it replaces the scanned capsule + fat pad.
 // Phase 4: the atlas parts get wet tissue looks (js/optics.js): cartilage, bone, menisci (circumferential fibres),
 // ACL/PCL (longitudinal fibres, sheath vessels); every scope material gets the tip-light fall-off and saline haze.
+// Phase 5: setLook() applies settings.look (tuned on tune.html): colours, shine, detail, fall-off, haze colour.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -21,7 +22,7 @@ import { settings } from './settings.js';
 import { SCOPE_LAYER } from './scope.js';
 import { loadSDF } from './sdf.js';
 import { Soft, SOFT_KEYS, SOFT_SHORT } from './soft.js';
-import { scopeLook, wetMaterial, mainAxis, setWet, vesselTexture } from './optics.js';
+import { scopeLook, wetMaterial, mainAxis, applyLook, vesselTexture } from './optics.js';
 
 const BASE = 'models/parts/';
 const ATLAS = 'models/atlas/';
@@ -150,8 +151,10 @@ export class Parts {
     return [...Object.values(this.atlasMeshes), ...Object.values(this.soft.meshes)].map(m => m.material);
   }
 
-  /** Wet look on/off (clear coat). */
-  setWet(on) { setWet(this.scopeMaterials(), on); }
+  /** Wet look on/off (clear coat) + the tuned look (settings.look, Phase 5). */
+  setWet(on) { applyLook(this.scopeMaterials(), settings.look, on); this.soft.setLook(settings.look); }
+  /** Apply settings.look + settings.optics.wet. */
+  setLook() { this.setWet(settings.optics.wet); }
 
   /** Re-shape an atlas meniscus with a trace warp (js/menwarp.js), or back to as built (warp = null). */
   setMeniscusWarp(key, warp) {
