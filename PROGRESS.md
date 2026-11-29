@@ -2,7 +2,7 @@
 
 **Status (29 Nov 2026, end of session): v17.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 5: the hook in the scope
 picture at true scale, meniscus dents and lifts, the probe pushes soft tissue aside). Pull request #13 (v16.0) is MERGED,
-so v16.0 is on GitHub Pages; v17.0 goes live when a new pull request with this branch is merged to main.
+so v16.0 is on GitHub Pages; v17.0 is in pull request #14 (https://github.com/hakak01/Kn33-arthos/pull/14), open: it goes live when merged to main.
 All container tests pass (see the Phase 5 section).
 Next: Quest test of v13.2–v17.0, then probe phase 6 (triangulation metrics panel).
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
