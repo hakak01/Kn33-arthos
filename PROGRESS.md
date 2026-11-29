@@ -70,7 +70,9 @@ same clock position and 60 % out (= 30°) as the app says (3 spots), and the 4th
 "behind soft tissue"; tip 4 mm inside the condyle = "behind bone"; out of view → loss, found again, not-seen path 35 mm;
 monitor hint; the whole drill with all 5 targets seen + touched; A = skip; Stop; results on the panel, monitor and page
 box; buttons; reload keeps them: all pass. Pictures tri-*.png.
-Older tests after this change: OLDER_TESTS
+Older tests after this change all pass: Node calibmath, regmath, probe, check, tour, sdf, look, atlas, parts, soft,
+track, contact, dent; browser mr, probe, probecheck, contact, hook, tour, scope. (contact.test.cjs was changed: the
+Probe tab button is now "Contact (n)…".)
 Real Quest 3: NOT yet tested.
 
 **What to do on the Quest (short)**
