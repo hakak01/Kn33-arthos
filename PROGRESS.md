@@ -47,7 +47,8 @@ and registration live there).
   ≥ 3.00 mm from its centre line, touched vertex moved 3.00 mm, pink red-out 0.84. Spring back (set to 1.5 s for the slow
   emulator): 1.73 mm right after pulling back, 0.25 mm 6 s later. Push 5 mm, sway off, soft tissue off/on, reload.
   Scope pictures (soft-*.png) checked by eye.
-- tests/atlas.test.cjs updated (19 parts in the list); all other tests: see "Next step" / below.
+- tests/atlas.test.cjs updated (19 parts in the list). All tests pass: mr, reg, scope, parts, atlas, soft, label
+  (browser) and calibmath, regmath, sdf, parts, atlas, soft (Node).
 - Real Quest 3: NOT yet tested. Speed on the Quest unknown (the vertex shader does 24 line checks per vertex for
   ~23 000 vertices; only in the scope view).
 
