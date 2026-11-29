@@ -36,6 +36,8 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await loaded();
+  // Phase 6: the emulator runs ~10 fps, so Auto speed would shrink the scope picture: off for the older tests
+  await page.evaluate(() => { __app.settings.perf.auto = false; __app.S.changed(); __app.S.save(); });
 
   // ---------- loaded, replaces the scanned capsule + fat pad in the ATLAS view ----------
   const L = await page.evaluate(() => {

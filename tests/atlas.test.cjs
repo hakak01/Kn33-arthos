@@ -36,6 +36,8 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await loaded();
+  // Phase 6: the emulator runs ~10 fps, so Auto speed would shrink the scope picture: off for the older tests
+  await page.evaluate(() => { __app.settings.perf.auto = false; __app.S.changed(); __app.S.save(); });
   // ---------- atlas loaded, replaces the scanned bones in the ATLAS view ----------
   const A = await page.evaluate(() => {
     const p = __app.parts, m = p.atlas;
@@ -48,10 +50,10 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   console.log(`   page: ${A.page}`);
   ok(A.n === 11 && A.parts === 11 && A.tris < 250000, `atlas: ${A.n} parts, ${A.tris} triangles (< 250 000), Draco GLB decoded`);
   ok(A.on && A.sdfIsAtlas && ['bones', 'patella', 'meniscus_m', 'meniscus_l'].every(k => A.fields.includes(k)), 'ATLAS view is the default; the stop rule uses the atlas SDF (bones, patella, each meniscus)');
-  ok(Object.values(A.masks).every(m => m === 16) && ['femur', 'tibia', 'patella', 'medial_meniscus', 'acl'].every(k => A.scanMasks[k] === 0) && A.scanMasks.mcl === 16,
-    'the scope sees the atlas parts; scanned bones/menisci/ACL hidden, scanned MCL still shown');
-  // Phase 3: the soft tissue replaces the scanned capsule + fat pad (11 atlas + 4 scan-only + 4 soft = 19)
-  ok(A.list.length === 19 && A.list.includes('femoral_cartilage') && A.list.includes('synovium') && !A.list.includes('fat_pad') && A.list.includes('fibula'), `Parts tab lists ${A.list.length} parts (atlas + scan-only + soft tissue)`);
+  ok(Object.values(A.masks).every(m => m === 16) && ['femur', 'tibia', 'patella', 'medial_meniscus', 'acl', 'mcl', 'lcl'].every(k => A.scanMasks[k] === 0) && A.scanMasks.fibula === 16,
+    'the scope sees the atlas parts; scanned bones/menisci/ACL hidden, MCL + LCL hidden (outside the joint wall, Phase 6), fibula still shown');
+  // Phase 3: the soft tissue replaces the scanned capsule + fat pad, Phase 6 also MCL + LCL (11 atlas + 2 scan-only + 4 soft = 17)
+  ok(A.list.length === 17 && A.list.includes('femoral_cartilage') && A.list.includes('synovium') && !A.list.includes('fat_pad') && A.list.includes('fibula'), `Parts tab lists ${A.list.length} parts (atlas + scan-only + soft tissue)`);
   ok(A.corner === 'Atlas', `monitor corner says "${A.corner}"`);
   const f = A.fit;
   console.log(`   fit (median, mm): femur ${f.femur.after.medMM}, tibia ${f.tibia.after.medMM}, patella ${f.patella.after.medMM}; size ×${f.femur.scale} / ×${f.tibia.scale}`);

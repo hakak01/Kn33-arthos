@@ -41,6 +41,8 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 
   await page.goto(PAGE);
   await loaded();
+  // Phase 6: the emulator runs ~10 fps, so Auto speed would shrink the scope picture: off for the older tests
+  await page.evaluate(() => { __app.settings.perf.auto = false; __app.S.changed(); __app.S.save(); });
   // Phase 1 checks use the SCANNED parts (Phase 2's atlas view is tested in tests/atlas.test.cjs)
   await page.waitForFunction(() => !!__app.parts.atlas, null, { timeout: 30000 }).catch(() => {});
   await page.evaluate(() => { __app.settings.parts.atlas = false; __app.S.changed(); });

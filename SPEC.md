@@ -174,10 +174,20 @@ fill 35 %): "SD camera, olive" warm 40 green 52 sat 150 contrast 70 light 80; "S
 sat 140 contrast 55 light 145; "HD camera, pink" warm −32 pink 39 sat 150 contrast 60 light 76. Default look = v9.0.
 Headset Optics tab shows "Look: <name>".
 
-### Phase 6 — Speed and test
+### Phase 6 — Speed and test: BUILT (v11.0)
 Hold 72 fps in the Quest 3 browser. Timed diagnostic tour of 9 landmarks reachable at 90° (patellofemoral joint,
 trochlea, notch with ACL, PCL, medial condyle and plateau, medial meniscus anterior and posterior horns, lateral
 compartment, lateral meniscus, popliteus hiatus), counting bone hits.
+- Speed (js/perf.js): ask the headset for 72 Hz; fps meter (2 s), worst frame, CPU ms of scope + headset view, GPU ms of
+  the scope picture where the browser allows it, triangles. Auto speed steps (scope picture only): 0 full, 1 ≤768 px,
+  2 512 px, 3 512 px 2× smoothing, 4 + picture every 2nd frame. Down below 92 % of the target (3 s settle), up after 10 s
+  at ≥98 % (wait 30 s, doubling, after a step proved slow). Step saved (settings.perf). Shader warm-up before MR
+  (scope.prewarm). Panel canvas only redrawn/uploaded when something on it changed.
+- Tour (js/tour.js, js/tourmath.js, panel tab "Tour"): 10 target points (MM horns = 2) on the atlas surfaces, found
+  offline from the atlas geometry (scan frame mm in STOPS); meniscus points follow the trace warp, the patella point the
+  patella sliders. Seen = within 12° of the view centre, 3–25 mm, line of sight clear of bone/menisci, lens not in soft
+  tissue, for 1 s (or 2 s). Fixed order; trigger = start, A = skip. Scores: time, real tip path mm, bone/cartilage hits
+  (tip < 0.5 mm, re-armed at 1.5 mm), missed. Results (last 50) in settings.tour.results; page button "Export tour results".
 
 ---
 
@@ -268,7 +278,7 @@ menisci, ACL, PCL).
 - Feedback: controller vibration, a colour flash on the monitor, a sound.
 - Done when: touching tissue gives feedback within 100 ms and FPS stays above 72.
 
-## Step 7 — Diagnostic tour tasks + scores (→ REALISM PLAN Phase 6)
+## Step 7 — Diagnostic tour tasks + scores (→ REALISM PLAN Phase 6: BUILT v11.0)
 - Task list: visualise structures in order (for example suprapatellar pouch, medial gutter, ACL, PCL, medial and lateral menisci, lateral gutter).
 - A structure counts as seen when it is in the view centre for 1 s at a set distance.
 - Scores: total time, camera (tip) path length in mm, number of tissue hits, tasks missed.

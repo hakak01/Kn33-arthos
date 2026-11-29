@@ -29,7 +29,9 @@ const ATLAS = 'models/atlas/';
 const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.176.0/examples/jsm/libs/draco/gltf/';   // same three version as the import map
 // scanned parts the atlas replaces (hidden in the ATLAS view); the others (tendon, MCL, LCL, capsule, fat pad, fibula) stay
 export const ATLAS_REPLACES = ['femur', 'tibia', 'patella', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl'];
-const SOFT_REPLACES = ['capsule', 'fat_pad'];   // scanned parts the Phase 3 soft tissue replaces (ATLAS view, when loaded)
+// scanned parts the Phase 3 soft tissue replaces (ATLAS view, when loaded). MCL + LCL lie outside the joint wall
+// (synovium): hidden too (Phase 6 tour: the scanned LCL poked into the view at the popliteus hiatus).
+const SOFT_REPLACES = ['capsule', 'fat_pad', 'mcl', 'lcl'];
 const SHORT = { femoral_cartilage: 'Fem cart', tibial_cartilage_m: 'Tib cart M', tibial_cartilage_l: 'Tib cart L', patellar_cartilage: 'Pat cart',
   medial_meniscus: 'Med menisc', lateral_meniscus: 'Lat menisc', femur: 'Femur', tibia: 'Tibia', patella: 'Patella', acl: 'ACL', pcl: 'PCL' };
 const MEN_FIELDS = [['meniscus_m', 'medial_meniscus'], ['meniscus_l', 'lateral_meniscus']];

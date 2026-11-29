@@ -34,13 +34,13 @@ Done: 1 skeleton + rod; 2 rod calibration; 3 landmarks + registration; 4 scope v
 - Phase 3 soft tissue that bends (synovium + pouch + fat pad, medial plica, lig. mucosum, fronds; red-out): BUILT v8.0.
 - Phase 4 scope optics (wet looks, tip light fall-off, auto-exposure, haze, particles/bubbles, lens, fringe, noise): BUILT v9.0.
 - Phase 5 desktop tune page + user screenshots (/reference-private, never committed): BUILT v10.0.
-- Phase 6 72 fps + timed 9-landmark diagnostic tour. Then step 8 accuracy check.
+- Phase 6 72 fps (auto speed) + timed 9-landmark diagnostic tour: BUILT v11.0. Next: real Quest test, then step 8 accuracy check.
 KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the real Sawbones / silicone menisci).
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
 - js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
-- js/menu.js: headset panel layout, 8 tabs (Calibrate, Register, Scope, Parts, Menisci, Optics, Smooth, Manual).
+- js/menu.js: headset panel layout, 9 tabs (Calib, Register, Scope, Parts, Menisci, Optics, Tour, Smooth, Manual).
 - js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor;
   near 0.5 mm, far 150 mm. Stop rule (updateTip): lens pulled back along the shaft to 0.5 mm outside bone/menisci
   (smoothed), joint envelope (soft push), "outside the joint"; debug overlay on the monitor.
@@ -95,6 +95,18 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
   only; main page Import JSON accepts it, calibration untouched). tune.html + js/tune.js: desktop tune page, fake rod on a
   mouse-driven mount (scan-frame pose), 5 VIEWS, monitor picture + overview by scissor in one canvas, screenshots in
   IndexedDB ('knee-tune-refs'), sliders, Match colours (4–5 steps), Save/Load preset. Settings also saved on pagehide.
+- Phase 6: js/perf.js Speed: asks 72 Hz (session.updateTargetFrameRate), fps (2 s window), worst frame, CPU ms (scope, view),
+  GPU ms (EXT_disjoint_timer_query_webgl2 if any), tris. Auto speed LEVELS (scope picture only, scope.applySettings reads
+  speed.caps()): 0 full, 1 ≤768 px, 2 512, 3 512 + 2× MSAA, 4 + picture every 2nd frame. Down < 92 % of hz (3 s settle),
+  up after 10 s ≥ 98 % (ban 30 s, doubling). settings.perf { auto, level, hz } (level saved quietly with S.save()).
+  scope.prewarm() = compileAsync of kneeWrap + saline with the scope light visible and scope.rt bound + one meter pass.
+  panel.js draw() skips redraw/upload when its key (all labels/states) is unchanged.
+  js/tourmath.js (plain): STOPS (9 stops, 10 points, scan frame mm, from the atlas geometry; follows patella / meniscus
+  warp), viewCheck (cone 12°, 3–25 mm, line of sight via stopDist, last 1.5 mm skipped), HitCounter (0.5 / 1.5 mm), clock.
+  js/tour.js Tour: state idle/run/done, update(dt) after scope.render (scope.tipScan, hardTipMM, lensScan, toScan),
+  hold holdS with 0.25 s grace, path (jumps > 30 mm ignored), results -> settings.tour.results (last 50; merge accepts
+  objects only for key 'results'), monitorLines() -> scope.tourLines (bottom left), marker sphere (scope layer).
+  Tour tab: trigger = start, A = skip. Page: "Diagnostic tour results" box + Export tour results.
 
 ## Testing
 - Container cannot reach jsDelivr: serve three + three-mesh-bvh from `npm pack` folders (`<dir>/pkgs/<name>-<version>/package`)
@@ -112,6 +124,10 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
   Phase 5: `node tests/look.test.mjs` (Node); `tests/tune.test.cjs <dir> <url>/tune.html` (no IWER; mouse, views, sliders,
   synthetic screenshot + match, presets, reload, main page uses the look; matches reference-private/*.jpg if present;
   writes tune-*.png). The tune page runs ~1 fps in the container: the test sets optics.res 512.
+  Phase 6: `node tests/tour.test.mjs` (Node: view check, hits, results saving, auto speed steps);
+  `tests/tour.test.cjs <dir> <url>` (stops on surfaces, warm-up, full tour with the rod driven to each point (0° lens),
+  hits, trigger/A, marker, auto speed on the slow emulator, export, reload; writes tour-*.png). Older browser tests switch
+  settings.perf.auto off after loading (the emulator's ~10 fps would make Auto speed shrink the picture).
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).

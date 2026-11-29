@@ -36,6 +36,8 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 
   await page.goto(PAGE);
   await loaded();
+  // Phase 6: the emulator runs ~10 fps, so Auto speed would shrink the scope picture: off for the older tests
+  await page.evaluate(() => { __app.settings.perf.auto = false; __app.S.changed(); __app.S.save(); });
 
   // ---------- 1. calibrated rod + registered knee (set directly) ----------
   await page.evaluate(() => {

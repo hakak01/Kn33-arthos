@@ -18,6 +18,9 @@
 //   edge and light sensor noise (more when the exposure gain is high). Scope picture 1024/768/512 px.
 // - Phase 5 camera colour (settings.look, js/look.js): white balance (warm/cool, green/pink), saturation, contrast,
 //   vignette strength, on the monitor picture. The tuned tissue colours/shine are applied by js/parts.js setLook().
+// - Phase 6 speed (js/perf.js): the picture size / smoothing / rate can be lowered by "Auto speed" (this.speed.caps());
+//   prewarm() compiles the scope shaders before MR (no stall on the first scope frame). The tour (js/tour.js) reads
+//   tipScan (real tip, scan frame) and hardTipMM (real tip to bone/cartilage) and puts its lines on the monitor.
 // Code in metres; the user sees mm and degrees.
 import * as THREE from 'three';
 import { settings } from './settings.js';
@@ -65,6 +68,10 @@ export class Scope {
     this.outside = false;     // the real tip is far outside the joint
     this.lensMM = this.tipMM = this.envMM = null;   // signed distances for the monitor / debug overlay
     this.lensScan = null; this.dirScan = null;     // lens + scope direction in the scan frame (Phase 3 soft tissue), or null
+    this.tipScan = null; this.hardTipMM = null;    // real tip in the scan frame + its distance to bone/cartilage (Phase 6 tour)
+    this.speed = null;        // Phase 6 auto speed (js/perf.js), set by main.js
+    this.tourLines = [];      // Phase 6 tour lines for the monitor (bottom left)
+    this.frameN = 0;          // frame counter (picture every 2nd frame at the lowest speed step)
     this.tissue = null;       // lens in soft tissue: { mm, fat, amount } (js/soft.js tissueAt), or null
     this.onTouch = null;      // called when the lens starts touching (e.g. a short buzz)
     this.warn = [];           // short warning lines for the monitor corner, e.g. ['Knee not', 'registered']
@@ -167,7 +174,7 @@ export class Scope {
     const was = this.clamped;
     this.clamped = false; this.outside = false;
     this.head.position.set(0, 0, -this.rod.shaft.scale.z);   // on the real tip
-    this.lensScan = this.dirScan = null;
+    this.lensScan = this.dirScan = this.tipScan = this.hardTipMM = null;
     if (!tracked || !sdf) { this.backS = 0; this.push.set(0, 0, 0); this.lensMM = this.tipMM = this.envMM = null; return; }
     const s = settings.scope, hard = this.hardDist, stop = this.stopDist;
     this.toScan.copy(this.kneeWrap.matrixWorld).invert();
@@ -176,6 +183,7 @@ export class Scope {
     this.tipMM = stop(...p) * 1000;
     // 1. joint envelope
     const env = s.envelopeMM / 1000, dh = hard(...p);
+    this.tipScan = p; this.hardTipMM = dh * 1000;
     this.outside = dh - env > OUT_M;
     const g = dh > env && !this.outside ? gradient(hard, p) : [0, 0, 0];
     this.push.lerp(_v.set(...g).multiplyScalar(-Math.max(0, dh - env)), 1 - Math.exp(-dt / TAU_ENV));   // outside: fades to 0
@@ -231,7 +239,10 @@ export class Scope {
     u.kDist.value = distortK(o.distortPct, thetaMax);
     u.fringe.value = o.camera ? 0.008 : 0;
     this.meter.lensR = Math.tan(thetaMax) / Math.tan(renderHalf);   // lens circle in the scope texture
-    if (this.rt.width !== o.res) this.rt.setSize(o.res, o.res);
+    const cap = this.speed ? this.speed.caps() : { res: Infinity, samples: 4 };   // Phase 6 auto speed limits
+    const res = Math.min(o.res, cap.res);
+    if (this.rt.samples !== cap.samples) { this.rt.samples = cap.samples; this.rt.dispose(); }   // re-made on the next use
+    if (this.rt.width !== res) this.rt.setSize(res, res);
     this.saline.group.visible = o.saline;
     OPT_U.uHaze.value = o.hazePct / 100;
     if (this.parts) this.parts.setWet(o.wet); else applyLook([], settings.look);   // tuned look (Phase 5)
@@ -297,13 +308,17 @@ export class Scope {
     u.time.value = performance.now() / 1000 % 1000;
     this.camera.updateWorldMatrix(true, false);   // parents too: the head was just moved by the stop rule
     if (o.saline) this.saline.update(dt, this.camera, this.isSaline, this.rt.width);
+    const every = this.speed ? this.speed.caps().every : 1;
+    if (++this.frameN % every) return;   // lowest speed step: the picture is drawn every 2nd frame (the stop rule runs every frame)
     const r = this.renderer, xrOn = r.xr.enabled, oldRT = r.getRenderTarget(), bg = this.scene.background;
     r.xr.enabled = false;              // a plain camera render, not the two headset eyes
     this.scene.background = BLACK;     // inside the joint: dark where the light does not reach
     OPT_U.uScope.value = 1;            // saline haze on (scope materials)
     r.setRenderTarget(this.rt);
     r.clear();
+    if (this.speed) this.speed.beginGPU();
     r.render(this.scene, this.camera);
+    if (this.speed) { this.speed.endGPU(); this.speed.tris = r.info.render.triangles; }
     OPT_U.uScope.value = 0;
     if (o.autoExp) this.meter.measure(r, this.rt.texture);   // non-blocking read-back (result a frame or two later)
     r.setRenderTarget(oldRT);
@@ -315,6 +330,21 @@ export class Scope {
       const err = Math.log(AE_TARGET * s.lightPct / 100 / Math.max(this.meter.mean, 1e-4));
       this.logGain = Math.min(Math.log(AE_MAX), Math.max(Math.log(AE_MIN), this.logGain + err * (1 - Math.exp(-Math.min(dt, 0.1) / TAU_AE))));
     }
+  }
+
+  /** Compile the scope's shaders now (before MR), with the scope's light and render target, so the first scope frame
+   *  in the headset does not stall. Resolves when done. */
+  prewarm() {
+    const r = this.renderer, old = r.getRenderTarget(), xrOn = r.xr.enabled, shown = [];
+    for (let o = this.light; o; o = o.parent) if (!o.visible) { shown.push(o); o.visible = true; }   // the rod is hidden outside MR
+    r.xr.enabled = false;
+    r.setRenderTarget(this.rt);
+    const all = [this.kneeWrap, this.saline.group].filter(Boolean).map(g => r.compileAsync(g, this.camera, this.scene));
+    this.meter.measure(r, this.rt.texture);   // the auto-exposure meter's small shader too
+    r.setRenderTarget(old);
+    r.xr.enabled = xrOn;
+    shown.forEach(o => { o.visible = false; });
+    return Promise.all(all);
   }
 
   /** The round monitor picture as RGBA bytes (sRGB, rows from the bottom), size × size. For tests / the tune page. */
@@ -420,7 +450,8 @@ export class Scope {
       ...(this.tissue ? [`Soft tissue ${this.tissue.mm > 0.05 ? `IN ${f1(this.tissue.mm)} mm${this.tissue.fat ? ' (fat pad)' : ''}` : 'clear'}`] : []),
       rg.has ? `Reg ${rg.rmsMM.toFixed(1)}${rg.surfN ? ` / ${rg.surfAfterMM.toFixed(1)}` : ''} mm` : 'Reg none',
       cb.hasTip ? `Calib ${cb.tipRmsMM.toFixed(2)} mm` : 'Calib none'];
-    const key = [...left, ...right, ...this.warn, big, ...dbg].join('|');
+    const tour = this.tourLines;
+    const key = [...left, ...right, ...this.warn, big, ...dbg, ...tour].join('|');
     if (key === this.infoKey) return;
     this.infoKey = key;
     const c = this.infoCanvas.getContext('2d'), W = c.canvas.width, H = c.canvas.height;
@@ -435,6 +466,10 @@ export class Scope {
     c.fillStyle = '#ffb347';                       // warnings: bottom left, outside the picture
     c.textAlign = 'left';
     this.warn.forEach((t, i) => c.fillText(t, 22, H - 22 - (this.warn.length - i) * 40));
+    if (tour.length) {                             // Phase 6 tour: above the warnings, bottom left
+      c.font = '700 26px system-ui, sans-serif'; c.fillStyle = '#9fe0b0';
+      tour.forEach((t, i) => c.fillText(t, 18, H - 22 - (this.warn.length * 40) - (tour.length - i) * 34));
+    }
     if (dbg.length) {                              // debug overlay: bottom right, outside the picture
       c.font = '600 22px system-ui, sans-serif'; c.fillStyle = '#9fe0b0'; c.textAlign = 'right';
       dbg.forEach((t, i) => c.fillText(t, W - 16, H - 16 - (dbg.length - i) * 28));
