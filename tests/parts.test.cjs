@@ -196,10 +196,12 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
     const sc = __app.scope, N = sc.rt.width, buf = new Uint8Array(N * N * 4);
     __app.renderer.readRenderTargetPixels(sc.rt, 0, 0, N, N, buf);
     const v = []; for (let y = N / 4; y < N * 3 / 4; y += 8) for (let x = N / 4; x < N * 3 / 4; x += 8) { const i = (y * N + x) * 4; v.push((buf[i] + buf[i + 1] + buf[i + 2]) / 3); }
-    const m = v.reduce((s, x) => s + x, 0) / v.length; return { mean: m, sd: Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / v.length) };
+    // flat = the share of samples within ±10 of the median (a small fold of the scan surface may show; a hole would be a large dark area)
+    const med = [...v].sort((a, b) => a - b)[v.length >> 1], m = v.reduce((s, x) => s + x, 0) / v.length;
+    return { mean: m, med, flatPct: 100 * v.filter(x => Math.abs(x - med) <= 10).length / v.length };
   });
   await page.evaluate(() => { __app.parts.scanSdf = window.__sdf; });
-  ok(inside.mean > 60 && inside.sd < 10, `camera 6 mm inside the femur (stop off): flat bone colour (brightness ${inside.mean.toFixed(0)}, spread ${inside.sd.toFixed(1)})`);
+  ok(inside.med > 60 && inside.flatPct >= 95, `camera 6 mm inside the femur (stop off): flat bone colour (brightness ${inside.med.toFixed(0)}, ${inside.flatPct.toFixed(1)} % of the picture flat)`);
   // joint envelope: 25 mm from bone -> pushed back softly; 40 mm -> "outside the joint"
   const sFor = mm => page.evaluate(want => { const sc = __app.scope; for (let s = 10; s < 120; s += 0.5) { const h = sc.hardDist(...window.__p.clone().addScaledVector(window.__n, s / 1000).toArray()) * 1000; if (!(h < want)) return s; } return 120; }, mm);
   await tipAt(await sFor(25)); await sleep(3000);

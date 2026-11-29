@@ -181,7 +181,7 @@ export class ProbeChecker {
       const s = this.who === 'probe' ? this.probePose() : { tip: this.scopeTip() };
       if (s && s.tip) this.samples.push({ tip: s.tip.clone(), q: s.q ? s.q.clone() : null });
     }
-    if (t < TRIM_S + HOLD_S) return;
+    if (t < TRIM_S + HOLD_S || (this.samples.length < 5 && t < TRIM_S + HOLD_S + 1)) return;   // slow frames: < 5 samples yet -> record up to 1 s longer
     this.phase = 'ready';
     const who = this.who, i = this.cur, S = this.samples;
     if (S.length < 5) { this.say('Controller not seen (tracking lost?). Try again.', COLORS.bad); this.onChange(); return; }

@@ -23,9 +23,10 @@ const len = a => Math.hypot(a[0], a[1], a[2]);
 
 // ---------- the tour ----------
 export class Tour {
-  /** @param o { parts, scope, haptic(k, ms) } */
-  constructor({ parts, scope, haptic }) {
+  /** @param o { parts, scope, haptic(k, ms), scuffs() -> cartilage scuffs so far (probe phase 4, js/contact.js) } */
+  constructor({ parts, scope, haptic, scuffs }) {
     this.parts = parts; this.scope = scope; this.haptic = haptic || (() => {});
+    this.scuffs = scuffs || (() => 0); this.scuff0 = 0;
     this.state = 'idle';            // 'idle' | 'run' | 'done'
     this.i = 0; this.j = 0;         // current stop, current point in it
     this.held = 0; this.lost = 0;
@@ -60,6 +61,7 @@ export class Tour {
     if (!this.ready()) return;
     Object.assign(this, { state: 'run', i: 0, j: 0, held: 0, lost: 0, stopT: [], pathM: 0, lastTip: null, t0: performance.now(), flash: '' });
     this.hits = new HitCounter();
+    this.scuff0 = this.scuffs();
     this.haptic(0.6, 60);
   }
 
@@ -90,7 +92,7 @@ export class Tour {
     this.state = 'done';
     const seen = this.stopT.filter(t => t >= 0).length;
     const r = { date: new Date().toISOString().slice(0, 16).replace('T', ' '), timeS: +this.tEnd.toFixed(1),
-      pathMM: Math.round(this.pathM * 1000), hits: this.hits.n, seen, missed: STOPS.length - seen,
+      pathMM: Math.round(this.pathM * 1000), hits: this.hits.n, scuffs: this.scuffs() - this.scuff0, seen, missed: STOPS.length - seen,
       stopsS: this.stopT.map(t => +t.toFixed(1)) };
     const R = settings.tour.results;
     R.push(r);
@@ -153,7 +155,7 @@ export class Tour {
   /** Text for the panel. */
   view() {
     const R = settings.tour.results, best = R.filter(r => !r.missed).reduce((b, r) => (!b || r.timeS < b.timeS ? r : b), null);
-    const res = r => `${clock(r.timeS)}, path ${r.pathMM} mm, bone hits ${r.hits}, missed ${r.missed} (${r.date})`;
+    const res = r => `${clock(r.timeS)}, path ${r.pathMM} mm, bone hits ${r.hits}${r.scuffs ? `, scuffs ${r.scuffs}` : ''}, missed ${r.missed} (${r.date})`;
     const lines = [];
     if (this.state === 'done' && this.last) lines.push(`Done: ${res(this.last)}`);
     else if (R.length) lines.push(`Last: ${res(R[R.length - 1])}`);
@@ -165,7 +167,7 @@ export class Tour {
       live = `${this.i + 1}/${STOPS.length} ${s.short}${s.pts.length > 1 ? ` ${s.pts[this.j].tag}` : ''} · ${this.whyText()}`;
     } else live = this.state === 'done' ? 'Finished. Right trigger = start again.' : 'Right trigger = start the timer.';
     return { live, liveColor: this.check && this.check.ok ? '#9fe0b0' : '#ffd27f', result: lines.join('\n'),
-      stats: this.state === 'idle' ? '' : `Time ${clock(this.elapsed())} · path ${Math.round(this.pathM * 1000)} mm · bone hits ${this.hits.n}` };
+      stats: this.state === 'idle' ? '' : `Time ${clock(this.elapsed())} · path ${Math.round(this.pathM * 1000)} mm · bone hits ${this.hits.n} · scuffs ${this.scuffs() - this.scuff0}` };
   }
 
   /** Row text for stop k. */

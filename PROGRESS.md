@@ -1,9 +1,10 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v15.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 3: probe smoothing +
-tracking-loss freeze for both instruments). Pull request #11 (v13.1–v14.0) is MERGED, so v14.0 is on GitHub Pages;
-v15.0 goes live when a new pull request with this branch is merged to main.
-Next: Quest test of v13.2 + v14.0 + v15.0, then probe phase 4 (collision with the atlas bones, haptics, scuff count).
+**Status (29 Nov 2026, end of session): v16.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 4: probe + scope contact
+with the atlas knee, buzz, cartilage-scuff count). Pull request #11 (v13.1–v14.0) is MERGED, so v14.0 is on GitHub Pages;
+v15.0 is in pull request #12 (https://github.com/hakak01/Kn33-arthos/pull/12); v16.0 is on the same branch: both go live
+when it is merged to main.
+Next: Quest test of v13.2–v16.0, then probe phase 5 (hook in the scope view at true scale, meniscus dents and lifts).
 Pull request #6 (v11.0) is merged, so v11.0 is on GitHub Pages; v12.0 goes live when a new pull request with this
 branch is merged to main.
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
@@ -13,6 +14,66 @@ Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## PROBE HOOK — Phase 4 of 6: contact with the atlas knee, buzz, cartilage-scuff count: BUILT (v16.0, 29 Nov 2026)
+**Why:** to know when the probe (and the scope) touches the virtual bone, cartilage or meniscus, to feel it, and to count
+cartilage damage ("scuffs"), as VR arthroscopy simulators do (their "cartilage damage" score).
+**Built** (`js/contactmath.js`, `js/contact.js`, `tests/contact.test.mjs`, `tests/contact.test.cjs` new; `js/parts.js`,
+`js/probe.js`, `js/main.js`, `js/menu.js`, `js/settings.js`, `js/scope.js`, `js/tour.js`, `js/perf.js` changed)
+- **Every frame** (MR, ATLAS view, knee registered) the DRAWN probe is checked in 3 parts: the round TIP (0.7 mm), the
+  HOOK leg (except its last 2.5 mm, which count as the tip) and the SHAFT (from 2 mm behind the bend to the clamp, 3 mm
+  thick). Also the last 20 mm of the SCOPE sheath (4 mm). Gap = distance from the part's surface to the joint SDF (bone +
+  cartilage, patella, both menisci): + free, − inside. The walk along each segment never skips a point nearer than the
+  touch distance + 1 mm (Node test: same smallest gap as a dense 0.1 mm walk within 0.23 mm, ~74 lookups per shaft).
+  Cost on the emulator: 0.06 ms a frame. A frozen (tracking lost) or OFF instrument is not checked.
+- **Which tissue:** meniscus if its field is nearer than the bone's; else CARTILAGE if an atlas cartilage surface is as near
+  as the hard surface (new: a BVH on the 4 atlas cartilage meshes, `parts.cartilageDist`), else bare BONE.
+- **Touch** = a part closer than the "Touch distance" (default 1 mm; 0.5 / 1 / 1.5 / 2). It counts once; it ends when the
+  part is 1 mm further away. Each new probe touch gives a pulse on the probe hand: bone firm (0.55, 30 ms), cartilage light
+  (0.3, 20 ms), meniscus lightest (0.18, 15 ms).
+- **Cartilage scuff** (strong pulse 1.0, 90 ms on that hand + "CARTILAGE SCUFF" for 1.5 s in the OR monitor warnings):
+  1. the probe SHAFT on cartilage; 2. the probe TIP dragged over cartilage faster than 50 mm/s (average over 0.15–0.2 s,
+  along the surface; slow probing and one uneven frame do not count); 3. the SCOPE sheath on cartilage (button "Scope
+  scuffs"). Probing cartilage with the round tip, the hook on a meniscus, the shaft on a meniscus = touches only.
+- **Probe tab → "Contact + scuffs (n)…"** (page 'probeContact'; "Landmark check…" is now the left half of that row):
+  live lines Tip / Hook side / Shaft / Scope sheath ("ON cartilage +0.3 mm", "free +4.2 mm"), the counts, the last scuff
+  reason, buttons Contact ON/OFF, Buzz ON/OFF, Scope scuffs ON/OFF, Touch distance, Reset counts, Back.
+- OR monitor, top right under "Tip → bone": "Probe shaft on cartilage" (while touching) and "Scuffs n".
+- **Tour:** the result saves the scuffs made during it (`scuffs`), shown on the Tour tab and in the web page tour box.
+- The drawn probe is NOT moved or stopped: it must stay on the real probe (the real Sawbones stops the real one).
+- settings.contact { on, buzz, touchMM, scope } (saved, Export/Import). Counts last until "Reset counts" (not saved).
+  Debug line "Contact: tip … · shaft … mm · scuffs n"; Speed line "+ contact x ms".
+
+**Tested (container):** `node tests/contact.test.mjs` (flat floor: tip/hook/shaft gaps, hook pointing down is not a hook
+touch, a small ball under a long shaft is found; tracker: one touch per contact, 1.6 mm lift no new touch, 2.5 mm yes;
+fast drag 80 mm/s 0.2 s = 1 scuff, flick 0.11 s / slow 30 mm/s / over bone / a 9000 mm/s tracking jump = none, uneven
+frames averaging 80 mm/s = scuff; shaft on cartilage = scuff once, on meniscus = no; scope sheath on bone no, on cartilage
+yes; real atlas SDF: tip on the 3 landmark spots gap within 0.03 mm, walk vs dense walk) and `tests/contact.test.cjs`
+(emulator: 45 cartilage / 320 bone surface samples told apart, the 3 landmark spots = cartilage; tip on the trochlea =
+1 touch + light buzz, hook and shaft clear; shaft flat on the medial condyle = scuff + strong buzz + monitor flash 1.5 s;
+slow slide 25 mm/s no scuff, fast 100 mm/s scuff; scope sheath on the trochlea = scope scuff + buzz on the scope hand;
+Buzz OFF, Contact OFF, touch distance 0.5 vs 1.5 mm with the tip 1.2 mm above, frozen probe ignored, tour saves 1 scuff,
+web page box, Reset, Back, reload): all pass (twice). Older tests: see the line below.
+Older tests: Node all pass (calibmath, regmath, probe, check, tour, sdf, look, atlas, parts, soft, track); browser probe passes, the rest are being rerun.
+Real Quest 3: NOT yet tested.
+
+**What to do on the Quest (short)**
+1. Register the knee, calibrate the probe, Parts tab: Scope view ATLAS. Probe tab → "Contact + scuffs (0)…".
+2. Touch the real femoral cartilage with the hook tip: the Tip line should say "ON cartilage" and you feel a light buzz.
+   Touch the bare bone in the notch: "ON bone", a firmer buzz. Touch a meniscus with the hook: "ON meniscus".
+3. If the real tip is on the Sawbones but the line says "free +1.5 mm": raise "Touch distance" (or redo the Landmark check).
+   If it says "ON" while the tip is still in the air: lower it.
+4. Lay the shaft on the condyle: strong buzz, "CARTILAGE SCUFF" on the monitor. Sweep the tip fast over the cartilage: scuff.
+   Touch cartilage with the scope sheath: scuff on the scope hand.
+5. Tell me: are the buzzes too strong / too weak? Did a scuff come when you did nothing wrong (false alarm)? Did one miss?
+
+**Open problems / notes**
+- Contact uses the virtual knee: its accuracy = registration + probe calibration (~1–2 mm). That is why the touch distance
+  can be changed. The real probe is stopped by the real Sawbones; the drawn one is never pushed out.
+- The hook is not yet in the scope picture (phase 5). ACL/PCL/soft tissue are not checked (no hard surface).
+- Literature on the score: commercial simulators report "cartilage damage", but it did not always separate novices from
+  experts (Cychosz 2019, J Hip Preserv Surg, doi 10.1093/jhps/hnz059; Garfjeld Roberts 2017, KSSTA, doi
+  10.1007/s00167-016-4114-1), so the counts here are kept simple and shown by kind.
 
 ## PROBE HOOK — Phase 3 of 6: smoothing + freeze on tracking loss: BUILT (v15.0, 29 Nov 2026)
 **Why:** the probe hung on the RAW left grip (shaky), and when a controller loses tracking (out of the headset cameras'

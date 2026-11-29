@@ -140,6 +140,10 @@ export function defaults() {
     // dots { date, time, regStamp, n, rmsMM, meanMM, maxMM, worstDot, pass, limitMM, errMM[7], shiftMM, turnDeg, driftWarn }
     // or pivot { date, time, savedRmsMM, savedMaxMM, newRmsMM, movedMM, swingDeg, pass }
     check: { limitMM: 3, results: [] },
+    // probe phase 4: contact with the atlas knee (js/contact.js). on = check it; buzz = haptic pulses; touchMM = a part
+    // closer than this to bone / cartilage / meniscus counts as touching (raise it if the registration is a bit off);
+    // scope = count scope sheath contacts with cartilage as scuffs too.
+    contact: { on: true, buzz: true, touchMM: 1, scope: true },
   };
 }
 

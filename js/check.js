@@ -242,7 +242,7 @@ export class Checker {
     if (this.t0 === null) this.t0 = timeS;
     const t = timeS - this.t0, tip = this.reg.rawTip();
     if (tip && t >= TRIM_S) this.samples.push(tip);
-    if (t < TRIM_S + HOLD_S) return;
+    if (t < TRIM_S + HOLD_S || (this.samples.length < 5 && t < TRIM_S + HOLD_S + 1)) return;   // slow frames: < 5 samples yet -> record up to 1 s longer
     this.phase = 'ready';
     if (this.samples.length < 5) { this.say('Controller not seen (tracking lost?). Try again.', COLORS.bad); this.onChange(); return; }
     const c = this.samples.reduce((s, v) => s.add(v), new THREE.Vector3()).divideScalar(this.samples.length);
