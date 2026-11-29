@@ -1,8 +1,12 @@
 # Progress
 
-**Status (28 Nov 2026, end of session): v7.0 on the branch.** Sessions 1–5a done. REALISM PLAN Phase 1 "stop rule"
-BUILT (v6.0), Phase 2 "atlas knee + meniscus trace" BUILT (v7.0). Waiting for the user's Quest test of v6.0 + v7.0.
+**Status (29 Nov 2026, end of session): v7.0 is LIVE on GitHub Pages** (pull request #2 merged into main; the Quest
+shows "v7.0 · Phase 2 atlas knee"). Sessions 1–5a done. REALISM PLAN Phase 1 "stop rule" BUILT (v6.0), Phase 2
+"atlas knee + meniscus trace" BUILT (v7.0). Waiting for the user's Quest test of v7.0 (steps under "Next step").
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
+Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
+old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
+and registration live there).
 
 ## REALISM PLAN Phase 2 — atlas knee fitted to the Sawbones: BUILT (v7.0, 28 Nov 2026)
 **Source:** Open Knee(s) specimen **oks001** (right knee, male 71 y; the Sawbones is a right knee too: in the scan
@@ -291,8 +295,9 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
 - Tests: parts.test.cjs with the 13 parts: all pass (Photo view; scope tip 1.41 mm outside the bone).
 
 ## Next step
-0. Pull request #1 (branch ccr-db570e1b-bd0cvj -> main) is open; it now also has v7.0. The user merges it so GitHub
-   Pages serves v7.0.
-1. On the Quest (v7.0): test Phase 1 (calibrate, dots, point refine, push the scope into bone, envelope) and Phase 2
-   (atlas look in the scope, stop on the atlas cartilage, meniscus trace of all 4 rims). Report the numbers.
+0. Done: pull requests #1 (v6.0) and #2 (v7.0) merged; the live page serves v7.0 (checked on the Quest, 29 Nov 2026).
+1. On the Quest (v7.0): calibrate (if needed), register + point refine; Parts tab "Scope view: ATLAS"; push the tip onto
+   a condyle (stops at the cartilage, "TOUCHING"); Scope tab Debug overlay "lens -> surface" while touching; Menisci tab:
+   trace all 4 rims (hold right trigger, slide, let go, A = next rim). Report: point refine femur/tibia mm, the debug
+   number, the two Menisci result lines, and how the view looks (screenshot if possible).
 2. Then REALISM PLAN Phase 3: missing soft tissue that bends. Read SPEC.md REALISM PLAN Phase 3 only.
