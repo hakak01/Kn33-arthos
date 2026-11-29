@@ -1,7 +1,7 @@
 # Progress
 
 **Status (29 Nov 2026, end of session): v10.0 BUILT on branch ccr-db570e1b-bd0cvj** (REALISM PLAN Phase 5 "match the
-real look": desktop tune page). Not yet on GitHub Pages: it goes live when the pull request to main is merged.
+real look": desktop tune page). Not yet on GitHub Pages: it goes live when pull request #5 (Phase 4 + 5) is merged to main.
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
 Phase 4 scope optics (v9.0), Phase 5 look tuning (v10.0). Next: Phase 6 (72 fps on the Quest + timed 9-landmark tour).
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
