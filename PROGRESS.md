@@ -1,17 +1,85 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v17.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 5: the hook in the scope
-picture at true scale, meniscus dents and lifts, the probe pushes soft tissue aside). Pull request #13 (v16.0) is MERGED,
-so v16.0 is on GitHub Pages; v17.0 is in pull request #14 (https://github.com/hakak01/Kn33-arthos/pull/14), open: it goes live when merged to main.
-All container tests pass (see the Phase 5 section).
-Next: Quest test of v13.2–v17.0, then probe phase 6 (triangulation metrics panel).
+**Status (29 Nov 2026, end of session): v18.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 6, the LAST probe phase:
+triangulation metrics + a timed 5-target triangulation drill). Pull request #14 (v17.0) is MERGED, so v17.0 is on
+GitHub Pages. v18.0 is on the branch only (no pull request yet): it goes live when it is merged to main.
+All container tests pass (see the Phase 6 section).
+Next: Quest test of v13.2–v18.0 (probe phases 1–6). Then the shaver (a new plan).
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
 Phase 4 scope optics (v9.0), Phase 5 look tuning (v10.0), Phase 6 speed + tour (v11.0), Step 8 accuracy check (v12.0),
-probe phases 1–5 (v13.0–v17.0).
+probe phases 1–6 (v13.0–v18.0).
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## PROBE HOOK — Phase 6 of 6: triangulation metrics + drill: BUILT (v18.0, 29 Nov 2026)
+**Why:** triangulation (finding the probe tip with the scope and bringing it onto a structure, without looking at the
+knee) is the core two-hand skill of arthroscopy. Simulator studies measure it as time to bring the instrument into view,
+"visualisation loss" (instrument lost from the picture), instrument movement while not seen, and efficiency of motion.
+Sources (PubMed):
+- Rose & Pedowitz 2015: VR modules "Steady and Probe" (basic triangulation) and "Track a moving target"; speed, accuracy
+  and efficiency metrics. Arthroscopy 31:299. https://doi.org/10.1016/j.arthro.2014.08.016
+- Braman et al. 2015: basic arthroscopy skills box with a triangulation module; time to completion and errors.
+  Arthroscopy 31:104. https://doi.org/10.1016/j.arthro.2014.07.012
+- Bhashyam et al. 2017: triangulation simulator scored by visualisation loss and "lookdowns". Arch Bone Jt Surg 5:82
+  (PMID 28497097).
+- Koehler et al. 2013: ASSET (field of view, camera dexterity, instrument dexterity, bimanual dexterity, safety).
+  Am J Sports Med 41:1229. https://doi.org/10.1177/0363546513483535
+The limits below (0.3 s hold, 0.5 s loss, 3 mm reach) are my choices, NOT validated benchmarks: compare a trainee with
+their own earlier drills, and with experts on the same rig.
+
+**Built** (`js/trimath.js`, `js/tri.js`, `tests/tri.test.mjs`, `tests/tri.test.cjs` new; `js/main.js`, `js/menu.js`,
+`js/settings.js`, `index.html` changed)
+- **Probe tab → "Triangulation…"** (new page). The bottom row of the Probe tab is now: Landmark check… · Contact (n)… ·
+  Triangulation….
+- **Live line:** "Tip IN VIEW · 12 mm from lens · 6° off centre", or "Tip NOT in view: ↙ 7 o'clock, 52° off centre" /
+  "behind bone / meniscus" / "behind soft tissue" / "too far" / "lens in soft tissue". IN VIEW = the drawn probe tip is
+  inside the round picture (2° inside its edge), 1–60 mm from the lens, and the line from the lens to it is clear of bone,
+  cartilage and menisci AND of soft tissue (synovium + fat pad, plica, lig. mucosum, fronds: a ray against those meshes)
+  except where the scope (3 mm around the lens) or the probe (2 mm around the hook and shaft) push it aside.
+  So "in view" = what the picture shows (the test checks it against the pixels).
+- **Session numbers** (counted only while both instruments are tracked, the scope is in the joint and the probe tip is
+  within 25 mm of bone; "Reset counts" starts again):
+  in view % of the time · LOSSES (tip seen, then out of the picture > 0.5 s) · FIND TIME (from the start, or from going
+  out of view, until the tip is back in view and stays 0.3 s; last + mean) · NOT SEEN: tip path (mm) while not in the
+  picture, and touches of bone / cartilage / meniscus while not in the picture (monitor flash "Probe touched, not seen")
+  · scope–probe angle (angle between the two shafts, mean while seen).
+- **Drill** (scope-hand trigger on the page = start, A = skip, "Stop drill"): 5 targets on the atlas knee: trochlear
+  groove, medial femoral condyle (front), medial meniscus anterior horn, lateral wall of the notch, lateral meniscus body
+  (the probe landmark-check spots + the tour meniscus points; meniscus targets follow the meniscus trace). A yellow ball
+  marks the target in the scope picture only (green when it is time to touch). Each target: 1 SEE it (in the picture,
+  3–40 mm, clear line, 0.3 s), 2 bring the probe tip INTO VIEW (0.3 s), 3 TOUCH it with the tip (tip centre within Reach,
+  default 3 mm, tip seen, 0.3 s). Buzz at each step. Row per target: see · probe · touch seconds (each includes the 0.3 s).
+  Result saved (last 50, settings.tri.results, in Export JSON): time, targets done / skipped, mean find time (seen →
+  probe in view), in view %, losses, not-seen path + touches, angle, cartilage scuffs (from the Contact check).
+- OR monitor (bottom left, where the tour lines go): "Tri 2/5 Med. condyle", "0:41 · losses 1", the step ("2 Bring the
+  probe tip into view"); "Drill done 1:12" after. **Monitor hint** button (default OFF): shows "Probe ↙ 52°" when the tip
+  is not in the picture (where it is); keep it OFF to train without help.
+- Buttons: Start/Restart drill, Skip target (A), Stop drill, Monitor hint, Reach 2/3/4/5 mm, Target ball ON/OFF, Reset
+  counts, Back. Settings: settings.tri { hint, marker, reachMM, results }.
+- Web page: new box "Triangulation drill results (probe phase 6)" (last 5) + "Export triangulation results (JSON)".
+
+**Tested (container):** `node tests/tri.test.mjs` (33 checks: picture position + clock, edge / behind / far / close, line
+of sight, angle; session: paused when not active, find time 2.0 s, a short drop is not a loss, 1.2 s out = a loss, find
+time = time out of view, not-seen path 10 of 20 mm with a jump ignored, blind touch counted once; drill: steps, tip on
+the target but not seen does not count, skip, stop, result; targets = the checked spots) and `tests/tri.test.cjs`
+(emulator, scope ON, 0° lens): all 5 targets have a view from 12 mm clear of bone and soft tissue; tip on the medial
+condyle = IN VIEW 11.6 mm, 5.6° off centre; at 4 spots 30° off the centre, the hook tip ball shows in the picture at the
+same clock position and 60 % out (= 30°) as the app says (3 spots), and the 4th spot, hidden by a synovium flap, is
+"behind soft tissue"; tip 4 mm inside the condyle = "behind bone"; out of view → loss, found again, not-seen path 35 mm;
+monitor hint; the whole drill with all 5 targets seen + touched; A = skip; Stop; results on the panel, monitor and page
+box; buttons; reload keeps them: all pass. Pictures tri-*.png.
+Older tests after this change: OLDER_TESTS
+Real Quest 3: NOT yet tested.
+
+**What to do on the Quest (short)**
+1. Register the knee, calibrate scope + probe (Landmark check passes), Parts tab: Scope view ATLAS.
+2. Probe tab → "Triangulation…". Put the scope in the knee, bring the probe in: the live line should say "IN VIEW" exactly
+   when you see the hook tip on the OR monitor. If it says IN VIEW but you cannot see the tip (or the opposite), note where.
+3. Press the scope-hand trigger: the drill starts. Find the yellow ball, bring the probe tip into the picture, touch the
+   ball. 5 targets. Look at the times and the "Not seen" numbers.
+4. Try once with "Monitor hint" ON to see the arrow, then switch it OFF again.
 
 ## PROBE HOOK — Phase 5 of 6: hook in the scope view, meniscus dents + lifts: BUILT (v17.0, 29 Nov 2026)
 **Why:** in a real arthroscopy you see the probe in the picture and you see the meniscus give way when you press or hook

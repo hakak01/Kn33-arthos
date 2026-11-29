@@ -146,6 +146,11 @@ export function defaults() {
     // scope = count scope sheath contacts with cartilage as scuffs too.
     // dent (probe phase 5, js/dent.js) = the menisci dent / lift in the scope picture under the probe.
     contact: { on: true, buzz: true, touchMM: 1, scope: true, dent: true },
+    // probe phase 6: triangulation (js/tri.js). hint = show on the OR monitor where the probe tip is when it is not in the
+    // picture; marker = yellow drill target ball in the scope picture; reachMM = the probe tip must come this close to a
+    // drill target. results = saved drills, last 50: { date, timeS, done, skipped, triMeanS, viewPct, losses, blindMM,
+    // pathMM, blindTouches, angleDeg, scuffs, reachMM, targets: [{ seeS, triS, touchS, losses, blindMM } | null] }
+    tri: { hint: false, marker: true, reachMM: 3, results: [] },
   };
 }
 

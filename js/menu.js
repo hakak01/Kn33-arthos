@@ -12,7 +12,8 @@
 //  Check:      step 8 accuracy check (js/check.js): touch the dots again vs the saved registration, pass/fail, drift,
 //              register from these dots; pivot check of the rod tip.
 //  Probe:      second instrument (js/probe.js): calibration like the scope, hand swap, Adjust page, Landmark check page
-//              (js/probecheck.js: 3 spots on the atlas knee), Contact page (js/contact.js: touches, buzz, cartilage scuffs).
+//              (js/probecheck.js: 3 spots on the atlas knee), Contact page (js/contact.js: touches, buzz, cartilage scuffs),
+//              Triangulation page (js/tri.js: probe tip in the scope picture, session metrics, 5-target drill).
 //  Smooth:     One Euro filter on/off and its two settings, for the SCOPE or the PROBE (probe phase 3); tracking guard
 //              (freeze + warning when a controller is lost, js/track.js) and its live state; debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
@@ -29,6 +30,7 @@ import { LEVELS } from './perf.js';
 import { probeSummary } from './probe.js';
 import { PROBE_MARKS } from './probemath.js';
 import { TOUCH_STEPS } from './contact.js';
+import { DRILL, REACH_STEPS } from './tri.js';
 
 const W = 600, H = 1076, PX_PER_M = 1800;
 const LOOK = { off: 'off', see: 'see-thru', solid: 'solid' };
@@ -396,10 +398,12 @@ export function makeMenu(ctx) {
       onPress: () => { pr().on = !pr().on; S.changed(); } },
     { type: 'button', x: 400, y: 752, w: 180, h: 54, size: 19, label: 'No tube: 2 touches', active: () => shc.active(), disabled: () => pcal.isRecording(),
       onPress: () => (shc.active() ? shc.cancel() : shc.start()) },
-    { type: 'button', x: 20, y: 814, w: 275, h: 52, size: 21, weight: 700, label: 'Landmark check…', disabled: busy,
+    { type: 'button', x: 20, y: 814, w: 180, h: 52, size: 19, weight: 700, label: 'Landmark check…', disabled: busy,
       onPress: () => { ctx.pcheck.reset(); setTab('probeCheck'); } },
-    { type: 'button', x: 305, y: 814, w: 275, h: 52, size: 21, weight: 700, label: () => `Contact + scuffs (${ctx.contact.total()})…`,
+    { type: 'button', x: 210, y: 814, w: 180, h: 52, size: 19, weight: 700, label: () => `Contact (${ctx.contact.total()})…`,
       onPress: () => setTab('probeContact') },
+    { type: 'button', x: 400, y: 814, w: 180, h: 52, size: 19, weight: 700, label: 'Triangulation…', disabled: busy,
+      onPress: () => setTab('probeTri') },
     { type: 'label', x: 24, y: 872, w: 552, h: 26, size: 16, color: '#b8c8d0',
       label: () => `Probe = ${roleHand('probe')} trigger · A = next · no tube: "2 touches" (scope tip, ${roleHand('scope')} trigger)` },
     { type: 'label', x: 24, y: 902, w: 552, h: 28, size: 18, color: '#9fe0b0', label: () => probeSummary() },
@@ -502,6 +506,38 @@ export function makeMenu(ctx) {
     { type: 'label', x: 24, y: 902, w: 552, h: 28, size: 18, color: '#9fe0b0', label: () => probeSummary() },
   ];
 
+  // Triangulation page (probe phase 6, js/tri.js): live "tip in view", session metrics, timed 5-target drill
+  const tr = ctx.tri, ts = () => S.settings.tri, tl = () => tr.liveText();
+  const probeTriItems = [
+    { type: 'label', x: 24, y: 86, w: 552, h: 42, size: 32, weight: 700, color: '#ffffff', label: 'Triangulation' },
+    { type: 'label', x: 24, y: 130, w: 552, h: 82, size: 19, lineHeight: 25, wrap: true, color: '#e6eef2',
+      label: () => `Drill: 5 targets (yellow ball in the scope picture). Each: 1 find it with the scope, 2 bring the probe tip into view, ` +
+        `3 touch it with the tip (within ${ts().reachMM} mm). ${roleHand('scope')} trigger = start, A = skip.` },
+    { type: 'label', x: 24, y: 214, w: 552, h: 34, size: 22, weight: 700, color: () => tl().color, label: () => tl().text },
+    { type: 'label', x: 30, y: 252, w: 540, h: 114, size: 19, lineHeight: 26, wrap: true, weight: 700, bg: '#0b1418', color: '#e6eef2',
+      label: () => tr.sessionLines().join('\n') },
+    ...DRILL.map((d, i) => ({ type: 'button', align: 'left', x: 20, y: 372 + i * 38, w: 560, h: 34, size: 19, weight: 500,
+      label: () => tr.row(i).text, right: () => tr.row(i).right, rightColor: () => tr.row(i).color, active: () => tr.row(i).now, onPress: () => {} })),
+    { type: 'label', x: 30, y: 566, w: 540, h: 56, size: 18, lineHeight: 24, wrap: true, weight: 700, color: '#9fe0b0',
+      label: () => tr.resultText() },
+    { type: 'button', x: 20, y: 628, w: 180, h: 60, size: 22, weight: 700, label: () => (tr.drill.state === 'run' ? 'Restart drill' : 'Start drill'),
+      disabled: () => !!tr.notReady(), onPress: () => tr.start() },
+    { type: 'button', x: 210, y: 628, w: 180, h: 60, size: 22, label: 'Skip target (A)', disabled: () => tr.drill.state !== 'run', onPress: () => tr.skip() },
+    { type: 'button', x: 400, y: 628, w: 180, h: 60, size: 22, label: 'Stop drill', disabled: () => tr.drill.state !== 'run', onPress: () => tr.stop() },
+    { type: 'button', x: 20, y: 696, w: 180, h: 54, size: 19, label: () => `Monitor hint: ${ts().hint ? 'ON' : 'OFF'}`, active: () => ts().hint,
+      onPress: () => { ts().hint = !ts().hint; S.changed(); } },
+    { type: 'button', x: 210, y: 696, w: 180, h: 54, size: 19, label: () => `Reach ${ts().reachMM} mm`,
+      onPress: () => { const i = REACH_STEPS.indexOf(ts().reachMM); ts().reachMM = REACH_STEPS[(i + 1) % REACH_STEPS.length]; S.changed(); } },
+    { type: 'button', x: 400, y: 696, w: 180, h: 54, size: 19, label: () => `Target ball: ${ts().marker ? 'ON' : 'OFF'}`, active: () => ts().marker,
+      onPress: () => { ts().marker = !ts().marker; S.changed(); } },
+    { type: 'button', x: 20, y: 758, w: 275, h: 54, size: 21, label: 'Reset counts', onPress: () => tr.reset() },
+    { type: 'button', x: 305, y: 758, w: 275, h: 54, size: 22, weight: 700, label: 'Back', onPress: () => setTab('probe') },
+    { type: 'label', x: 24, y: 818, w: 552, h: 80, size: 17, lineHeight: 22, wrap: true, color: '#b8c8d0',
+      label: 'In view = probe tip inside the round picture, 1–60 mm from the lens, not behind bone/meniscus. Loss = out of view > 0.5 s. ' +
+        'Find time = until the tip is in view 0.3 s. "Not seen" = tip moving / touching while out of view. Times: see · probe · touch.' },
+    { type: 'label', x: 24, y: 902, w: 552, h: 28, size: 18, color: '#9fe0b0', label: () => probeSummary() },
+  ];
+
   // ---------- Smoothing tab (scope or probe) + tracking guard ----------
   const tk = () => S.settings.track, instr = () => (tk().instr === 'probe' ? 'PROBE' : 'SCOPE');
   const smoothItems = [
@@ -555,7 +591,7 @@ export function makeMenu(ctx) {
     ...debugLines(690, 8),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

@@ -14,6 +14,7 @@
 // and menisci: buzz on touch, cartilage-scuff count + monitor flash (Probe tab -> "Contact + scuffs…").
 // Probe phase 5: the probe hook is drawn in the scope picture (metal, true scale, js/probe.js), pushes soft tissue aside
 // (js/soft.js), and the atlas menisci dent / lift under it (js/dent.js).
+// Probe phase 6: triangulation metrics + timed 5-target triangulation drill (js/tri.js, Probe tab -> "Triangulation…").
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
@@ -37,8 +38,9 @@ import { Speed } from './perf.js';
 import { Checker, checkSummary } from './check.js';
 import { Contact } from './contact.js';
 import { Dent } from './dent.js';
+import { Triangulation } from './tri.js';
 
-const APP_VERSION = 'v17.0 · probe hook in the scope view, meniscus dents + lifts';
+const APP_VERSION = 'v18.0 · triangulation metrics + drill';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -226,7 +228,10 @@ const contact = new Contact({
 const probeLive = () => S.settings.probe.on && probeMount.visible && !probeTrack.frozen;
 const dent = new Dent({ parts, probe, probeOK: probeLive, toScan: () => pcheck.toScan() });
 scope.probePoints = () => (probeLive() && S.settings.probe.inScope ? probe.pointsWorld() : null);
-const probeTab = () => ['probe', 'probeAdj', 'probeCheck', 'probeContact'].includes(menu.tab());
+// probe phase 6: is the probe tip in the scope picture? session metrics + timed triangulation drill
+const tri = new Triangulation({ parts, scope, probe, rod, contact, probeOK: probeLive, scopeOK: () => rodMount.visible && !rodTrack.frozen,
+  toScan: () => pcheck.toScan(), haptic: (role, k, ms) => xr.pulse(role, k, ms) });
+const probeTab = () => ['probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri'].includes(menu.tab());
 xr.onLeftTrigger = () => {
   if (calib.isRecording() || reg.isBusy()) return;
   if (menu.tab() === 'probeCheck') pcheck.trigger('probe');
@@ -242,6 +247,7 @@ const scopeQuiet = () => ['scope', 'parts', 'men', 'optics', 'tour'].includes(me
 const checkTab = () => menu.tab() === 'check' && !calib.isRecording() && !reg.isBusy();
 xr.onRightTrigger = () => {
   if (menu.tab() === 'probeCheck') { pcheck.trigger('scope'); return; }   // the scope tip on the same spot
+  if (menu.tab() === 'probeTri') { tri.start(); panelDirty = true; return; }   // start the triangulation drill
   if (probeTab()) { if (shaft.active()) shaft.trigger(); return; }   // right trigger = shaft touches only
   if (checkTab()) { check.trigger(); return; }
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.trigger(); panelDirty = true; return; }
@@ -249,6 +255,7 @@ xr.onRightTrigger = () => {
 };
 xr.onAButton = () => {
   if (menu.tab() === 'probeCheck') { pcheck.next(); return; }
+  if (menu.tab() === 'probeTri') { tri.skip(); panelDirty = true; return; }
   if (probeTab()) { if (shaft.active()) shaft.cancel(); else if (menu.tab() === 'probe') probeCal.next(); return; }
   if (checkTab()) { check.next(); return; }
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.skip(); panelDirty = true; return; }
@@ -370,7 +377,7 @@ function updateScopeInfo() {
   const pw = probeMount.visible && probeTrack.frozen ? ['PROBE TRACKING', 'LOST'] : [];
   scope.warn = [...pw, ...(!(c.use && c.hasTip) ? ['Rod not', 'calibrated'] : !reg.T ? ['Knee not', 'registered'] : check.warning())];
   scope.boneMM = reg.T && reg.tipNow ? reg.tipNow.mm : null;
-  scope.tourLines = tour.monitorLines();
+  scope.tourLines = tour.state === 'run' ? tour.monitorLines() : [...tri.monitorLines(), ...tour.monitorLines()];   // bottom left
   scope.contactLines = [...contact.monitorLines(), ...(dent.text() ? [dent.text().replace(/^(\w+) meniscus/, (m, a) => a.slice(0, 3) + '. meniscus')] : [])];
   if (contact.flash) scope.warn.unshift(contact.flash);
   scope.drawInfo();
@@ -379,7 +386,7 @@ function updateScopeInfo() {
 // ---------- headset panel (5 tabs, js/menu.js) ----------
 let panelDirty = false;
 const menu = makeMenu({
-  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent,
+  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent, tri,
   exit: () => xr.exit(),
   resetRod: () => resetRod(),
   toggleKnee: () => toggleKneeMR(),
@@ -464,6 +471,7 @@ $('btnClearReg').onclick = () => {
 };
 $('btnExport').onclick = () => S.exportJSON();
 $('btnTourExport').onclick = () => tour.exportResults();
+$('btnTriExport').onclick = () => tri.exportResults();
 $('btnImport').onclick = () => $('fileImport').click();
 $('fileImport').onchange = async e => {
   const f = e.target.files[0];
@@ -500,6 +508,11 @@ function refreshTourInfo() {
   $('tourinfo').textContent = R.length ? R.slice(-5).reverse().map(r =>
     `${r.date}: ${Math.floor(r.timeS / 60)}:${String(Math.floor(r.timeS % 60)).padStart(2, '0')}, path ${r.pathMM} mm, bone hits ${r.hits}${r.scuffs !== undefined ? `, cartilage scuffs ${r.scuffs}` : ''}, missed ${r.missed}`).join('\n')
     : 'No tours yet: in MR use the panel tab "Tour".';
+  const T = S.settings.tri.results, c = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  $('triinfo').textContent = T.length ? T.slice(-5).reverse().map(r =>
+    `${r.date}: ${c(r.timeS)}, ${r.done}/5 targets, find ${r.triMeanS ?? '—'} s, in view ${r.viewPct ?? '—'} %, losses ${r.losses}, ` +
+    `not seen ${r.blindMM} mm, blind touches ${r.blindTouches}, angle ${r.angleDeg ?? '—'}°`).join('\n')
+    : 'No drills yet: in MR, panel tab Probe -> "Triangulation…".';
 }
 
 function status(text) { $('status').textContent = text; }
@@ -632,6 +645,8 @@ function refreshDebug() {
   debug.set('tour', `Tour ${tour.state}${tour.state === 'run' ? ` · stop ${tour.i + 1}/9 · ${tour.whyText()}` : ''} · ${S.settings.tour.results.length} saved`);
   const cs = S.settings.contact, cl = contact.live;
   debug.set('contact', !cs.on ? 'Contact OFF' : `Contact: tip ${cl ? cl.tip.gapMM.toFixed(1) : '—'} · shaft ${cl ? cl.shaft.gapMM.toFixed(1) : '—'} mm · scuffs ${contact.total()}` + (dent.text() ? ` · ${dent.text()}` : ''));
+  const tl = tri.live;
+  debug.set('tri', `Triangulation: ${!tl ? '—' : tl.why || (tl.inView ? `tip in view ${tl.mm.toFixed(0)} mm` : 'tip not in view')} · drill ${tri.drill.state} · ${S.settings.tri.results.length} saved`);
   debug.set('ver', `${APP_VERSION} · ${inMR ? 'MR' : '3D viewer'}`);
   debug.show();
   if (panel.mesh.visible) panelDirty = true;
@@ -662,6 +677,7 @@ async function start() {
   parts.load().then(ok => {
     if (!ok) return;
     scope.setParts(parts); men.attach(); refreshPartsInfo(); panelDirty = true;
+    setTimeout(() => tri.prepare(), 0);   // probe phase 6: soft tissue BVHs (line of sight to the probe tip)
     // compile the scope shaders now, so the first scope frame in the headset does not stall (Phase 6)
     const t0 = performance.now();
     scope.prewarm().then(() => { scope.warmMS = Math.round(performance.now() - t0); }).catch(err => console.warn('prewarm', err));
@@ -714,10 +730,11 @@ async function start() {
       tour.update(dt);                // tour: is the current stop centred? hits, path (Phase 6)
       const t2 = performance.now();
       contact.update(dt);             // probe phase 4: touches, buzz, cartilage scuffs
+      tri.update();                   // probe phase 6: probe tip in the scope picture, triangulation drill
       speed.addCPU('contact', performance.now() - t2);
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register / Menisci tab
       // (other tabs: 4 times a second with the debug lines; the panel skips the redraw when nothing changed)
-      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -735,6 +752,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, contact, dent, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, contact, dent, tri, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };
