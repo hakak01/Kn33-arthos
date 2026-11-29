@@ -33,7 +33,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForFunction(() => window.__app && __app.settings, null, { timeout: 60000 });
-  await page.evaluate(() => { __app.settings.scope.on = false; __app.settings.perf.auto = false; __app.settings.filter.on = false; __app.S.changed(); });
+  await page.evaluate(() => { __app.settings.scope.on = false; __app.settings.perf.auto = false; __app.settings.filter.on = false; __app.settings.probeFilter.on = false; __app.S.changed(); });
   await page.waitForFunction(() => document.getElementById('loading').hidden && __app.parts.atlasOn() && __app.parts.sdf, null, { timeout: 90000 });
 
   // ---------- saved calibrations + registration = the true knee pose ----------

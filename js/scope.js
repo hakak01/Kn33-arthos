@@ -62,6 +62,7 @@ export class Scope {
     this.scene = scene;
     this.rod = rod;
     this.rodLost = false;     // right controller not tracked: picture dimmed, big warning
+    this.lostText = '';       // big warning text instead of 'Rod not tracked' (probe phase 3: 'Scope tracking lost')
     // stop rule state (scan frame): smoothed pull-back along the shaft (m), smoothed envelope push
     this.backS = 0; this.push = new THREE.Vector3(); this.toScan = new THREE.Matrix4();
     this.clamped = false;     // the lens is being held 0.5 mm off a surface now ("TOUCHING")
@@ -440,7 +441,7 @@ export class Scope {
     const tipMM = this.tipMM !== null ? this.tipMM : this.boneMM;   // stop-rule distance (signed), else the scan's
     const right = [...(tipMM === null ? [] : ['Tip → bone', tipMM < 50 ? `${tipMM.toFixed(1)} mm` : 'far']),
       ...(this.clamped ? ['TOUCHING'] : [])];
-    const big = !s.on ? 'Scope view OFF' : this.rodLost ? 'Rod not tracked' : this.outside ? 'Scope outside the joint' : '';
+    const big = !s.on ? 'Scope view OFF' : this.rodLost ? this.lostText || 'Rod not tracked' : this.outside ? 'Scope outside the joint' : '';
     const rg = settings.reg, cb = settings.calib;
     const dbg = !s.debug ? [] : !this.parts || !this.parts.sdf ? ['Debug: no SDF file'] : [
       `Lens→surface ${f1(this.lensMM)} mm`, `Real tip ${f1(this.tipMM)} mm${this.tipMM < 0 ? ' IN' : ''}`,

@@ -229,6 +229,8 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
     c.quaternion.set(q.x, q.y, q.z, q.w);
   });
   await sleep(300);
+  // probe OFF: with the probe ON the left (probe) hand squeezes its grip while holding, so the grip does not grab the monitor
+  await page.evaluate(() => { __app.settings.probe.on = false; __app.S.changed(); });
   const before = await page.evaluate(() => __app.monitor.position.toArray());
   await page.evaluate(() => __dev.controllers.left.updateButtonValue('squeeze', 1));
   await sleep(300);

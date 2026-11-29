@@ -8,6 +8,8 @@
 // (settings.look) is tuned on tune.html (js/tune.js) against the user's screenshots; Import JSON also loads a look preset.
 // Phase 6: speed (js/perf.js: 72 Hz, fps meter, Auto speed steps, shader warm-up) + timed 9-stop diagnostic tour (js/tour.js).
 // Step 8: accuracy check (js/check.js, panel tab Check): touch the dots again vs the saved registration, drift, pivot check.
+// Probe phase 3: both instruments follow their grips through js/track.js (One Euro filter each + tracking guard: frozen,
+// red, buzz and warnings when a controller is lost; raw data for calibration / registration / checks only while trusted).
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
@@ -19,7 +21,7 @@ import { Calibrator, calibSummary } from './calibration.js';
 import { Probe, probeSummary, LiveWander } from './probe.js';
 import { ShaftCal } from './shaftcal.js';
 import { ProbeChecker } from './probecheck.js';
-import { PoseFilter } from './oneeuro.js';
+import { InstrumentTrack } from './track.js';
 import { makeMenu, fmtParam } from './menu.js';
 import { Landmarks, parseNotes, DOT_IDS } from './landmarks.js';
 import { Registrar, regSummary } from './registration.js';
@@ -30,7 +32,7 @@ import { Tour } from './tour.js';
 import { Speed } from './perf.js';
 import { Checker, checkSummary } from './check.js';
 
-const APP_VERSION = 'v14.0 · probe landmark check';
+const APP_VERSION = 'v15.0 · probe smoothing + tracking-loss freeze';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -93,20 +95,29 @@ let landmarks = null;       // dots on the scan (page picking + markers), after 
 let placeFrames = 0;        // frames to wait before placing the panel in front of the headset
 let kneeFloat = false;      // not registered: knee shown floating in front of me (size check)
 
-// The rod hangs on a "mount" that follows the right grip, smoothed by the One Euro filter.
-// Calibration always reads the RAW grip pose.
+// The rod hangs on a "mount" that follows the right grip, smoothed by the One Euro filter and frozen when tracking is
+// lost (js/track.js). Calibration, registration and the checks read the RAW grip, only while it is trusted.
 const rodMount = new THREE.Group();
 rodMount.visible = false;
 rodMount.add(rod.group);
 scene.add(rodMount);
-const poseFilter = new PoseFilter();
 
-// second instrument: probe hook on a mount that follows the LEFT (probe hand) grip. Phase 1: raw pose, no filter yet.
+// second instrument: probe hook on a mount that follows the LEFT (probe hand) grip (own One Euro filter, phase 3).
 const probe = new Probe();
 const probeMount = new THREE.Group();
 probeMount.visible = false;
 probeMount.add(probe.group);
 scene.add(probeMount);
+
+// probe phase 3: smoothing + tracking-loss guard for both instruments. Roles: 'right' = scope hand, 'left' = probe hand.
+const rodTrack = new InstrumentTrack('Scope', rodMount);
+const probeTrack = new InstrumentTrack('Probe', probeMount);
+const poseFilter = rodTrack.filter;   // old name (tests)
+/** Raw grip of a role, or null when not tracked or (guard on) not trusted this frame. */
+const trustedGrip = role => {
+  const tr = role === 'right' ? rodTrack : probeTrack, s = xr[role];
+  return s && tr.src === s ? tr.trusted(S.settings.track.guard) : s && s.grip.visible && !S.settings.track.guard ? s.grip : null;
+};
 
 // the arthroscope: camera + light at the rod tip, picture on the OR monitor
 const scope = new Scope({ renderer, scene, rod });
@@ -120,7 +131,7 @@ const tour = new Tour({ parts, scope, haptic: (k, ms) => xr.pulse('right', k, ms
 
 /** Real rod tip in the knee scan frame (metres), or null when the knee is not registered or the rod not tracked. */
 function tipScan() {
-  if (!reg.T || !knee || !rodMount.visible) return null;
+  if (!reg.T || !knee || !rodMount.visible || rodTrack.frozen) return null;   // frozen = not the real tip
   knee.group.updateMatrixWorld(true);
   const p = rod.tipWorld(new THREE.Vector3()).applyMatrix4(knee.model.matrixWorld.clone().invert());
   return [p.x, p.y, p.z];
@@ -141,7 +152,7 @@ xr.leftLaserAlways = !S.settings.probe.on;
 xr.onXButton = () => placeInFront(panel.mesh, 0.55, 0.28, 0.12);
 
 const calib = new Calibrator({
-  rawGrip: () => (xr.right && xr.right.grip.visible ? xr.right.grip : null),
+  rawGrip: () => trustedGrip('right'),
   tipWorld: v => rod.tipWorld(v),
   dirWorld: v => rod.dirWorld(v),
   haptic: (k, ms) => xr.pulse('right', k, ms),
@@ -149,7 +160,7 @@ const calib = new Calibrator({
 });
 
 const reg = new Registrar({
-  rawGrip: () => (xr.right && xr.right.grip.visible ? xr.right.grip : null),
+  rawGrip: () => trustedGrip('right'),
   tipLocal: v => rod.tipLocal(v),
   // the scanned bone surfaces the scope shows (parts, placed on knee.glb); knee.glb itself if there are no parts
   closest: p => (Object.keys(parts.touch).length ? parts.closestBone(p).p : knee.closest(p)),
@@ -162,7 +173,7 @@ const reg = new Registrar({
 // step 8: accuracy check (panel tab Check): the same rod tip and registration
 const check = new Checker({
   reg,
-  rawGrip: () => (xr.right && xr.right.grip.visible ? xr.right.grip : null),
+  rawGrip: () => trustedGrip('right'),
   names: notes.names,
   haptic: (k, ms) => xr.pulse('right', k, ms),
   onChange: () => { panelDirty = true; },
@@ -172,7 +183,7 @@ const check = new Checker({
 const probeHand = () => (S.settings.hands.swap ? 'RIGHT' : 'LEFT');
 const probeCal = new Calibrator({
   store: () => S.settings.probe, label: 'Probe', hand: probeHand,
-  rawGrip: () => (xr.left && xr.left.grip.visible ? xr.left.grip : null),
+  rawGrip: () => trustedGrip('left'),
   tipWorld: v => probe.tipWorld(v),
   dirWorld: v => probe.dirWorld(v),
   haptic: (k, ms) => xr.pulse('left', k, ms),
@@ -181,8 +192,8 @@ const probeCal = new Calibrator({
 const liveWander = new LiveWander();   // Probe "Adjust" page: drift while you tilt around a dot
 // probe shaft direction: two touches on the probe shaft with the scope tip (raw poses of both hands)
 const shaft = new ShaftCal({
-  scopeTip: () => { const g = xr.right && xr.right.grip.visible ? xr.right.grip : null; return g ? rod.tipLocal(new THREE.Vector3()).applyQuaternion(g.quaternion).add(g.position) : null; },
-  probeGrip: () => (xr.left && xr.left.grip.visible ? xr.left.grip : null),
+  scopeTip: () => { const g = trustedGrip('right'); return g ? rod.tipLocal(new THREE.Vector3()).applyQuaternion(g.quaternion).add(g.position) : null; },
+  probeGrip: () => trustedGrip('left'),
   haptic: (k, ms) => xr.pulse('right', k, ms),
   onChange: () => { panelDirty = true; },
 });
@@ -190,7 +201,10 @@ const shaft = new ShaftCal({
 const pcheck = new ProbeChecker({
   parts, hardDist: (x, y, z) => scope.hardDist(x, y, z),
   toScan: () => { if (!reg.T || !knee) return null; knee.group.updateMatrixWorld(true); return knee.model.matrixWorld.clone().invert(); },
-  probePose: () => (probeMount.visible ? { tip: probe.tipWorld(new THREE.Vector3()), q: probeMount.quaternion } : null),
+  probePose: () => {   // RAW (not smoothed) and only while trusted
+    const g = probeMount.visible && trustedGrip('left');
+    return g ? { tip: probe.tipLocal(new THREE.Vector3()).applyQuaternion(g.quaternion).add(g.position), q: g.quaternion.clone() } : null;
+  },
   scopeTip: () => reg.rawTip(),
   haptic: (who, k, ms) => xr.pulse(who === 'probe' ? 'left' : 'right', k, ms),
   onChange: () => { panelDirty = true; },
@@ -240,32 +254,28 @@ function updateTouchMarks() {
   });
 }
 
-/** Move the rod mount to the (smoothed) right grip. Call every frame in MR. */
-function updateRodMount(dt) {
-  const g = xr.right && xr.right.grip;
-  rodMount.visible = !!(g && g.visible);
-  if (!rodMount.visible) { poseFilter.reset(); return; }
-  const f = S.settings.filter;
-  if (f.on) {
-    poseFilter.update(g.position, g.quaternion, dt, f.minCutoffHz, f.beta, rod.leverM);
-    rodMount.position.copy(poseFilter.position);
-    rodMount.quaternion.copy(poseFilter.quaternion);
-  } else {
-    poseFilter.reset();
-    rodMount.position.copy(g.position);
-    rodMount.quaternion.copy(g.quaternion);
-  }
+/** XRPose.emulatedPosition of a controller grip this frame (Quest: position only guessed). */
+function emulated(st) {
+  const fr = renderer.xr.getFrame(), ref = renderer.xr.getReferenceSpace();
+  if (!st || !st.source || !st.source.gripSpace || !fr || !ref) return false;
+  try { const p = fr.getPose(st.source.gripSpace, ref); return !!(p && p.emulatedPosition); } catch (e) { return false; }
 }
 
-/** Move the probe mount to the left (probe hand) grip. Call every frame in MR. */
-function updateProbeMount() {
-  const g = xr.left && xr.left.grip;
-  probeMount.visible = !!(S.settings.probe.on && g && g.visible);
-  if (!probeMount.visible) return;
-  probeMount.position.copy(g.position);
-  probeMount.quaternion.copy(g.quaternion);
+/** Move the rod (right grip) and probe (left grip) mounts: smoothed, frozen when tracking is lost. Every frame in MR. */
+function updateMounts(dt, t) {
+  const g = S.settings.track.guard;
   probe.apply();
+  rodTrack.update(xr.right, { emulated: emulated(xr.right), tipLocal: rod.tipLocal(tmpR), filter: S.settings.filter, guard: g, show: true, dt, t });
+  probeTrack.update(xr.left, { emulated: emulated(xr.left), tipLocal: probe.tipLocal(tmpL), filter: S.settings.probeFilter, guard: g, show: S.settings.probe.on, dt, t });
+  rod.setLost(rodTrack.frozen);
+  probe.setLost(probeTrack.frozen);
+  for (const [tr, role] of [[rodTrack, 'right'], [probeTrack, 'left']]) {
+    if (tr.change === 'lost') xr.pulse(role, 0.8, 120);       // one firm buzz: "this instrument is frozen"
+    else if (tr.change === 'back') xr.pulse(role, 0.3, 40);   // a light tick: "following again"
+    if (tr.change) panelDirty = true;
+  }
 }
+const tmpR = new THREE.Vector3(), tmpL = new THREE.Vector3();
 
 /** Put an object in front of the headset (metres: forward, to the left, down), upright and facing me. */
 function placeInFront(obj, fwd, left, down) {
@@ -338,8 +348,10 @@ function dragMonitor() {
 /** Warnings and live numbers for the monitor corners. */
 function updateScopeInfo() {
   const c = S.settings.calib;
-  scope.rodLost = !rodMount.visible;
-  scope.warn = !(c.use && c.hasTip) ? ['Rod not', 'calibrated'] : !reg.T ? ['Knee not', 'registered'] : check.warning();
+  scope.rodLost = !rodMount.visible || rodTrack.frozen;
+  scope.lostText = rodTrack.frozen ? 'Scope tracking lost' : '';
+  const pw = probeMount.visible && probeTrack.frozen ? ['PROBE TRACKING', 'LOST'] : [];
+  scope.warn = [...pw, ...(!(c.use && c.hasTip) ? ['Rod not', 'calibrated'] : !reg.T ? ['Knee not', 'registered'] : check.warning())];
   scope.boneMM = reg.T && reg.tipNow ? reg.tipNow.mm : null;
   scope.tourLines = tour.monitorLines();
   scope.drawInfo();
@@ -358,6 +370,9 @@ const menu = makeMenu({
   monitorHere: () => monitorHere(),
   monitorText: () => monitorText(),
   parts, kneeQ, men, tour, speed,
+  trackText: () => (!S.settings.track.guard ? 'Guard off: a lost controller hides its instrument'
+    : !renderer.xr.isPresenting ? 'Tracking: — (MR only)'
+    : `Scope ${rodTrack.stateText()} · Probe ${S.settings.probe.on ? probeTrack.stateText() : 'off'}`),
   opticsText: () => `Exposure ×${scope.gain.toFixed(2)}${S.settings.optics.autoExp ? ' (auto)' : ' (fixed)'} · haze ${S.settings.optics.hazePct} % · ${scope.rt.width} px`,
 });
 panel = menu.panel;
@@ -530,7 +545,7 @@ renderer.xr.addEventListener('sessionstart', () => {
   panel.mesh.visible = true;
   monitor.visible = true;
   grab = null;
-  poseFilter.reset();
+  rodTrack.reset(); probeTrack.reset();
   placeFrames = 10;                   // wait until the headset pose is known, then place the panel
   $('btnEnter').hidden = true;
   $('btnExit').hidden = false;
@@ -588,7 +603,10 @@ function refreshDebug() {
   const f1 = x => (x === null || !Number.isFinite(x) ? '—' : x.toFixed(1));
   debug.set('stop', !parts.sdf ? 'Stop rule: no SDF file (models/parts/joint_sdf.bin)'
     : `Stop: lens ${f1(scope.lensMM)} mm · tip ${f1(scope.tipMM)} mm · ${scope.clamped ? `CLAMPED ${f1(scope.backS * 1000)} mm` : 'free'}${scope.outside ? ' · OUTSIDE' : ''}`);
-  debug.set('filt', `Smoothing ${f.on ? `on · ${f.minCutoffHz.toFixed(1)} Hz · beta ${f.beta}` : 'off'}`);
+  const pf = S.settings.probeFilter, sm = x => (x.on ? `${x.minCutoffHz.toFixed(1)} Hz / ${x.beta}` : 'off');
+  debug.set('filt', `Smoothing scope ${sm(f)} · probe ${sm(pf)}`);
+  debug.set('track', !S.settings.track.guard ? 'Tracking guard OFF' : `Tracking: scope ${rodTrack.stateText()} · probe ${probeTrack.stateText()}` +
+    ` · lost ${rodTrack.guard.count}× / ${probeTrack.guard.count}×`);
   const s = knee && knee.sizeM;
   debug.set('knee', s ? `Knee ${Math.round(s.x * 1000)} × ${Math.round(s.y * 1000)} × ${Math.round(s.z * 1000)} mm, ${knee.triangles} triangles` : 'Knee loading…');
   debug.set('speed', speed.text());
@@ -648,8 +666,7 @@ async function start() {
     scope.followKnee();               // parts / scope copy follow the knee (viewer, floating or registered)
     if (renderer.xr.isPresenting) {
       xr.update();                    // buttons, laser (the grips were updated by three.js just before)
-      updateRodMount(dt);
-      updateProbeMount();
+      updateMounts(dt, time / 1000);  // instruments follow the grips (smoothed); frozen + warning when tracking is lost
       probeCal.update(time / 1000);   // records the raw probe grip while a probe calibration step runs
       if (menu.tab() === 'probeAdj' && probeMount.visible) liveWander.add(probe.tipWorld(tmp), probe.dirWorld(new THREE.Vector3()), time / 1000);
       shaft.update();                 // probe shaft touches (scope tip in the probe grip frame)
@@ -692,6 +709,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };

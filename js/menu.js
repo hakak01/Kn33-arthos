@@ -13,7 +13,8 @@
 //              register from these dots; pivot check of the rod tip.
 //  Probe:      second instrument (js/probe.js): calibration like the scope, hand swap, Adjust page, Landmark check page
 //              (js/probecheck.js: 3 spots on the atlas knee).
-//  Smooth:     One Euro filter on/off and its two settings, debug lines.
+//  Smooth:     One Euro filter on/off and its two settings, for the SCOPE or the PROBE (probe phase 3); tracking guard
+//              (freeze + warning when a controller is lost, js/track.js) and its live state; debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
 import { Panel } from './panel.js';
 import { ROD_PARAMS, setRodParam } from './rod.js';
@@ -78,9 +79,12 @@ function setScopeParam(p, v) {
   S.changed();
 }
 
+/** The smoothing settings the Smooth tab changes: the scope's or the probe's. */
+export const filterOf = () => (S.settings.track.instr === 'probe' ? S.settings.probeFilter : S.settings.filter);
+
 function setFilterParam(p, v) {
   const r = Math.round(v / p.step) * p.step;
-  p.set(S.settings.filter, +Math.min(p.max, Math.max(p.min, r)).toFixed(2));
+  p.set(filterOf(), +Math.min(p.max, Math.max(p.min, r)).toFixed(2));
   S.changed();
 }
 
@@ -461,14 +465,17 @@ export function makeMenu(ctx) {
     { type: 'label', x: 24, y: 902, w: 552, h: 28, size: 18, color: '#9fe0b0', label: () => probeSummary() },
   ];
 
-  // ---------- Smoothing tab ----------
+  // ---------- Smoothing tab (scope or probe) + tracking guard ----------
+  const tk = () => S.settings.track, instr = () => (tk().instr === 'probe' ? 'PROBE' : 'SCOPE');
   const smoothItems = [
-    { type: 'button', x: 20, y: 96, w: 560, h: 70, size: 30, weight: 700,
-      label: () => `Smoothing: ${S.settings.filter.on ? 'ON' : 'OFF'}`, active: () => S.settings.filter.on,
-      onPress: () => { S.settings.filter.on = !S.settings.filter.on; S.changed(); } },
+    { type: 'button', x: 20, y: 90, w: 275, h: 60, size: 26, weight: 700, label: () => `Sliders for: ${instr()}`,
+      onPress: () => { tk().instr = tk().instr === 'probe' ? 'scope' : 'probe'; S.changed(); } },
+    { type: 'button', x: 305, y: 90, w: 275, h: 60, size: 26, weight: 700,
+      label: () => `Smoothing: ${filterOf().on ? 'ON' : 'OFF'}`, active: () => filterOf().on,
+      onPress: () => { filterOf().on = !filterOf().on; S.changed(); } },
   ];
   FILTER_PARAMS.forEach((p, i) => {
-    const y = 236 + i * 96, f = () => S.settings.filter;
+    const y = 212 + i * 84, f = filterOf;   // each slider's label is drawn just above it
     smoothItems.push(
       { type: 'button', x: 20, y, w: 64, h: 46, label: '−', onPress: () => setFilterParam(p, p.get(f()) - p.step) },
       { type: 'slider', x: 100, y, w: 400, h: 46, label: () => `${p.label}  ${fmtParam(p, f())}`,
@@ -477,10 +484,16 @@ export function makeMenu(ctx) {
     );
   });
   smoothItems.push(
-    { type: 'label', x: 24, y: 410, w: 552, h: 120, size: 24, wrap: true, color: '#b8c8d0',
-      label: 'Lower "Steady" = smoother, but more lag. Higher "Speed response" = less lag when you move fast. Check with the wander test.' },
-    ...toggles(540, 60),
-    ...debugLines(622, 10),
+    { type: 'label', x: 24, y: 360, w: 552, h: 50, size: 18, lineHeight: 24, wrap: true, color: '#b8c8d0',
+      label: 'Lower "Steady" = smoother but more lag. Higher "Speed response" = less lag when you move fast.' },
+    { type: 'button', x: 20, y: 418, w: 560, h: 56, size: 26, weight: 700, label: () => `Tracking guard: ${tk().guard ? 'ON' : 'OFF'}`,
+      active: () => tk().guard, onPress: () => { tk().guard = !tk().guard; S.changed(); } },
+    { type: 'label', x: 24, y: 482, w: 552, h: 30, size: 22, weight: 700, color: () => (/LOST|back/.test(ctx.trackText()) ? '#ff6b6b' : '#9fe0b0'),
+      label: () => ctx.trackText() },
+    { type: 'label', x: 24, y: 516, w: 552, h: 50, size: 18, lineHeight: 24, wrap: true, color: '#b8c8d0',
+      label: 'Controller lost: its instrument stops (RED), one buzz, a warning. It follows again 0.4 s after tracking is back.' },
+    ...toggles(576, 52),
+    ...debugLines(642, 9),
   );
 
   // ---------- Manual rod tab (session-1 sliders) ----------

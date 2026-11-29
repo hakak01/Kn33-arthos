@@ -317,7 +317,7 @@ export class Registrar {
     if (tip && t >= TRIM_S) this.samples.push(tip);
     if (t < TRIM_S + HOLD_S) return;
     this.phase = 'ready';
-    if (this.samples.length < 5) { this.say('Controller not seen. Try again.', COLORS.bad); this.onChange(); return; }
+    if (this.samples.length < 5) { this.say('Controller not seen (tracking lost?). Try again.', COLORS.bad); this.onChange(); return; }
     const c = this.samples.reduce((s, v) => s.add(v), new THREE.Vector3()).divideScalar(this.samples.length);
     const moveMM = Math.max(...this.samples.map(v => v.distanceTo(c))) * 1000;
     if (moveMM > STILL_MM) { this.say(`The tip moved ${moveMM.toFixed(1)} mm. Hold still and press again.`, COLORS.bad); this.haptic(1, 300); this.onChange(); return; }

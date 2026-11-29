@@ -203,6 +203,15 @@ virtual surface (SDF) + distance to the spot. PASS = |gap| ≤ 2 mm and spot ≤
 registration / both / knee shifted). "Apply tip shift" = least-squares tip shift from the gaps -> probe fine adjust.
 Results with the accuracy checks. Details: PROGRESS.md.
 
+### Probe Phase 3 — smoothing + tracking-loss freeze: BUILT (v15.0)
+Probe gets its own One Euro filter (settings.probeFilter; Smooth tab "Sliders for: SCOPE / PROBE"). Tracking guard
+(js/trackguard.js, plain JS; js/track.js InstrumentTrack, used for BOTH instruments): a frame is bad when the controller is
+not seen, XRPose.emulatedPosition (only after that controller once reported a real position), a glitch jump (tip > 25 mm in
+one frame AND > 3 m/s), or a frozen position (grip < 0.2 mm in 0.3 s while turning > 3°). Bad = instrument FROZEN at the last
+good pose, drawn red, one buzz, monitor warning ("Scope tracking lost" big / "PROBE TRACKING LOST" corner); back after
+0.4 s of good frames (jumps, no slide), light buzz. Raw grips for calibration / registration / checks / probe check only
+while trusted. settings.track { guard, instr }. Details: PROGRESS.md.
+
 ## Step 1 — Skeleton + rod: DONE (v1.1)
 See PROGRESS.md.
 
