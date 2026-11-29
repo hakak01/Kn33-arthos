@@ -12,6 +12,8 @@
 // it has cartilage, its own joint SDF (closed solids) and menisci that the trace mode can re-shape (js/meniscus.js).
 // Phase 3: soft tissue around the atlas (js/soft.js, models/atlas/soft.glb): synovium + fat pad, medial plica,
 // ligamentum mucosum, fronds. It bends away from the scope; in the ATLAS view it replaces the scanned capsule + fat pad.
+// Phase 4: the atlas parts get wet tissue looks (js/optics.js): cartilage, bone, menisci (circumferential fibres),
+// ACL/PCL (longitudinal fibres, sheath vessels); every scope material gets the tip-light fall-off and saline haze.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -19,6 +21,7 @@ import { settings } from './settings.js';
 import { SCOPE_LAYER } from './scope.js';
 import { loadSDF } from './sdf.js';
 import { Soft, SOFT_KEYS, SOFT_SHORT } from './soft.js';
+import { scopeLook, wetMaterial, mainAxis, setWet, vesselTexture } from './optics.js';
 
 const BASE = 'models/parts/';
 const ATLAS = 'models/atlas/';
@@ -105,7 +108,7 @@ export class Parts {
       if (!src || !src.isMesh) continue;
       const geo = src.geometry;
       geo.computeVertexNormals();
-      const mat = new THREE.MeshStandardMaterial({ color: p.color, roughness: p.roughness, metalness: 0, side: THREE.FrontSide });
+      const mat = this.atlasLook(p.key, geo, man);
       const mesh = new THREE.Mesh(geo, mat);
       if (p.hard) {                               // fail-safe: from inside bone/cartilage you see flat opaque bone colour
         const inside = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: INSIDE, side: THREE.BackSide }));
@@ -125,6 +128,30 @@ export class Parts {
     this.apply();
     return true;
   }
+
+  /** Phase 4 wet tissue material for an atlas part (js/optics.js). */
+  atlasLook(key, geo, man) {
+    vesselTexture();
+    if (key.includes('cartilage')) return scopeLook(wetMaterial('cartilage'), 'cartilage');
+    if (key.endsWith('meniscus')) {
+      const f = man.menisci && man.menisci[key] && man.menisci[key].frame;
+      return scopeLook(wetMaterial('meniscus'), 'meniscus', { uMenC: { value: new THREE.Vector3(...(f ? f.c : [0, 0, 0])) },
+        uMenU: { value: new THREE.Vector3(...(f ? f.u : man.up || [0, 1, 0])).normalize() } });
+    }
+    if (key === 'acl' || key === 'pcl') {
+      const { c, ax } = mainAxis(geo);
+      return scopeLook(wetMaterial('ligament'), 'ligament', { uLigC: { value: c }, uLigAx: { value: ax } });
+    }
+    return scopeLook(wetMaterial('bone'), 'bone');
+  }
+
+  /** All materials the scope sees with a tissue look (for the wet look switch). */
+  scopeMaterials() {
+    return [...Object.values(this.atlasMeshes), ...Object.values(this.soft.meshes)].map(m => m.material);
+  }
+
+  /** Wet look on/off (clear coat). */
+  setWet(on) { setWet(this.scopeMaterials(), on); }
 
   /** Re-shape an atlas meniscus with a trace warp (js/menwarp.js), or back to as built (warp = null). */
   setMeniscusWarp(key, warp) {
@@ -162,14 +189,14 @@ export class Parts {
         this.touch[p.key] = g;
       }
       const side = p.closed ? THREE.FrontSide : THREE.DoubleSide;   // closed bone: the inside is drawn separately
-      const colour = new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.5, metalness: 0, side });
+      const colour = scopeLook(new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.5, metalness: 0, side }), 'plain');
       // all parts use the same inside-scan photo: keep ONE copy (11 copies would fill the Quest's memory)
       // (one per scan: parts made from knee.glb carry knee.glb's photo)
       let map = src.material.map || null;
       const scan = p.photo || 'open', shared = this.photoMaps[scan];
       if (map && shared) { map.dispose(); if (map.image && map.image.close) map.image.close(); map = shared; }
       else if (map) this.photoMaps[scan] = map;
-      const photo = map ? new THREE.MeshStandardMaterial({ map, roughness: 0.45, metalness: 0, side }) : colour;
+      const photo = map ? scopeLook(new THREE.MeshStandardMaterial({ map, roughness: 0.45, metalness: 0, side }), 'plain') : colour;
       const mesh = new THREE.Mesh(geo, colour);
       if (p.closed) {                             // fail-safe: from inside a bone you see flat opaque bone colour
         const inside = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: INSIDE, side: THREE.BackSide }));

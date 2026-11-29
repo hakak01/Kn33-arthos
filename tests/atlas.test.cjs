@@ -179,6 +179,9 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   ok(rec.recording && rec.n >= rim.length, `trigger held on the Menisci tab records the rim (${rec.n} points)`);
   await page.evaluate(() => __dev.controllers.right.updateButtonValue('trigger', 0));
   await sleep(600);
+  // the fit runs on the next frame and the settings are saved 0.3 s later (the emulator is slow: wait for it)
+  await page.waitForFunction(() => { const k = Object.keys(localStorage).find(x => /knee/i.test(x)); const m = k && JSON.parse(localStorage.getItem(k)).meniscus;
+    return m && m.mi && m.mi.length > 0; }, null, { timeout: 10000 }).catch(() => {});
   const fit = await page.evaluate(r => ({ recording: __app.men.recording, text: __app.men.fitText.medial_meniscus, lat: __app.men.fitText.lateral_meniscus,
     after: r.reduce((s, p) => s + Math.abs(__app.parts.menDist(...p)), 0) / r.length * 1000, warp: !!__app.parts.menWarp.medial_meniscus,
     saved: JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /knee/i.test(k)) || 'null') || '{}').meniscus }), rim);

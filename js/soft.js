@@ -9,14 +9,16 @@
 //   exp(-age / springS). The biggest push wins, then the vertex is moved out of the scope as it is now.
 // - Each vertex has _soft = (free, fat, phase, sway): free 0 = fixed (on bone / the wall), 1 = moves fully;
 //   fat = colour synovium -> fat pad; fronds and the plica edge also float a little in the saline (sway).
-// - Colour: pink synovium with small vessels, yellow fat pad with lobules (a small texture drawn here at start,
-//   mapped on the 3 axes of the scan frame: "triplanar"). Lit only by the scope's tip light (layer 4).
+// - Colour: pink synovium with small vessels, yellow fat pad with lobules (a small texture drawn at start by
+//   js/optics.js, mapped on the 3 axes of the scan frame: "triplanar"). Lit only by the scope's tip light (layer 4).
+//   Phase 4 (js/optics.js): wet clear coat, synovial villi + fat lobule bumps, light fall-off, saline haze.
 // - Red-out: soft_cavity.bin holds the joint cavity and the fat pad (2 mm grid). When the lens is beyond the synovial
 //   wall (in tissue) the scope picture turns pink, in the fat pad partly yellow (tissueAt(); the monitor mixes it in).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { settings } from './settings.js';
 import { loadSDF } from './sdf.js';
+import { scopeLook, wetMaterial, vesselTexture } from './optics.js';
 
 const DIR = 'models/atlas/', FILE = DIR + 'soft.glb', INFO = DIR + 'soft.json';
 export const SOFT_KEYS = ['synovium', 'medial_plica', 'lig_mucosum', 'fronds'];
@@ -25,7 +27,7 @@ const N = 8;                  // scope places in the shader: now + 7 past
 const STEP_M = 0.0025;        // a past place every 2.5 mm the scope moves
 const SHAFT_M = 0.1;          // shaft length that pushes (lens -> back)
 const SWAY_M = 0.0006;        // floating sway of the fronds, 0.6 mm
-const TEX_M = 0.024;          // the vessel / lobule picture covers 24 × 24 mm
+const TEX_M = 0.024;          // the vessel / lobule picture covers 24 × 24 mm (js/optics.js vesselTexture)
 const PERP = new THREE.Vector3(0.31, 0.72, 0.62).normalize();
 
 // ---------- shader parts ----------
@@ -101,53 +103,6 @@ const FRAG_COLOR = /* glsl */`
   diffuseColor.rgb *= base;
 }`;
 
-/** Vessel (red), lobule septa (green) and mottling (blue) picture, 512 px, tiles seamlessly. */
-function makeTexture() {
-  const S = 512, c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
-  let seed = 7;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  // lobules: distance to the nearest two of 40 points (wrapping); septa where they are about equal
-  const P = Array.from({ length: 40 }, () => [rnd() * S, rnd() * S]);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    let f1 = 1e9, f2 = 1e9;
-    for (const p of P) {
-      const dx = Math.min(Math.abs(x - p[0]), S - Math.abs(x - p[0])), dy = Math.min(Math.abs(y - p[1]), S - Math.abs(y - p[1]));
-      const r = Math.hypot(dx, dy);
-      if (r < f1) { f2 = f1; f1 = r; } else if (r < f2) f2 = r;
-    }
-    const k = 4 * (y * S + x);
-    d[k + 1] = 255 * Math.max(0, 1 - (f2 - f1) / 5);
-    d[k + 2] = 128 + 60 * Math.sin(x * 0.11 + Math.sin(y * 0.07) * 3) * Math.sin(y * 0.13 + Math.sin(x * 0.05) * 2);
-    d[k + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  // vessels: branching, wandering lines, drawn 9 times (shifted by the tile size) so the picture tiles
-  g.globalCompositeOperation = 'lighter';
-  g.lineCap = 'round';
-  const seg = [];
-  const grow = (x, y, a, w, n) => {
-    for (let i = 0; i < n; i++) {
-      const x2 = x + Math.cos(a) * 9, y2 = y + Math.sin(a) * 9;
-      seg.push([x, y, x2, y2, w]);
-      x = x2; y = y2; a += (rnd() - 0.5) * 0.6; w *= 0.985;
-      if (w > 1.2 && rnd() < 0.12) grow(x, y, a + (rnd() < 0.5 ? 1 : -1) * (0.5 + rnd() * 0.6), w * 0.6, Math.floor(n * 0.6));
-    }
-  };
-  for (let i = 0; i < 9; i++) grow(rnd() * S, rnd() * S, rnd() * 6.28, 3 + rnd() * 4, 30 + Math.floor(rnd() * 25));
-  for (const [x1, y1, x2, y2, w] of seg) for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
-    g.strokeStyle = `rgba(255,0,0,${Math.min(1, 0.45 + w / 8)})`;
-    g.lineWidth = w;
-    g.beginPath(); g.moveTo(x1 + ox, y1 + oy); g.lineTo(x2 + ox, y2 + oy); g.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.NoColorSpace;          // data, not a photo
-  tex.anisotropy = 4;
-  return tex;
-}
-
 /** The same push as the shader (for tests and the debug overlay). p, rest position (scan frame, metres) -> moved. */
 export function softMoveJS(p, soft, U) {
   const R = U.uR.value, A = U.uA.value, B = U.uB.value, W = U.uW.value, fr = soft[0];
@@ -193,24 +148,24 @@ export class Soft {
     if (!res || !res.ok) return false;
     const info = await res.json();
     const gltf = await new GLTFLoader().loadAsync(FILE);
-    this.U.uTex.value = makeTexture();
+    this.U.uTex.value = vesselTexture();
     for (const p of info.parts) {
       const src = gltf.scene.getObjectByName(p.key);
       if (!src || !src.isMesh || !src.geometry.attributes._soft) continue;
       const geo = src.geometry;
       geo.computeVertexNormals();
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);   // it moves in the shader: never cull it
-      const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0, side: THREE.DoubleSide });
+      // Phase 4: wet look (clear coat), villi / lobule bumps, light fall-off + haze (js/optics.js); the push + colour first
+      const mat = wetMaterial('soft', { side: THREE.DoubleSide });
       const own = { uSyn: { value: new THREE.Color(p.color) }, uFat: { value: new THREE.Color('#e9c55e') } };
-      mat.onBeforeCompile = sh => {
+      scopeLook(mat, 'soft', {}, sh => {
         Object.assign(sh.uniforms, this.U, own);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_HEAD)
           .replace('#include <beginnormal_vertex>', VERT_NORMAL)
           .replace('#include <begin_vertex>', 'vec3 transformed = softP;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_HEAD)
           .replace('#include <color_fragment>', FRAG_COLOR);
-      };
-      mat.customProgramCacheKey = () => 'soft-tissue-v1';
+      });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = 'soft ' + p.key;
       mesh.matrixAutoUpdate = false;

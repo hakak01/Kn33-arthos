@@ -1,12 +1,62 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v8.0 BUILT on branch ccr-db570e1b-bd0cvj** (REALISM PLAN Phase 3 "soft tissue
-that bends"). Not yet on GitHub Pages: it goes live when the pull request to main is merged. v7.0 (Phase 2) is live.
-Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0).
+**Status (29 Nov 2026, end of session): v9.0 BUILT on branch ccr-db570e1b-bd0cvj** (REALISM PLAN Phase 4 "scope
+optics"). Not yet on GitHub Pages: it goes live when the pull request to main is merged. v8.0 (Phase 3) is live (PR #3).
+Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
+Phase 4 scope optics (v9.0).
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## REALISM PLAN Phase 4 — scope optics: BUILT (v9.0, 29 Nov 2026)
+**Built** (`js/optics.js` new; `js/scope.js`, `js/parts.js`, `js/soft.js`, `js/menu.js`, `js/settings.js` changed; no new
+model files: all tissue detail is drawn by the graphics card from the 3D position)
+- **Light:** the only light is the tip light. It now falls off like a real light (inverse square: 4× brighter at 10 mm,
+  ¼ at 40 mm, compared with 20 mm). Before, it hardly changed with distance (three.js caps it below 100 mm).
+- **Auto-exposure** (like the camera control unit): the scope picture is measured every frame on the graphics card
+  (32 × 32 cells, centre-weighted, read back without stopping the frame) and the light is turned up or down to keep it
+  equally bright. Very close bright surfaces (much near-white) turn it down further. "Light %" = the brightness it aims for.
+  Auto-exposure off: "Light %" sets the light power as before.
+- **Wet tissue** (clear coat = film of saline, tight highlights from the tip light):
+  cartilage pearly white, smooth, faint blue/ivory patches, very faint fibrillation; menisci whiter with circumferential
+  fibres; ACL/PCL white-pink with fibres along their length and small sheath vessels in patches; bare bone ivory;
+  synovium pink with vessels and small villi (bumps with redder tips); fat pad yellow with lobules and vessels.
+- **Saline:** faint warm haze by depth; ~90 tiny floating particles around the lens (they stay in the room, drift
+  slowly, near the lens they are out of focus); now and then (every 3–10 s) 1–4 small bubbles (0.15–0.6 mm) rise
+  through the view (only where there is joint fluid).
+- **Lens + camera:** distortion slider (0 % = none, 50 % = fisheye as before = default, 100 % = strong barrel); slight colour
+  fringe at the edge of the circle; light sensor noise (more when the gain is high, i.e. far away / dark); mild
+  vignette and the light-post notch as before; highlights roll off softly instead of clipping hard.
+- **Picture size** 1024 / 768 / 512 px (lower = faster on the Quest).
+- Tracking shake: the One Euro filter on the right grip (Smooth tab) already smooths it; nothing new needed.
+- **New panel tab "Optics"** (8 tabs now): Auto-exposure ON/off, Wet look ON/off, Particles + bubbles ON/off,
+  Fringe + noise ON/off, Picture 1024/768/512 px, Reset optics, live "Exposure ×g", sliders Field of view, Lens distortion,
+  Saline haze, Light. Saved in the settings (Export/Import too). Debug overlay shows "Exposure ×g".
+
+**Tested (container only)**
+- tests/optics.test.cjs (new, IWER): all pass. 11 atlas parts + 4 soft parts are wet physical materials, each with its
+  look; lens maths (edge always = half angle; 0 % rectilinear: half radius sees 62 % of the edge angle, 50 % fisheye 50 %,
+  100 % barrel 39 %); 8 panel tabs. Light fall-off: centre 6 mm vs 12 mm from the cartilage = 3.9× darker (inverse
+  square 4×). Haze 100 % darkens 12 mm a little. Auto-exposure: 4 mm gain ×0.09, 12 mm gain ×1.13, metered mean
+  0.156 / 0.170 (target 0.16); Light 200 % = brighter. 90 particles (scope only); bubbles start in the fluid, rise, end.
+  Distortion / fringe + noise / 512–1024 px / wet off-on / particles off switches; debug overlay shows the gain; reload
+  keeps the settings. Monitor pictures (optics-*.png) checked by eye: round picture, wet highlights, villi, fibres.
+- Fixed on the way: three.js leaves its async read buffer bound, which made every other pixel read fail during MR
+  (the meter now unbinds it).
+- Older tests updated for the slower emulator (auto-exposure needs frames to settle): soft.test.cjs waits for the exposure
+  before each picture (entry: 38 % fat-pad yellow, deeper in 1 %), scope.test.cjs checks the Light slider with
+  auto-exposure off, atlas.test.cjs waits for the trace to be saved.
+- All tests pass: mr, reg, scope, parts, atlas, soft, optics, label (browser) and calibmath, regmath, sdf, parts, atlas,
+  soft (Node).
+- Real Quest 3: NOT yet tested.
+
+**Open problems**
+- Speed on the Quest is unknown: the wet materials (MeshPhysical + clear coat + shader detail) cost more per pixel.
+  If the FPS drops: Optics tab "Picture 768 px" or "512 px"; Phase 6 will tune it.
+- Colours / shine / haze / field of view / distortion are reasonable guesses: Phase 5 tunes them against your screenshots.
+- A very close, straight-on view of wet cartilage still shows a big white glare (as in real life, but maybe too much).
+- The meniscus fibres use the meniscus as built; after a meniscus trace they follow the new shape only roughly.
 
 ## REALISM PLAN Phase 3 — soft tissue that bends: BUILT (v8.0, 29 Nov 2026)
 **Built**
@@ -349,12 +399,12 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
 - Tests: parts.test.cjs with the 13 parts: all pass (Photo view; scope tip 1.41 mm outside the bone).
 
 ## Next step
-0. Done: pull requests #1 (v6.0) and #2 (v7.0) merged; v7.0 is live. v8.0 (Phase 3) is on branch ccr-db570e1b-bd0cvj:
-   open + merge a pull request to main to put it on GitHub Pages.
-1. On the Quest (v8.0): calibrate (if needed), register + point refine; Parts tab "Scope view: ATLAS", "Soft tissue: ON".
-   Enter through the anterolateral portal: the fat pad should cover part of the view, then the joint opens. Push the
-   scope into the capsule wall (pink red-out), pull back (the tissue springs back slowly). Look at the pouch, the
-   medial gutter (plica), the notch (ligamentum mucosum). Check the frame rate (debug FPS). Report: FPS with the scope on,
-   what looks wrong (sizes, colours), screenshots if possible. Also still open from v7.0: point refine femur/tibia mm,
-   debug "lens -> surface" while touching, the two Menisci result lines.
-2. Then REALISM PLAN Phase 4: scope optics. Read SPEC.md REALISM PLAN Phase 4 only.
+0. Done: pull requests #1 (v6.0), #2 (v7.0), #3 (v8.0) merged; v8.0 is live. v9.0 (Phase 4) is on branch
+   ccr-db570e1b-bd0cvj: open + merge a pull request to main to put it on GitHub Pages.
+1. On the Quest (v9.0): register as usual, Parts tab "Scope view: ATLAS". Look around the joint. New "Optics" tab:
+   switch each effect off/on and watch the monitor. Report: FPS with the scope on (debug box) at 1024 and 768 px; does the
+   brightness stay steady when you move near/far (auto-exposure); too shiny / too dull; too much haze; bubbles and particles
+   OK or distracting; field of view and distortion compared with your real scope. Screenshots of real arthroscopy (your
+   own, not to be shared) for Phase 5 go in a folder /reference-private (never committed).
+   Still open from v8.0: fat pad on entry, capsule push + red-out, sizes of pouch / gutters.
+2. Then REALISM PLAN Phase 5: desktop tune page + your screenshots. Read SPEC.md REALISM PLAN Phase 5 only.

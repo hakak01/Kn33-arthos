@@ -1,10 +1,12 @@
-// The headset panel ("MR menu"): 7 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
+// The headset panel ("MR menu"): 8 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
 //  Calibrate:  big step-by-step instructions, live numbers, result, buttons.
 //  Register:   touch dots 1–7, fit, error per dot, point refine (30–40 touched points, ICP), knee look.
 //  Scope:      arthroscope view (light post, lens, field of view, light), OR monitor, stop rule (Phase 1):
 //              debug overlay, menisci stop the lens, joint envelope size.
 //  Parts:      scope view ATLAS (Phase 2) / scan colours / scan photo; show/hide each part; soft tissue (Phase 3); patella by hand.
 //  Menisci:    meniscus trace (Phase 2): hold the right trigger and slide the tip along each rim of the real menisci.
+//  Optics:     scope optics (Phase 4): auto-exposure, wet look, particles + bubbles, camera effects, picture size,
+//              field of view, distortion, haze, light.
 //  Smooth:     One Euro filter on/off and its two settings, debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
 import { Panel } from './panel.js';
@@ -46,6 +48,20 @@ export const SCOPE_PARAMS = [
     get: s => s.monitor.widthM * 1000, set: (s, v) => { s.monitor.widthM = v / 1000; } },
 ];
 
+/** Phase 4 optics sliders (settings.scope / settings.optics). */
+export const OPTICS_PARAMS = [
+  { label: 'Field of view', unit: '°', min: 60, max: 120, step: 5, obj: 'scope', get: s => s.fovDeg, set: (s, v) => { s.fovDeg = v; } },
+  { label: 'Lens distortion (50 = fisheye)', unit: '%', min: 0, max: 100, step: 5, obj: 'optics', get: s => s.distortPct, set: (s, v) => { s.distortPct = v; } },
+  { label: 'Saline haze', unit: '%', min: 0, max: 100, step: 5, obj: 'optics', get: s => s.hazePct, set: (s, v) => { s.hazePct = v; } },
+  { label: 'Light / brightness', unit: '%', min: 20, max: 300, step: 10, obj: 'scope', get: s => s.lightPct, set: (s, v) => { s.lightPct = v; } },
+];
+
+function setOpticsParam(p, v) {
+  const r = Math.round(v / p.step) * p.step;
+  p.set(S.settings[p.obj], Math.min(p.max, Math.max(p.min, r)));
+  S.changed();
+}
+
 function setScopeParam(p, v) {
   const r = Math.round(v / p.step) * p.step;
   p.set(S.settings.scope, Math.min(p.max, Math.max(p.min, r)));
@@ -69,9 +85,10 @@ export function makeMenu(ctx) {
   const view = () => calib.view();
 
   // ---------- shared top and bottom ----------
-  const tabs = [['cal', 'Calibrate'], ['reg', 'Register'], ['scope', 'Scope'], ['parts', 'Parts'], ['men', 'Menisci'], ['smooth', 'Smooth'], ['rod', 'Manual']];
+  const tabs = [['cal', 'Calibrate'], ['reg', 'Register'], ['scope', 'Scope'], ['parts', 'Parts'], ['men', 'Menisci'], ['optics', 'Optics'],
+    ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
-    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 80, y: 14, w: 76, h: 58, size: 16, weight: 700,
+    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 70, y: 14, w: 66, h: 58, size: 14, weight: 700,
       label: name, active: () => tab === key, onPress: () => setTab(key) })),
     { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 17, color: '#8fa6b2',
       label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
@@ -237,6 +254,38 @@ export function makeMenu(ctx) {
     ...debugLines(760, 5),
   ];
 
+  // ---------- Optics tab (Phase 4) ----------
+  const op = () => S.settings.optics;
+  const toggleOpt = key => () => { op()[key] = !op()[key]; S.changed(); };
+  const opticsItems = [
+    { type: 'label', x: 24, y: 82, w: 552, h: 42, size: 32, weight: 700, color: '#ffffff', label: 'Scope optics' },
+    { type: 'label', x: 24, y: 128, w: 552, h: 96, size: 22, lineHeight: 29, wrap: true, color: '#e6eef2',
+      label: 'Only light = the tip light (bright near, dark far). Auto-exposure keeps the picture equally bright. ' +
+        'Watch the monitor.' },
+    { type: 'button', x: 20, y: 232, w: 275, h: 56, size: 22, label: () => `Auto-exposure: ${op().autoExp ? 'ON' : 'off'}`,
+      active: () => op().autoExp, onPress: toggleOpt('autoExp') },
+    { type: 'button', x: 305, y: 232, w: 275, h: 56, size: 22, label: () => `Wet look: ${op().wet ? 'ON' : 'off'}`,
+      active: () => op().wet, onPress: toggleOpt('wet') },
+    { type: 'button', x: 20, y: 298, w: 275, h: 56, size: 21, label: () => `Particles + bubbles: ${op().saline ? 'ON' : 'off'}`,
+      active: () => op().saline, onPress: toggleOpt('saline') },
+    { type: 'button', x: 305, y: 298, w: 275, h: 56, size: 21, label: () => `Fringe + noise: ${op().camera ? 'ON' : 'off'}`,
+      active: () => op().camera, onPress: toggleOpt('camera') },
+    { type: 'button', x: 20, y: 364, w: 275, h: 56, size: 22, label: () => `Picture ${op().res} px`,
+      onPress: () => { const L = [1024, 768, 512]; op().res = L[(L.indexOf(op().res) + 1) % L.length]; S.changed(); } },
+    { type: 'button', x: 305, y: 364, w: 275, h: 56, size: 22, label: 'Reset optics',
+      onPress: () => { Object.assign(op(), S.defaults().optics); Object.assign(sc(), { fovDeg: 100, lightPct: 100 }); S.changed(); } },
+    { type: 'label', x: 24, y: 428, w: 552, h: 30, size: 21, weight: 700, color: '#7fd0ef', label: () => ctx.opticsText ? ctx.opticsText() : '' },
+  ];
+  OPTICS_PARAMS.forEach((p, i) => {
+    const y = 506 + i * 84, o = () => S.settings[p.obj];
+    opticsItems.push(
+      { type: 'button', x: 20, y, w: 64, h: 44, label: '−', onPress: () => setOpticsParam(p, p.get(o()) - p.step) },
+      { type: 'slider', x: 100, y, w: 400, h: 44, label: () => `${p.label}  ${fmtParam(p, o())}`,
+        value: () => (p.get(o()) - p.min) / (p.max - p.min), onChange: v => setOpticsParam(p, p.min + v * (p.max - p.min)) },
+      { type: 'button', x: 516, y, w: 64, h: 44, label: '+', onPress: () => setOpticsParam(p, p.get(o()) + p.step) },
+    );
+  });
+
   // ---------- Smoothing tab ----------
   const smoothItems = [
     { type: 'button', x: 20, y: 96, w: 560, h: 70, size: 30, weight: 700,
@@ -281,7 +330,7 @@ export function makeMenu(ctx) {
     ...debugLines(690, 8),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

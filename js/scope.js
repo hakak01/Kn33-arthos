@@ -10,20 +10,27 @@
 //   The view stays inside the joint (envelope: within envelopeMM of bone, soft push back). Soft parts (ACL, PCL,
 //   capsule, fat pad…) do not stop it: they have no real counterpart; Phase 3 bends them away (js/soft.js).
 //   The drawn rod in the room still follows the real rod.
-// - The picture is rendered to a texture, then shown on the monitor with a fisheye (equidistant) lens mapping,
-//   a round black mask, lens vignetting and a small notch at the light post side.
+// - The picture is rendered to a texture, then shown on the monitor with a fisheye lens mapping (distortion setting:
+//   none -> equidistant -> strong barrel), a round black mask, lens vignetting and a small notch at the light post side.
+// - Phase 4 optics (js/optics.js): the only light is the spot at the lens, inverse-square fall-off (1 at 20 mm);
+//   auto-exposure (the picture is measured on the GPU, the light is turned up/down to keep it equally bright);
+//   saline haze by depth, floating particles, small rising bubbles; wet tissue looks; slight colour fringe at the
+//   edge and light sensor noise (more when the exposure gain is high). Scope picture 1024/768/512 px.
 // Code in metres; the user sees mm and degrees.
 import * as THREE from 'three';
 import { settings } from './settings.js';
 import { pullBack, gradient } from './sdf.js';
+import { OPT_U, Saline, Meter, distortK, scopeLook } from './optics.js';
 
 export const SCOPE_LAYER = 4;          // three.js uses layers 1 and 2 for the two eyes in XR
-const RT_SIZE = 1024;                  // render texture, pixels per side
 const POST_SPEED_DPS = 120;            // light post turn speed at full thumbstick (degrees per second)
 const DEADZONE = 0.15;                 // thumbstick dead zone
 const NEAR_M = 0.0005, FAR_M = 0.15;   // camera sees from 0.5 mm to 150 mm
-const LIGHT_RANGE_M = 0.12;            // the tip light fades to nothing by 120 mm
-const LIGHT_PER_PCT = 0.0008;          // spot light intensity per % brightness (100 % ≈ well lit at 20 mm)
+const LIGHT_RANGE_M = 0.15;            // the tip light is cut off after 150 mm (inverse-square fall-off: js/optics.js)
+const LIGHT_BASE = 0.6;                // spot light intensity at gain 1 (a white surface 10 mm away ≈ fully lit)
+const AE_TARGET = 0.16;                // auto-exposure: centre-weighted mean (linear) at Light 100 %
+const AE_MIN = 0.01, AE_MAX = 30;      // exposure gain limits
+const TAU_AE = 0.25;                   // auto-exposure speed (s)
 const BASE_W = 0.6;                    // monitor geometry is built 600 mm wide, then scaled
 const ASPECT = 16 / 9;
 const D2R = THREE.MathUtils.DEG2RAD;
@@ -60,6 +67,8 @@ export class Scope {
     this.warn = [];           // short warning lines for the monitor corner, e.g. ['Knee not', 'registered']
     this.boneMM = null;       // live tip-to-bone distance for the monitor (null = unknown)
     this.postMoved = false;   // light post turned since the last save
+    this.gain = 1; this.logGain = 0;   // Phase 4 exposure gain (auto-exposure), 1 = normal
+    this.meter = new Meter();          // measures the scope picture for the auto-exposure
 
     // head = rod tip, rod frame (-Z along the rod, Y = controller up); lens = turned by the post, tilted by the lens
     this.head = new THREE.Group();
@@ -70,18 +79,19 @@ export class Scope {
     this.camera.layers.set(SCOPE_LAYER);
     this.lens.add(this.camera);
 
-    // light from the tip, along the view; plus a very faint fill so far parts are not pure black
-    this.light = new THREE.SpotLight(0xfff1e0, 1, LIGHT_RANGE_M, 60 * D2R, 0.7, 1);
+    // the only light: a spot at the lens, along the view (fall-off in js/optics.js); no fill light
+    this.light = new THREE.SpotLight(0xfff1e0, 1, LIGHT_RANGE_M, 60 * D2R, 0.7, 2);
     this.light.layers.set(SCOPE_LAYER);
     this.light.position.set(0, 0, 0);            // three.js starts spot lights 1 m "up": put it on the tip
     this.light.target.position.set(0, 0, -1);
     this.lens.add(this.light, this.light.target);
-    this.fill = new THREE.AmbientLight(0xffffff, 0.03);
-    this.fill.layers.set(SCOPE_LAYER);
-    scene.add(this.fill);
+    // saline: floating particles + rising bubbles (room-fixed, around the lens)
+    this.saline = new Saline(SCOPE_LAYER);
+    scene.add(this.saline.group);
 
-    // sRGB render texture: no dark banding; 4× MSAA for smooth edges
-    this.rt = new THREE.WebGLRenderTarget(RT_SIZE, RT_SIZE, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+    // sRGB render texture: no dark banding; 4× MSAA for smooth edges. Size: settings.optics.res
+    const n = settings.optics.res;
+    this.rt = new THREE.WebGLRenderTarget(n, n, { samples: 4, colorSpace: THREE.SRGBColorSpace });
 
     this.kneeWrap = null;     // follows the knee scan: the plain bone copy and/or the inside parts
     this.plain = null;        // solid copy of knee.glb, seen only by the scope
@@ -106,8 +116,8 @@ export class Scope {
       if (src.attributes.uv) g.setAttribute('uv', src.attributes.uv);
       g.computeVertexNormals();                                   // the scan has none: smooth shading
       const s = mesh.userData.solidMaterial;
-      const mat = new THREE.MeshStandardMaterial({ map: s.map || null, color: s.color ? s.color.clone() : 0xffffff,
-        roughness: 0.42, metalness: 0, side: THREE.DoubleSide });
+      const mat = scopeLook(new THREE.MeshStandardMaterial({ map: s.map || null, color: s.color ? s.color.clone() : 0xffffff,
+        roughness: 0.42, metalness: 0, side: THREE.DoubleSide }), 'plain');
       const m = new THREE.Mesh(g, mat);
       m.matrixAutoUpdate = false;
       m.matrix.copy(meshToModel);
@@ -122,6 +132,7 @@ export class Scope {
     this.parts = parts;
     this.kneeWrap.add(parts.group);
     this.usePlain();
+    parts.setWet(settings.optics.wet);
   }
 
   /** Plain bone in the scope only when no parts are used there. */
@@ -195,6 +206,13 @@ export class Scope {
     return settings.scope.menisciStop ? Math.min(d, this.parts.menDist(x, y, z)) : d;
   };
 
+  /** Is this room point in the joint fluid (not in bone, a meniscus or soft tissue)? For the bubbles. */
+  isSaline = w => {
+    if (!this.lensScan || !this.parts) return true;
+    const p = w.clone().applyMatrix4(this.toScan), cav = this.parts.soft.cavity;
+    return this.stopDist(p.x, p.y, p.z) > 0.001 && (!cav || cav.fields.cavity.dist(p.x, p.y, p.z) < -0.0005);
+  };
+
   // ---------- settings ----------
   /** Read settings.scope (lens angle, field of view, brightness, monitor size). */
   applySettings() {
@@ -203,11 +221,17 @@ export class Scope {
     const renderHalf = Math.min(thetaMax + 3 * D2R, 80 * D2R);     // a little wider, so the edge is covered
     this.camera.fov = 2 * renderHalf / D2R;
     this.camera.updateProjectionMatrix();
-    this.light.intensity = s.lightPct * LIGHT_PER_PCT;
     this.light.angle = Math.min(thetaMax + 10 * D2R, 85 * D2R);
-    const u = this.screen.material.uniforms;
+    const u = this.screen.material.uniforms, o = settings.optics;
     u.thetaMax.value = thetaMax;
     u.tanHalf.value = Math.tan(renderHalf);
+    u.kDist.value = distortK(o.distortPct, thetaMax);
+    u.fringe.value = o.camera ? 0.008 : 0;
+    this.meter.lensR = Math.tan(thetaMax) / Math.tan(renderHalf);   // lens circle in the scope texture
+    if (this.rt.width !== o.res) this.rt.setSize(o.res, o.res);
+    this.saline.group.visible = o.saline;
+    OPT_U.uHaze.value = o.hazePct / 100;
+    if (this.parts) this.parts.setWet(o.wet);
     this.monitor.scale.setScalar(s.monitor.widthM / BASE_W);
     this.setLens();
   }
@@ -252,17 +276,52 @@ export class Scope {
     const tu = this.screen.material.uniforms.tissue.value, ti = this.tissue;
     const k = Math.min(2, s.lightPct / 100);                       // brighter light, brighter blur
     if (ti) tu.set((ti.fat ? 0.72 : 0.5) * k, (ti.fat ? 0.46 : 0.07) * k, (ti.fat ? 0.08 : 0.05) * k, ti.amount); else tu.set(0, 0, 0, 0);
-    this.screen.material.uniforms.live.value = this.rodLost || !s.on ? 0.2 : this.outside ? 0.35 : 1;
+    const u = this.screen.material.uniforms, o = settings.optics;
+    u.live.value = this.rodLost || !s.on ? 0.2 : this.outside ? 0.35 : 1;
     if (!s.on) return;
+    // light: with auto-exposure the gain sets it (Light % = target brightness), else Light % does
+    if (!o.autoExp) this.logGain = 0;
+    this.gain = Math.exp(this.logGain);
+    const kL = o.autoExp ? this.gain : s.lightPct / 100;
+    this.light.intensity = LIGHT_BASE * kL;
+    OPT_U.uLightK.value = kL;
+    u.noise.value = o.camera ? 0.02 * Math.sqrt(Math.max(1, kL)) : 0;   // sensor noise grows with the gain
+    u.time.value = performance.now() / 1000 % 1000;
+    this.camera.updateWorldMatrix(true, false);   // parents too: the head was just moved by the stop rule
+    if (o.saline) this.saline.update(dt, this.camera, this.isSaline, this.rt.width);
     const r = this.renderer, xrOn = r.xr.enabled, oldRT = r.getRenderTarget(), bg = this.scene.background;
     r.xr.enabled = false;              // a plain camera render, not the two headset eyes
     this.scene.background = BLACK;     // inside the joint: dark where the light does not reach
+    OPT_U.uScope.value = 1;            // saline haze on (scope materials)
     r.setRenderTarget(this.rt);
     r.clear();
     r.render(this.scene, this.camera);
+    OPT_U.uScope.value = 0;
+    if (o.autoExp) this.meter.measure(r, this.rt.texture);   // non-blocking read-back (result a frame or two later)
     r.setRenderTarget(oldRT);
     r.xr.enabled = xrOn;
     this.scene.background = bg;
+    // auto-exposure: move the gain (log steps, smoothed) so the measured mean reaches the target
+    if (o.autoExp && this.meter.fresh) {
+      this.meter.fresh = false;
+      const err = Math.log(AE_TARGET * s.lightPct / 100 / Math.max(this.meter.mean, 1e-4));
+      this.logGain = Math.min(Math.log(AE_MAX), Math.max(Math.log(AE_MIN), this.logGain + err * (1 - Math.exp(-Math.min(dt, 0.1) / TAU_AE))));
+    }
+  }
+
+  /** The round monitor picture as RGBA bytes (sRGB, rows from the bottom), size × size. For tests / the tune page. */
+  snapshot(size = 512) {
+    const r = this.renderer, rt = new THREE.WebGLRenderTarget(size, size, { colorSpace: THREE.SRGBColorSpace });
+    const H = BASE_W / ASPECT, h = 0.49 * H;                       // the round picture is 96 % of the height
+    const cam = new THREE.OrthographicCamera(-h, h, h, -h, -1, 1), sc = new THREE.Scene();
+    sc.add(new THREE.Mesh(this.screen.geometry, this.screen.material));
+    const xrOn = r.xr.enabled, old = r.getRenderTarget(), buf = new Uint8Array(size * size * 4);
+    r.xr.enabled = false;
+    r.setRenderTarget(rt); r.clear(); r.render(sc, cam);
+    r.readRenderTargetPixels(rt, 0, 0, size, size, buf);
+    r.setRenderTarget(old); r.xr.enabled = xrOn;
+    rt.dispose();
+    return buf;
   }
 
   // ---------- the OR monitor ----------
@@ -281,21 +340,34 @@ export class Scope {
       uniforms: {
         map: { value: this.rt.texture }, info: { value: this.infoTex }, aspect: { value: ASPECT },
         thetaMax: { value: 0.8 }, tanHalf: { value: 1 }, notch: { value: 0 }, live: { value: 1 },
+        kDist: { value: 0 }, fringe: { value: 0 }, noise: { value: 0 }, time: { value: 0 },   // Phase 4 lens + camera
         tissue: { value: new THREE.Vector4(0, 0, 0, 0) },   // red-out: colour + amount (lens in soft tissue)
       },
       vertexShader: `varying vec2 vUv;
         void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform sampler2D map, info; uniform float aspect, thetaMax, tanHalf, notch, live; uniform vec4 tissue;
+      fragmentShader: `uniform sampler2D map, info; uniform float aspect, thetaMax, tanHalf, notch, live, kDist, fringe, noise, time;
+        uniform vec4 tissue;
         varying vec2 vUv;
+        vec2 lensUV(vec2 p) {     // picture point (radius 1 = edge) -> scope texture; same maths as lensTheta() in js/optics.js
+          float r = length(p), th;
+          if (kDist > 1e-4) th = asin(min(1.0, r * sin(kDist * thetaMax))) / kDist;          // strong barrel
+          else if (kDist < -1e-4) th = atan(r * tan(-kDist * thetaMax)) / -kDist;           // toward no distortion
+          else th = r * thetaMax;                                                           // equidistant fisheye
+          vec2 d = r > 1e-5 ? p / r : vec2(0.0);
+          return 0.5 + 0.5 * d * tan(th) / tanHalf;
+        }
         void main() {
           vec2 p = (vUv - 0.5) * vec2(aspect, 1.0) * 2.0 / 0.96;   // round picture: radius 1 = 96 % of the height
           float r = length(p);
           vec3 col = vec3(0.0);
           if (r < 1.0) {
-            // fisheye: distance from the centre is proportional to the angle off the lens axis
-            float th = r * thetaMax;
-            vec2 d = r > 1e-5 ? p / r : vec2(0.0);
-            col = texture2D(map, 0.5 + 0.5 * d * tan(th) / tanHalf).rgb * live;
+            // slight colour fringe: red a little further out, blue a little further in, more at the edge
+            float f = fringe * r * r;
+            col = vec3(texture2D(map, lensUV(p * (1.0 + f))).r, texture2D(map, lensUV(p)).g, texture2D(map, lensUV(p * (1.0 - f))).b) * live;
+            // light sensor noise (per sensor pixel, changes every frame): more in the darks when the gain is high
+            vec2 cell = floor(vUv * vec2(aspect, 1.0) * 540.0) + floor(mod(time * 60.0, 251.0)) * vec2(7.13, 3.71);
+            float n = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+            col = max(col + n * noise * (0.15 + sqrt(col)), 0.0);
             col = mix(col, tissue.rgb * mix(1.0, 0.45, r) * live, tissue.a);   // lens in tissue: pink / yellow blur
             col *= mix(1.0, 0.6, smoothstep(0.55, 1.0, r));        // lens vignetting
             col *= smoothstep(1.0, 0.985, r);                       // soft round edge
@@ -329,6 +401,7 @@ export class Scope {
       `Lens→surface ${f1(this.lensMM)} mm`, `Real tip ${f1(this.tipMM)} mm${this.tipMM < 0 ? ' IN' : ''}`,
       `Clamped ${this.clamped ? `YES ${f1(this.backS * 1000)} mm` : 'no'}`,
       `Envelope ${this.outside ? 'OUTSIDE' : this.push.length() > 1e-4 ? `push ${f1(this.push.length() * 1000)}` : 'in'}`,
+      `Exposure ×${this.gain.toFixed(2)}${settings.optics.autoExp ? ' (auto)' : ' (fixed)'}`,
       ...(this.tissue ? [`Soft tissue ${this.tissue.mm > 0.05 ? `IN ${f1(this.tissue.mm)} mm${this.tissue.fat ? ' (fat pad)' : ''}` : 'clear'}`] : []),
       rg.has ? `Reg ${rg.rmsMM.toFixed(1)}${rg.surfN ? ` / ${rg.surfAfterMM.toFixed(1)}` : ''} mm` : 'Reg none',
       cb.hasTip ? `Calib ${cb.tipRmsMM.toFixed(2)} mm` : 'Calib none'];
