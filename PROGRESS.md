@@ -2,7 +2,7 @@
 
 **Status (29 Nov 2026, end of session): v15.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 3: probe smoothing +
 tracking-loss freeze for both instruments). Pull request #11 (v13.1–v14.0) is MERGED, so v14.0 is on GitHub Pages;
-v15.0 goes live when a new pull request with this branch is merged to main.
+v15.0 is in pull request #12 (https://github.com/hakak01/Kn33-arthos/pull/12), open: it goes live when merged to main.
 Next: Quest test of v13.2 + v14.0 + v15.0, then probe phase 4 (collision with the atlas bones, haptics, scuff count).
 Pull request #6 (v11.0) is merged, so v11.0 is on GitHub Pages; v12.0 goes live when a new pull request with this
 branch is merged to main.
