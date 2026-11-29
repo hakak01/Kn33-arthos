@@ -21,6 +21,8 @@
 // - Phase 6 speed (js/perf.js): the picture size / smoothing / rate can be lowered by "Auto speed" (this.speed.caps());
 //   prewarm() compiles the scope shaders before MR (no stall on the first scope frame). The tour (js/tour.js) reads
 //   tipScan (real tip, scan frame) and hardTipMM (real tip to bone/cartilage) and puts its lines on the monitor.
+// - Probe phase 5: the probe hook has a metal copy on SCOPE_LAYER (js/probe.js), so it shows in the picture at true
+//   scale; it pushes soft tissue aside (probeScan -> js/soft.js); the menisci dent / lift under it (js/dent.js).
 // Code in metres; the user sees mm and degrees.
 import * as THREE from 'three';
 import { settings } from './settings.js';
@@ -46,7 +48,7 @@ const MAX_BACK_M = 0.04;               // never pulled back more than 40 mm
 const TAU_IN = 0.04, TAU_OUT = 0.12;   // pull-back smoothing (s): fast when it must pull back, slow to let go
 const TAU_ENV = 0.15;                  // envelope push smoothing (s): soft
 const OUT_M = 0.02;                    // real tip > 20 mm beyond the envelope = the scope is outside the joint
-const _t = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3();
+const _t = new THREE.Vector3(), _d = new THREE.Vector3(), _v = new THREE.Vector3(), _m = new THREE.Matrix4();
 const f1 = x => (x === null || !Number.isFinite(x) ? '—' : x.toFixed(1));
 
 /** Light post angle (degrees, clockwise seen from behind the scope, 0 = up) as a clock hour, e.g. "3 o'clock". */
@@ -73,6 +75,7 @@ export class Scope {
     this.speed = null;        // Phase 6 auto speed (js/perf.js), set by main.js
     this.tourLines = [];      // Phase 6 tour lines for the monitor (bottom left)
     this.contactLines = [];   // probe phase 4: contact + scuff count lines (top right, js/contact.js)
+    this.probePoints = null;  // probe phase 5: () -> probe { tip, corner, base } in the room, or null (set by main.js)
     this.frameN = 0;          // frame counter (picture every 2nd frame at the lowest speed step)
     this.tissue = null;       // lens in soft tissue: { mm, fat, amount } (js/soft.js tissueAt), or null
     this.onTouch = null;      // called when the lens starts touching (e.g. a short buzz)
@@ -204,6 +207,15 @@ export class Scope {
     this.head.position.copy(this.rod.aim.worldToLocal(_v));
   }
 
+  /** Probe phase 5: the probe hook in the scan frame ({ tip, corner, base } as [x,y,z]) for the soft tissue push, or null. */
+  probeScan() {
+    const w = this.probePoints && this.kneeWrap ? this.probePoints() : null;
+    if (!w) return null;
+    const M = _m.copy(this.kneeWrap.matrixWorld).invert(), out = {};
+    for (const k of ['tip', 'corner', 'base']) out[k] = w[k].applyMatrix4(M).toArray();
+    return out;
+  }
+
   /** Signed distance (m) to bone: femur, tibia, patella (its field follows the patella sliders). Scan frame. */
   hardDist = (x, y, z) => {
     const F = this.parts.sdf.fields, m = this.parts.patInv.elements;
@@ -292,7 +304,7 @@ export class Scope {
     const s = settings.scope;
     this.followKnee();
     this.updateTip(dt);                // on the rod tip, or held off bone / inside the joint (stop rule)
-    if (this.parts) this.parts.soft.update(dt, this.lensScan, this.dirScan);   // soft tissue bends away (Phase 3)
+    if (this.parts) this.parts.soft.update(dt, this.lensScan, this.dirScan, this.probeScan());   // soft tissue bends away (Phase 3; probe: probe phase 5)
     this.tissue = this.parts && this.parts.atlasOn() ? this.parts.soft.tissueAt(this.lensScan) : null;
     const tu = this.screen.material.uniforms.tissue.value, ti = this.tissue;
     const k = Math.min(2, s.lightPct / 100);                       // brighter light, brighter blur

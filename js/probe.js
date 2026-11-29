@@ -1,9 +1,17 @@
 // The second instrument: an arthroscopic probe hook, tracked by the LEFT controller grip (the "probe hand";
 // settings.hands.swap exchanges the hands, see js/xr.js). Drawn at true scale: shaft 3 mm, hook leg 5 mm.
 // Calibrated with the same steps as the scope (js/calibration.js on settings.probe) + fine adjust (probemath.effective).
+// Probe phase 5: a metal copy on the scope layer, so the hook shows in the arthroscope picture (settings.probe.inScope).
 import * as THREE from 'three';
 import { settings } from './settings.js';
 import { hookFrame, effective, SHAFT_D_M, TIP_R_M } from './probemath.js';
+import { SCOPE_LAYER } from './scope.js';
+import { scopeLook } from './optics.js';
+
+// Probe phase 5: the copy the SCOPE camera sees (layer SCOPE_LAYER only), true scale, satin steel: shaft 3 mm, tapering
+// over the last 2 mm to the bend (1.8 mm), hook leg 1.8 -> 1.4 mm, round tip 1.6 mm. Same tip / bend / shaft line as the
+// drawn probe and the contact check (js/contactmath.js: shaft full width up to 2 mm behind the bend, hook 0.7 mm radius).
+const SC = { taperM: 0.002, elbowR: 0.0009, hookTipR: 0.0007, tipR: 0.0008 };
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -18,6 +26,17 @@ export class Probe {
     this.tip = new THREE.Mesh(new THREE.SphereGeometry(TIP_R_M * 1.6, 14, 10), new THREE.MeshBasicMaterial({ color: 0xff8a2a }));
     this.base = new THREE.Mesh(new THREE.SphereGeometry(0.004, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff5fd2 }));
     this.group.add(this.shaft, this.hook, this.tip, this.base);
+    // the scope's copy (metal, lit by the scope light only)
+    const steel = this.steel = scopeLook(new THREE.MeshStandardMaterial({ color: 0xc8ced3, metalness: 0.7, roughness: 0.3 }), 'plain');
+    const cone = (r0, r1) => new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, 1, 20, 1), steel);   // r0 at A, r1 at B (seg)
+    const ball = r => new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), steel);
+    this.scope = { shaft: cone(SHAFT_D_M / 2, SHAFT_D_M / 2), taper: cone(SHAFT_D_M / 2, SC.elbowR), elbow: ball(SC.elbowR),
+      hook: cone(SC.elbowR, SC.hookTipR), tip: ball(SC.tipR) };
+    this.scopeGroup = new THREE.Group();
+    this.scopeGroup.name = 'probe (scope view)';
+    for (const m of Object.values(this.scope)) { m.layers.set(SCOPE_LAYER); this.scopeGroup.add(m); }
+    this.group.add(this.scopeGroup);
+    this.lost = false;
   }
 
   /** Put cylinder m between points a and b (grip frame). */
@@ -31,6 +50,7 @@ export class Probe {
   /** Read settings.probe (calibration + fine adjust) and move the meshes. Cheap: nothing to do when nothing changed. */
   apply() {
     const p = settings.probe, key = JSON.stringify([p.hasTip, p.tipM, p.hookDeg, p.hasAxis, p.axis, p.lenM, p.adjDeg, p.adjMM]);
+    this.showInScope();
     if (key === this.key) return;
     this.key = key;
     const e = effective(p), f = hookFrame(e.tip, p.hookDeg, undefined, e.axis);
@@ -41,11 +61,20 @@ export class Probe {
     this.seg(this.shaft, base, f.corner);
     this.seg(this.hook, f.corner, f.tip);
     this.tip.position.fromArray(f.tip);
+    const S = this.scope, taper = f.corner.map((x, i) => x - SC.taperM * f.d[i]);   // scope copy
+    this.seg(S.shaft, base, taper);
+    this.seg(S.taper, taper, f.corner);
+    this.seg(S.hook, f.corner, f.tip);
+    S.elbow.position.fromArray(f.corner);
+    S.tip.position.fromArray(f.tip);
     this.tip.material.color.setHex(p.hasTip ? 0x3fe07a : 0xff8a2a);   // green = calibrated, orange = guess
   }
 
   /** Tracking lost (js/track.js): the frozen probe is drawn red. */
-  setLost(on) { this.grey.color.setHex(on ? 0xff4040 : 0xc9d1d6); }
+  setLost(on) { this.grey.color.setHex(on ? 0xff4040 : 0xc9d1d6); this.lost = on; this.showInScope(); }
+
+  /** Probe phase 5: the scope sees the probe unless switched off (settings.probe.inScope) or frozen (tracking lost). */
+  showInScope() { this.scopeGroup.visible = settings.probe.inScope !== false && !this.lost; }
 
   /** Hook tip in the grip frame / in the room (metres); shaft direction in the room (towards the tip). */
   tipLocal(v = new THREE.Vector3()) { this.apply(); return v.copy(this.tip.position); }

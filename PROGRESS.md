@@ -1,19 +1,72 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v16.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 4: probe + scope contact
-with the atlas knee, buzz, cartilage-scuff count). Pull requests #11 (v13.1–v14.0) and #12 (v15.0) are MERGED, so v15.0 is
-on GitHub Pages; v16.0 is in pull request #13 (https://github.com/hakak01/Kn33-arthos/pull/13), open: it goes live when
-merged to main. All container tests pass (see the Phase 4 section).
-Next: Quest test of v13.2–v16.0, then probe phase 5 (hook in the scope view at true scale, meniscus dents and lifts).
-Pull request #6 (v11.0) is merged, so v11.0 is on GitHub Pages; v12.0 goes live when a new pull request with this
-branch is merged to main.
+**Status (29 Nov 2026, end of session): v17.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 5: the hook in the scope
+picture at true scale, meniscus dents and lifts, the probe pushes soft tissue aside). Pull request #13 (v16.0) is MERGED,
+so v16.0 is on GitHub Pages; v17.0 goes live when a new pull request with this branch is merged to main.
+All container tests pass (see the Phase 5 section).
+Next: Quest test of v13.2–v17.0, then probe phase 6 (triangulation metrics panel).
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
-Phase 4 scope optics (v9.0), Phase 5 look tuning (v10.0), Phase 6 speed + tour (v11.0), Step 8 accuracy check (v12.0).
-All planned steps are now built. Next: test v11.0 + v12.0 on the real Quest 3 (see "What to do on the Quest" below).
+Phase 4 scope optics (v9.0), Phase 5 look tuning (v10.0), Phase 6 speed + tour (v11.0), Step 8 accuracy check (v12.0),
+probe phases 1–5 (v13.0–v17.0).
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## PROBE HOOK — Phase 5 of 6: hook in the scope view, meniscus dents + lifts: BUILT (v17.0, 29 Nov 2026)
+**Why:** in a real arthroscopy you see the probe in the picture and you see the meniscus give way when you press or hook
+it (probing for tears, testing stability). Until v16.0 the probe was drawn only in the room, not in the scope picture.
+**Built** (`js/dentmath.js`, `js/dent.js`, `tests/dent.test.mjs`, `tests/hook.test.cjs` new; `js/probe.js`, `js/soft.js`,
+`js/scope.js`, `js/parts.js`, `js/main.js`, `js/menu.js`, `js/settings.js` changed)
+- **Hook in the scope picture:** a second copy of the probe that only the scope camera sees, satin steel, lit by the scope
+  light (fall-off, haze like the tissue). TRUE SCALE and on exactly the same line as the drawn probe and the contact check:
+  shaft 3 mm, narrowing over the last 2 mm to the bend, hook leg 5 mm (1.8 → 1.4 mm thick), round tip 1.6 mm.
+  Hidden while the probe tracking is lost (frozen probe), and with the new button "In scope: OFF".
+- **Soft tissue moves out of the probe's way** (synovium, fat pad, plica, fronds): the hook leg and shaft push it 2 mm
+  from their centre line (like the scope does, js/soft.js), so the hook is not lost inside the fat pad.
+- **Meniscus DENT:** when the drawn hook tip (or the hook leg) goes into the virtual meniscus from above or the side, the
+  meniscus surface there is pushed in by the same depth (a smooth bowl, 3.5 mm radius; its base on the tibia hardly
+  moves), so the tip sits in a dent instead of disappearing. If you slide while pressing, the dent travels with the tip.
+- **Meniscus LIFT:** when the hook enters from BELOW (hook under the free edge) and you raise it, the rim is lifted with
+  the hook: a wide lift (7 mm of rim, the whole thickness); the outer rim (held by the capsule) moves only 35 %.
+  It also follows the hook sideways (hooked), so pulling the meniscus toward the middle shows too.
+- Both at most 5 mm. When the probe backs out (0.3 mm), slips away (> 15 mm), is lost or Dents is OFF, the meniscus springs
+  back in about 0.3 s. Works with the meniscus trace (the traced shape is the one that dents).
+- Shown: OR monitor top right "Med. meniscus: dent 1.3 mm" / "Lat. meniscus: lifted 1.8 mm"; Contact page line; debug line.
+- **Probe tab → "Contact + scuffs…"**: new buttons "In scope: ON/OFF" and "Dents: ON/OFF".
+  Settings: settings.probe.inScope, settings.contact.dent (saved, Export/Import).
+- Only the PICTURE changes: the stop rule and the contact check still use the meniscus as built (a dent is a few mm).
+
+**Tested (container):** `node tests/dent.test.mjs` (flat slab: 0.5 mm above = nothing; pressed 2 mm = dent 2.00 mm, the
+surface under the tip moves 2.00 mm, the base 0.18 mm, 5 mm aside 0.26 mm; slide 2 mm = dent follows, tissue dragged 0.6 mm;
+pressed 10 mm = 5 mm max; let go = back in 0.54 s; tracking jump / probe lost = lets go; lift from below 2 mm = 2.00 mm,
+the top surface 1.64 mm, 6 mm along the rim 0.79 mm, outer rim 35 %; hook leg deepest point; free edge 1 / outer rim 0;
+real atlas menisci: dent 1.31 / 1.45 mm for 1.5 mm pressed, lift 1.6–1.8 mm for 2 mm raised) and `tests/hook.test.cjs`
+(emulator, scope ON: scope copy on the scope layer only, on the drawn probe within 0.001 mm, true sizes; the hook changes
+27,000 pixels of the scope picture; 12 soft-tissue vertices next to the probe all pushed ≥ 2 mm·free; pressed 1.5 mm into
+the medial meniscus = "dent 1.3 mm", the surface vertex under the tip moved 1.26 mm, monitor line, the dent changes
+12,500 pixels; springs back; hook under the free edge raised 2 mm = "lifted 1.8 mm"; In scope OFF (no tissue push), Dents
+OFF, frozen probe hidden + no dent; reload keeps both settings): all pass. Pictures: hook-*.png.
+OLDER_TESTS_LINE
+Real Quest 3: NOT yet tested.
+
+**What to do on the Quest (short)**
+1. Register the knee, calibrate scope + probe, Parts tab: Scope view ATLAS. Put the scope in the medial compartment.
+2. Bring the probe into view: is the hook in the picture where the real one is, and the same size? (If it is a few mm
+   off, that is the calibration/registration: Landmark check on the Probe tab.)
+3. Press the hook tip on the top of the real meniscus: the picture should show a dent under the tip, and the monitor
+   "Med. meniscus: dent x mm". Let go: it springs back.
+4. Put the hook under the free edge of the meniscus and lift: the picture should show the rim lifting ("lifted x mm").
+5. Go through the fat pad: does the hook stay visible (tissue pushed aside)?
+6. Tell me: is the dent too deep / too shallow compared with the real silicone? Is the lift too wide / too narrow? Is the
+   steel colour right (too bright / too dark)? If the hook is distracting, "In scope: OFF" on the Contact page.
+
+**Open problems / notes**
+- The dent / lift sizes (3.5 mm bowl, 7 mm lift, 5 mm max, 0.3 s spring back) are first guesses: tune them on the Quest.
+- The dent uses the drawn probe: with 1–2 mm registration error it starts a little early or late. The real silicone
+  meniscus decides how far the real probe goes in.
+- The scope does not push the menisci (the stop rule keeps the lens 0.5 mm off them); only the probe dents them.
+- The hook has no laser marks; if your real probe has 5 mm marks on the hook or shaft, tell me and I will draw them.
 
 ## PROBE HOOK — Phase 4 of 6: contact with the atlas knee, buzz, cartilage-scuff count: BUILT (v16.0, 29 Nov 2026)
 **Why:** to know when the probe (and the scope) touches the virtual bone, cartilage or meniscus, to feel it, and to count

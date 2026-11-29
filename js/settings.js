@@ -135,7 +135,8 @@ export function defaults() {
     // adjust by hand on top of the calibration (Probe tab "Adjust"); a new tip / direction calibration zeroes them.
     probe: { on: true, use: true, hasTip: false, tipM: [0, 0, -0.2], hookDeg: 0, tipRmsMM: 0, swingDeg: 0, tipSamples: 0,
       hasAxis: false, axis: [0, 0, -1], axisErrDeg: 0, twistDeg: 0, offAxisMM: 0, lenM: 0.15, axisApartMM: 0,
-      adjDeg: [0, 0], adjMM: [0, 0, 0], date: '', axisDate: '', axisBy: '' },   // axisBy 'roll' | 'touches'
+      adjDeg: [0, 0], adjMM: [0, 0, 0], date: '', axisDate: '', axisBy: '',   // axisBy 'roll' | 'touches'
+      inScope: true },   // probe phase 5: the hook is drawn in the scope picture
     // step 8: accuracy check (js/check.js). limitMM = pass limit (RMS of the dot errors). results = saved checks, last 50:
     // dots { date, time, regStamp, n, rmsMM, meanMM, maxMM, worstDot, pass, limitMM, errMM[7], shiftMM, turnDeg, driftWarn }
     // or pivot { date, time, savedRmsMM, savedMaxMM, newRmsMM, movedMM, swingDeg, pass }
@@ -143,7 +144,8 @@ export function defaults() {
     // probe phase 4: contact with the atlas knee (js/contact.js). on = check it; buzz = haptic pulses; touchMM = a part
     // closer than this to bone / cartilage / meniscus counts as touching (raise it if the registration is a bit off);
     // scope = count scope sheath contacts with cartilage as scuffs too.
-    contact: { on: true, buzz: true, touchMM: 1, scope: true },
+    // dent (probe phase 5, js/dent.js) = the menisci dent / lift in the scope picture under the probe.
+    contact: { on: true, buzz: true, touchMM: 1, scope: true, dent: true },
   };
 }
 

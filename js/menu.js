@@ -483,6 +483,8 @@ export function makeMenu(ctx) {
       label: () => cview().lines[i] })),
     { type: 'label', x: 30, y: 446, w: 540, h: 124, size: 20, lineHeight: 26, wrap: true, weight: 700, bg: '#0b1418',
       color: () => (ct.total() ? '#ff9b6b' : '#e6eef2'), label: () => [cview().scuffs, cview().touches, cview().last].filter(Boolean).join('\n') },
+    // probe phase 5: meniscus dent / lift now (js/dent.js)
+    { type: 'label', x: 300, y: 266, w: 280, h: 30, size: 21, weight: 700, color: '#9fe0ff', label: () => (ctx.dent.text() || '').replace(' meniscus', '') },
     { ...onOff('on', 'Contact'), x: 20, y: 580 },
     { ...onOff('buzz', 'Buzz'), x: 210, y: 580 },
     { ...onOff('scope', 'Scope scuffs'), x: 400, y: 580, size: 19 },
@@ -490,9 +492,13 @@ export function makeMenu(ctx) {
       onPress: () => { const i = TOUCH_STEPS.indexOf(cs().touchMM); cs().touchMM = TOUCH_STEPS[(i + 1) % TOUCH_STEPS.length]; S.changed(); } },
     { type: 'button', x: 305, y: 646, w: 275, h: 56, size: 22, label: 'Reset counts', onPress: () => ct.reset() },
     { type: 'button', x: 305, y: 712, w: 275, h: 56, size: 24, weight: 700, label: 'Back', onPress: () => setTab('probe') },
+    // probe phase 5: the hook in the scope picture; meniscus dents / lifts
+    { type: 'button', x: 20, y: 712, w: 135, h: 56, size: 18, label: () => `In scope: ${S.settings.probe.inScope ? 'ON' : 'OFF'}`,
+      active: () => S.settings.probe.inScope, onPress: () => { S.settings.probe.inScope = !S.settings.probe.inScope; S.changed(); } },
+    { ...onOff('dent', 'Dents'), x: 160, y: 712, w: 135, size: 18 },
     { type: 'label', x: 24, y: 778, w: 552, h: 116, size: 18, lineHeight: 24, wrap: true, color: '#b8c8d0',
-      label: 'mm = gap to the virtual surface (+ free, − inside). Real probe on the Sawbones but it says "free +1.5 mm"? ' +
-        'The registration or probe tip is a little off: raise "Touch distance" or do the Landmark check.' },
+      label: 'mm = gap to the virtual surface (+ free, − inside). Real tip on the Sawbones but "free +1.5 mm"? Raise ' +
+        '"Touch distance" or do the Landmark check. In scope = hook in the scope picture. Dents = meniscus dents / lifts.' },
     { type: 'label', x: 24, y: 902, w: 552, h: 28, size: 18, color: '#9fe0b0', label: () => probeSummary() },
   ];
 

@@ -194,7 +194,8 @@ compartment, lateral meniscus, popliteus hiatus), counting bone hits.
 ## PROBE PLAN — second instrument (probe hook), one phase per session
 1 model + calibration like the scope (BUILT v13.0–v13.2) · 2 3-landmark accuracy check on the atlas knee (BUILT v14.0) ·
 3 1€ filter on the tip + freeze/warning on tracking loss (BUILT v15.0) · 4 tip/shaft collision with the atlas bones, haptic
-pulse, cartilage-scuff count (BUILT v16.0) · 5 hook in the scope view at true scale, meniscus dents and lifts · 6 triangulation metrics panel.
+pulse, cartilage-scuff count (BUILT v16.0) · 5 hook in the scope view at true scale, meniscus dents and lifts (BUILT v17.0) ·
+6 triangulation metrics panel.
 
 ### Probe Phase 2 — 3-landmark check: BUILT (v14.0)
 Probe tab -> "Landmark check": touch 3 spots on the atlas femur (trochlear groove, medial condyle front-most point, lateral
@@ -220,6 +221,18 @@ skipping points nearer than touch + 1 mm. ContactTracker: touch < touchMM (setti
 cartilage. js/contact.js: tissue = meniscus / cartilage (parts.cartilageDist, BVH on the atlas cartilage meshes) / bone;
 pulses (bone 0.55, cartilage 0.3, meniscus 0.18; scuff 1.0 90 ms), monitor flash "CARTILAGE SCUFF" + "Scuffs n";
 Probe tab -> "Contact + scuffs…" (page 'probeContact'); tour results save `scuffs`. Details: PROGRESS.md.
+
+### Probe Phase 5 — hook in the scope view, meniscus dents + lifts: BUILT (v17.0)
+js/probe.js: metal copy of the probe on SCOPE_LAYER (scopeLook 'plain'), true scale on the same line as the drawn probe and
+contactmath (shaft 3 mm, 2 mm taper to the bend, hook leg 5 mm 1.8 -> 1.4 mm, tip 1.6 mm); hidden when frozen or
+settings.probe.inScope off. js/soft.js: probe hook leg + shaft push soft tissue (uPA/uPB, radius 2 mm, no trail;
+scope.probeScan()). js/dentmath.js (plain): DentTracker engages when the hook (tip or leg) enters a meniscus field
+(parts.menDistKey, through the trace warp): remembers the probe point (hook parameter), entry E and normal n0; V = n0·dn +
+Dt·friction (≤ 5 mm), centre = touched surface point + Dt; DENT (from above/side: R 3.5 mm across, T 2.5 mm into the tissue,
+friction 0.3) or LIFT (n0·up < −0.3, from below: R 7 mm, T 30 mm, friction 1, outer rim held: 0.35 at free 0); lets go when
+backed out 0.3 mm / > 15 mm away / not seen; spring back 0.12 s. js/dent.js: vertex shader patch on the atlas meniscus
+materials (`before` of scopeLook; `_free` attribute from freeOfVertices), Dent.update before scope.render, text() ->
+monitor/panel/debug. settings.contact.dent; Contact page "In scope" + "Dents". Picture only (stop rule/contact unchanged).
 
 ## Step 1 — Skeleton + rod: DONE (v1.1)
 See PROGRESS.md.
