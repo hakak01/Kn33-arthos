@@ -3,7 +3,7 @@
 //  Register:   touch dots 1–7, fit, error per dot, point refine (30–40 touched points, ICP), knee look.
 //  Scope:      arthroscope view (light post, lens, field of view, light), OR monitor, stop rule (Phase 1):
 //              debug overlay, menisci stop the lens, joint envelope size.
-//  Parts:      scope view ATLAS (Phase 2) / scan colours / scan photo; show/hide each part; patella by hand.
+//  Parts:      scope view ATLAS (Phase 2) / scan colours / scan photo; show/hide each part; soft tissue (Phase 3); patella by hand.
 //  Menisci:    meniscus trace (Phase 2): hold the right trigger and slide the tip along each rim of the real menisci.
 //  Smooth:     One Euro filter on/off and its two settings, debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
@@ -189,7 +189,14 @@ export function makeMenu(ctx) {
       disabled: () => !parts.manifest, active: () => parts.atlasOn(), onPress: nextLook },
     { type: 'button', x: 305, y: 408, w: 275, h: 42, size: 21, label: () => `Parts in room: ${pt().room ? 'ON' : 'off'}`,
       disabled: () => !parts.manifest, active: () => pt().room, onPress: () => { pt().room = !pt().room; S.changed(); } },
-    { type: 'label', x: 24, y: 456, w: 552, h: 24, size: 19, color: '#8fa6b2', label: 'Patella by hand (room axes, Y = up):' },
+    // Phase 3 soft tissue (ATLAS view): on/off, how far the scope pushes it
+    { type: 'button', x: 20, y: 452, w: 275, h: 34, size: 19, label: () => `Soft tissue: ${!parts.soft.loaded ? 'none' : S.settings.soft.on ? 'ON' : 'off'}`,
+      disabled: () => !parts.soft.loaded, active: () => parts.soft.loaded && S.settings.soft.on,
+      onPress: () => { S.settings.soft.on = !S.settings.soft.on; S.changed(); } },
+    { type: 'button', x: 305, y: 452, w: 275, h: 34, size: 19, label: () => `Scope pushes tissue ${S.settings.soft.pushMM} mm`,
+      disabled: () => !parts.soft.loaded,
+      onPress: () => { const L = [2, 3, 4, 5]; S.settings.soft.pushMM = L[(L.indexOf(S.settings.soft.pushMM) + 1) % L.length]; S.changed(); } },
+    { type: 'label', x: 24, y: 490, w: 552, h: 22, size: 18, color: '#8fa6b2', label: 'Patella by hand (room axes, Y = up):' },
   ];
   const PAT = [['move', 0, 'Move X', 'mm'], ['move', 1, 'Move Y (up)', 'mm'], ['move', 2, 'Move Z', 'mm'],
     ['turn', 0, 'Turn about X', '°'], ['turn', 1, 'Turn about Y', '°'], ['turn', 2, 'Turn about Z', '°']];

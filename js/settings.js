@@ -69,12 +69,20 @@ export function defaults() {
       room: false,                    // also show them on the knee in the room view (to check the fit)
       show: { femur: true, tibia: true, fibula: true, patella: true, medial_meniscus: true, lateral_meniscus: true, acl: true, pcl: true,
         patellar_tendon: true, mcl: true, lcl: true, capsule: true, fat_pad: true, rubber: true,
-        femoral_cartilage: true, tibial_cartilage_m: true, tibial_cartilage_l: true, patellar_cartilage: true },
+        femoral_cartilage: true, tibial_cartilage_m: true, tibial_cartilage_l: true, patellar_cartilage: true,
+        synovium: true, medial_plica: true, lig_mucosum: true, fronds: true },
       patella: { offM: [0, 0, 0], q: [0, 0, 0, 1] },   // hand correction of the patella (scan frame, about its centre)
     },
     // Phase 2: meniscus trace (js/meniscus.js). Points the tip touched along each rim of the real silicone menisci,
     // scan frame, metres, x,y,z,x,y,z… (mi/mo = medial inner/outer rim, li/lo = lateral inner/outer rim)
     meniscus: { use: true, mi: [], mo: [], li: [], lo: [], date: '' },
+    // Phase 3: soft tissue that bends away from the scope (js/soft.js; ATLAS view only)
+    soft: {
+      on: true,                       // show the synovium, fat pad, plica, ligamentum mucosum, fronds
+      pushMM: 3,                      // the scope pushes tissue this far from its centre line (≈ sheath radius + a little)
+      springS: 0.6,                   // spring back: the push where the scope was fades with this time constant (s)
+      sway: true,                     // fronds and the plica edge float a little in the saline
+    },
   };
 }
 

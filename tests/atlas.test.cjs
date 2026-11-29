@@ -50,7 +50,8 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   ok(A.on && A.sdfIsAtlas && ['bones', 'patella', 'meniscus_m', 'meniscus_l'].every(k => A.fields.includes(k)), 'ATLAS view is the default; the stop rule uses the atlas SDF (bones, patella, each meniscus)');
   ok(Object.values(A.masks).every(m => m === 16) && ['femur', 'tibia', 'patella', 'medial_meniscus', 'acl'].every(k => A.scanMasks[k] === 0) && A.scanMasks.mcl === 16,
     'the scope sees the atlas parts; scanned bones/menisci/ACL hidden, scanned MCL still shown');
-  ok(A.list.length === 17 && A.list.includes('femoral_cartilage') && A.list.includes('fat_pad') && A.list.includes('fibula'), `Parts tab lists ${A.list.length} parts (atlas + scan-only)`);
+  // Phase 3: the soft tissue replaces the scanned capsule + fat pad (11 atlas + 4 scan-only + 4 soft = 19)
+  ok(A.list.length === 19 && A.list.includes('femoral_cartilage') && A.list.includes('synovium') && !A.list.includes('fat_pad') && A.list.includes('fibula'), `Parts tab lists ${A.list.length} parts (atlas + scan-only + soft tissue)`);
   ok(A.corner === 'Atlas', `monitor corner says "${A.corner}"`);
   const f = A.fit;
   console.log(`   fit (median, mm): femur ${f.femur.after.medMM}, tibia ${f.tibia.after.medMM}, patella ${f.patella.after.medMM}; size ×${f.femur.scale} / ×${f.tibia.scale}`);

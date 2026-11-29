@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "date": "2026-11-29",
+  "file": "soft.glb",
+  "bytes": 638164,
+  "triangles": 45026,
+  "cavity": "soft_cavity.bin",
+  "source": "made by tools/parts/soft.mjs around the fitted Open Knee(s) oks001 atlas (CC BY-SA 3.0, see CREDITS.md)",
+  "parts": [
+    {
+      "key": "synovium",
+      "name": "Synovium + fat pad",
+      "color": "#c97a70",
+      "triangles": 39998
+    },
+    {
+      "key": "medial_plica",
+      "name": "Medial plica",
+      "color": "#d99a90",
+      "triangles": 1404
+    },
+    {
+      "key": "lig_mucosum",
+      "name": "Ligamentum mucosum",
+      "color": "#dcaea0",
+      "triangles": 744
+    },
+    {
+      "key": "fronds",
+      "name": "Synovial fronds",
+      "color": "#c46a62",
+      "triangles": 2880
+    }
+  ],
+  "plica": {
+    "rows": 39,
+    "lengthMM": 74.9,
+    "widthMaxMM": 7,
+    "minClearFromCondyleMM": 2
+  },
+  "mucosum": {
+    "lengthMM": 24.4,
+    "clearFromCruciatesMM": 2.2
+  },
+  "fronds": {
+    "count": 18,
+    "meanLengthMM": 4.5
+  }
+}
