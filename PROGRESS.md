@@ -1,9 +1,9 @@
 # Progress
 
 **Status (29 Nov 2026, end of session): v16.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 4: probe + scope contact
-with the atlas knee, buzz, cartilage-scuff count). Pull request #11 (v13.1–v14.0) is MERGED, so v14.0 is on GitHub Pages;
-v15.0 is in pull request #12 (https://github.com/hakak01/Kn33-arthos/pull/12); v16.0 is on the same branch: both go live
-when it is merged to main.
+with the atlas knee, buzz, cartilage-scuff count). Pull requests #11 (v13.1–v14.0) and #12 (v15.0) are MERGED, so v15.0 is
+on GitHub Pages; v16.0 is in pull request #13 (https://github.com/hakak01/Kn33-arthos/pull/13), open: it goes live when
+merged to main. All container tests pass (see the Phase 4 section).
 Next: Quest test of v13.2–v16.0, then probe phase 5 (hook in the scope view at true scale, meniscus dents and lifts).
 Pull request #6 (v11.0) is merged, so v11.0 is on GitHub Pages; v12.0 goes live when a new pull request with this
 branch is merged to main.
