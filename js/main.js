@@ -7,6 +7,7 @@
 // to the Sawbones (tools/parts/atlas.mjs -> models/atlas), meniscus trace (js/meniscus.js). Phase 5: the scope look
 // (settings.look) is tuned on tune.html (js/tune.js) against the user's screenshots; Import JSON also loads a look preset.
 // Phase 6: speed (js/perf.js: 72 Hz, fps meter, Auto speed steps, shader warm-up) + timed 9-stop diagnostic tour (js/tour.js).
+// Step 8: accuracy check (js/check.js, panel tab Check): touch the dots again vs the saved registration, drift, pivot check.
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
@@ -24,8 +25,9 @@ import { Parts } from './parts.js';
 import { MeniscusTrace } from './meniscus.js';
 import { Tour } from './tour.js';
 import { Speed } from './perf.js';
+import { Checker, checkSummary } from './check.js';
 
-const APP_VERSION = 'v11.0 · Phase 6 speed + tour';
+const APP_VERSION = 'v12.0 · step 8 accuracy check';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -145,17 +147,29 @@ const reg = new Registrar({
   onChange: () => { panelDirty = true; refreshRegInfo(); },
 });
 
+// step 8: accuracy check (panel tab Check): the same rod tip and registration
+const check = new Checker({
+  reg,
+  rawGrip: () => (xr.right && xr.right.grip.visible ? xr.right.grip : null),
+  names: notes.names,
+  haptic: (k, ms) => xr.pulse('right', k, ms),
+  onChange: () => { panelDirty = true; },
+});
+
 // right trigger and A go to the Register tab when it is open (or busy), else to the calibration.
 // On the Scope, Parts and Optics tabs they do nothing (so a trigger press while scoping does not start a calibration).
 const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isBusy());
 // On the Menisci tab the trigger is HELD to trace (frame loop) and A picks the next rim.
-// On the Tour tab the trigger starts the tour and A skips a stop.
+// On the Tour tab the trigger starts the tour and A skips a stop. On the Check tab they go to the accuracy check.
 const scopeQuiet = () => ['scope', 'parts', 'men', 'optics', 'tour'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
+const checkTab = () => menu.tab() === 'check' && !calib.isRecording() && !reg.isBusy();
 xr.onRightTrigger = () => {
+  if (checkTab()) { check.trigger(); return; }
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.trigger(); panelDirty = true; return; }
   if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); }
 };
 xr.onAButton = () => {
+  if (checkTab()) { check.next(); return; }
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.skip(); panelDirty = true; return; }
   if (menu.tab() === 'men' && scopeQuiet()) { men.next(); panelDirty = true; return; }
   if (scopeQuiet()) return;
@@ -265,7 +279,7 @@ function dragMonitor() {
 function updateScopeInfo() {
   const c = S.settings.calib;
   scope.rodLost = !rodMount.visible;
-  scope.warn = !(c.use && c.hasTip) ? ['Rod not', 'calibrated'] : !reg.T ? ['Knee not', 'registered'] : [];
+  scope.warn = !(c.use && c.hasTip) ? ['Rod not', 'calibrated'] : !reg.T ? ['Knee not', 'registered'] : check.warning();
   scope.boneMM = reg.T && reg.tipNow ? reg.tipNow.mm : null;
   scope.tourLines = tour.monitorLines();
   scope.drawInfo();
@@ -274,7 +288,7 @@ function updateScopeInfo() {
 // ---------- headset panel (5 tabs, js/menu.js) ----------
 let panelDirty = false;
 const menu = makeMenu({
-  calib, reg, debug,
+  calib, reg, debug, check,
   exit: () => xr.exit(),
   resetRod: () => resetRod(),
   toggleKnee: () => toggleKneeMR(),
@@ -351,6 +365,7 @@ $('btnClearReg').onclick = () => {
   S.settings.reg = S.defaults().reg;
   S.changed();
   reg.reset();
+  check.reset();
   status('Registration cleared.');
 };
 $('btnExport').onclick = () => S.exportJSON();
@@ -362,7 +377,7 @@ $('fileImport').onchange = async e => {
   try {
     const d = await S.importJSON(f);
     if (d && d.kind === 'knee-scope-look') { status(`Scope look "${S.settings.look.name}" imported (calibration unchanged).`); e.target.value = ''; return; }
-    rodSource = 'imported'; calib.reset(); reg.reset(); men.refit(); status('Settings imported.');
+    rodSource = 'imported'; calib.reset(); reg.reset(); check.reset(); men.refit(); status('Settings imported.');
   } catch (err) { status('Import failed: ' + err.message); }
   e.target.value = '';
 };
@@ -378,6 +393,7 @@ S.onChange(() => {
   if (landmarks) landmarks.refresh();
   refreshRegInfo();
   refreshTourInfo();
+  $('checkinfo').textContent = checkSummary();
   panelDirty = true;
 });
 
@@ -465,6 +481,7 @@ renderer.xr.addEventListener('sessionend', () => {
   rodMount.visible = false;
   if (calib.isRecording()) calib.stop();
   reg.sessionEnd();
+  check.reset();
   speed.sessionEnd();
   updateTouchMarks();
   if (knee) { knee.group.visible = true; kneeToViewer(knee); setKneeLook(knee, 'solid'); }
@@ -528,7 +545,9 @@ async function start() {
   xr.showModels(S.settings.showControllers);
 
   reg.names = notes.names;
+  check.names = notes.names;
   refreshRegInfo();
+  $('checkinfo').textContent = checkSummary();
   refreshTourInfo();
   knee = await loadKnee(KNEE_URL, f => { $('loadtext').textContent = `Loading knee… ${Math.round(f * 100)}%`; });
   scene.add(knee.group);
@@ -569,6 +588,7 @@ async function start() {
       reg.update(time / 1000, renderer.xr.getFrame(), renderer.xr.getReferenceSpace()); // dots, surface, anchor
       if (reg.T) { kneeToRoom(knee, reg.T); kneeFloat = false; } // locked to the real knee
       if (knee.group.visible !== (S.settings.kneeLook !== 'off' && (!!reg.T || kneeFloat))) applyKnee();
+      check.update(time / 1000);      // accuracy check: dot touches, pivot swing (step 8)
       updateTouchMarks();
       men.update(menu.tab() === 'men' && xr.rightTriggerHeld);   // meniscus trace: records while the trigger is held
       if (placeFrames > 0 && --placeFrames === 0) {
@@ -583,7 +603,7 @@ async function start() {
       tour.update(dt);                // tour: is the current stop centred? hits, path (Phase 6)
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register / Menisci tab
       // (other tabs: 4 times a second with the debug lines; the panel skips the redraw when nothing changed)
-      if ((calib.isRecording() || ['reg', 'men'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || check.isBusy() || ['reg', 'men', 'check'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -601,6 +621,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };

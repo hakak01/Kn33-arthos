@@ -1,4 +1,4 @@
-// The headset panel ("MR menu"): 9 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
+// The headset panel ("MR menu"): 10 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
 //  Calibrate:  big step-by-step instructions, live numbers, result, buttons.
 //  Register:   touch dots 1–7, fit, error per dot, point refine (30–40 touched points, ICP), knee look.
 //  Scope:      arthroscope view (light post, lens, field of view, light), OR monitor, stop rule (Phase 1):
@@ -9,6 +9,8 @@
 //              field of view, distortion, haze, light; the look preset in use (Phase 5, tuned on tune.html);
 //              Auto speed (Phase 6, js/perf.js) + the live speed line.
 //  Tour:       Phase 6 timed diagnostic tour of 9 stops (js/tour.js): start, skip, stop, target marker, results.
+//  Check:      step 8 accuracy check (js/check.js): touch the dots again vs the saved registration, pass/fail, drift,
+//              register from these dots; pivot check of the rod tip.
 //  Smooth:     One Euro filter on/off and its two settings, debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
 import { Panel } from './panel.js';
@@ -90,9 +92,9 @@ export function makeMenu(ctx) {
 
   // ---------- shared top and bottom ----------
   const tabs = [['cal', 'Calib'], ['reg', 'Register'], ['scope', 'Scope'], ['parts', 'Parts'], ['men', 'Menisci'], ['optics', 'Optics'],
-    ['tour', 'Tour'], ['smooth', 'Smooth'], ['rod', 'Manual']];
+    ['tour', 'Tour'], ['check', 'Check'], ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
-    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 62, y: 14, w: 59, h: 58, size: 13, weight: 700,
+    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 56, y: 14, w: 53, h: 58, size: 12, weight: 700,
       label: name, active: () => tab === key, onPress: () => setTab(key) })),
     { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 17, color: '#8fa6b2',
       label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
@@ -330,6 +332,36 @@ export function makeMenu(ctx) {
       label: () => (speed ? `${Math.round(speed.fps)}/${Math.round(speed.hz())} fps · ${LEVELS[speed.level].text}` : '') },
   ];
 
+  // ---------- Check tab (step 8: accuracy check) ----------
+  const chk = ctx.check, cv = () => chk.view();
+  const checkItems = [
+    { type: 'label', x: 24, y: 82, w: 552, h: 42, size: 32, weight: 700, color: () => (chk.step === 'result' && chk.res ? (chk.res.pass ? '#3fe07a' : '#ff6b6b') : '#ffffff'),
+      label: () => cv().title },
+    { type: 'label', x: 24, y: 128, w: 552, h: 96, size: 22, lineHeight: 28, wrap: true, color: '#e6eef2', label: () => cv().text },
+    { type: 'label', x: 24, y: 228, w: 552, h: 30, size: 22, weight: 700, color: () => (cv().live ? '#9fe0ff' : reg.tipNow ? '#7fd0ef' : '#8fa6b2'),
+      label: () => cv().live || (reg.tipNow ? reg.tipNow.text : '') },
+    ...DOT_IDS.map((i, k) => ({ type: 'button', align: 'left', x: 20, y: 264 + k * 38, w: 560, h: 34, size: 21, weight: 500,
+      label: () => chk.row(i).text, right: () => chk.row(i).right, rightColor: () => chk.row(i).color,
+      active: () => chk.row(i).now, onPress: () => chk.selectDot(i) })),
+    { type: 'label', x: 24, y: 534, w: 552, h: 30, size: 21, weight: 700, color: () => chk.msgColor, label: () => chk.msg },
+    { type: 'label', x: 30, y: 568, w: 540, h: 96, size: 21, lineHeight: 28, wrap: true, weight: 700,
+      color: () => cv().resultColor, bg: () => (cv().result ? '#0b1418' : null), label: () => cv().result },
+    { type: 'label', x: 24, y: 668, w: 552, h: 30, size: 17, color: () => cv().trendColor, label: () => cv().trend },
+    { type: 'button', x: 20, y: 704, w: 275, h: 64, size: 26, weight: 700, label: () => cv().trig || '—',
+      disabled: () => !cv().trig, active: () => chk.isBusy(), onPress: () => chk.trigger() },
+    { type: 'button', x: 305, y: 704, w: 275, h: 64, size: 26, weight: 700, label: () => cv().a || '—',
+      disabled: () => !cv().a, onPress: () => chk.next() },
+    { type: 'button', x: 20, y: 778, w: 180, h: 54, size: 22, label: 'Skip this dot', disabled: () => chk.step !== 'dots' || !chk.cur, onPress: () => chk.skip() },
+    { type: 'button', x: 210, y: 778, w: 180, h: 54, size: 22, label: 'Pivot check', active: () => chk.step === 'pivot' || chk.step === 'pivotResult',
+      onPress: () => chk.pivotMode() },
+    { type: 'button', x: 400, y: 778, w: 180, h: 54, size: 22, label: () => `Limit ${S.settings.check.limitMM} mm`, onPress: () => chk.nextLimit() },
+    { type: 'button', x: 20, y: 842, w: 275, h: 50, size: 20, label: 'Register from these dots',
+      disabled: () => chk.step !== 'result' || !chk.res, onPress: () => chk.registerFromDots() },
+    { type: 'button', x: 305, y: 842, w: 275, h: 50, size: 20, label: () => (chk.piv && chk.piv.used ? 'New tip saved' : 'Use new tip'),
+      disabled: () => !(chk.piv && chk.piv.ok && chk.piv.fitOk && !chk.piv.used), onPress: () => chk.useNewTip() },
+    { type: 'label', x: 24, y: 900, w: 552, h: 30, size: 17, color: '#9fe0b0', label: () => `${debug.text()[0] || ''} · ${calibSummary()}` },
+  ];
+
   // ---------- Smoothing tab ----------
   const smoothItems = [
     { type: 'button', x: 20, y: 96, w: 560, h: 70, size: 30, weight: 700,
@@ -374,7 +406,7 @@ export function makeMenu(ctx) {
     ...debugLines(690, 8),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

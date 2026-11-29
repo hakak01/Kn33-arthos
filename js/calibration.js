@@ -29,7 +29,7 @@ const INSTRUCTIONS = {
 };
 
 /** Row-major 3×3 rotation from a quaternion. */
-function rowMajor(q) {
+export function rowMajor(q) {
   const e = new THREE.Matrix4().makeRotationFromQuaternion(q).elements; // column-major
   return [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]];
 }

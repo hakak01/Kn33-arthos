@@ -1,15 +1,73 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v11.0 BUILT on branch ccr-db570e1b-bd0cvj** (REALISM PLAN Phase 6 "speed and test":
-auto speed for 72 fps + timed 9-stop diagnostic tour). Pull request #5 (Phases 4 + 5) is merged, so v10.0 is on
-GitHub Pages; v11.0 goes live when a new pull request with this branch is merged to main.
+**Status (29 Nov 2026, end of session): v12.0 BUILT on branch ccr-db570e1b-bd0cvj** (Step 8 "accuracy check").
+Pull request #6 (v11.0) is merged, so v11.0 is on GitHub Pages; v12.0 goes live when a new pull request with this
+branch is merged to main.
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
-Phase 4 scope optics (v9.0), Phase 5 look tuning (v10.0), Phase 6 speed + tour (v11.0). The REALISM PLAN is complete.
-Next: test v11.0 on the real Quest 3 (speed numbers + one full tour), then step 8 (accuracy check).
+Phase 4 scope optics (v9.0), Phase 5 look tuning (v10.0), Phase 6 speed + tour (v11.0), Step 8 accuracy check (v12.0).
+All planned steps are now built. Next: test v11.0 + v12.0 on the real Quest 3 (see "What to do on the Quest" below).
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## Step 8 — accuracy check: BUILT (v12.0, 29 Nov 2026)
+**Built** (`js/check.js`, `js/checkmath.js` new; `js/menu.js`, `js/main.js`, `js/registration.js`, `js/calibration.js`,
+`js/settings.js`, `index.html` changed)
+- New headset tab **Check** (10 tabs now: Calib, Register, Scope, Parts, Menisci, Optics, Tour, **Check**, Smooth, Manual).
+- **Dot check:** right trigger = start. Touch the pencil dots again (tip on the dot, hold still, right trigger; same rules as
+  the Register tab: 0.5 s average, refused if the tip moves > 1.5 mm). Each touch is compared with where the SAVED
+  registration puts that dot. Each row shows the error now and at registration, e.g. "1.2 mm (reg 0.4)".
+  Skip a dot if you cannot reach it (at least 3 dots). A = result.
+- **Pass / fail:** PASS when the mean error (RMS) is within the limit AND no single dot is over 1.5 × the limit.
+  Limit 3 mm by default; button "Limit" changes it: 1.5 / 2 / 2.5 / 3 / 4 / 5 mm.
+- **Drift warning:**
+  - "Common shift": the app finds the one rigid move that best takes the dots from where they should be to where you
+    touched them. If all dots moved together by ≥ 2 mm (or turned ≥ 2°), the knee moved on the board or the headset
+    lost the room: DRIFT. The error left after that move is shown too (= touch error, not drift). One bad touch is not
+    drift (test: one dot 6 mm off gives a shift of only 1 mm).
+  - Over time: if the RMS grew by ≥ 1 mm since the first check of the same registration, DRIFT.
+  - The OR monitor corner shows "Knee moved? drift x mm", "Accuracy drift +x mm" or "Check failed, register again" until
+    a new registration is made.
+- **"Register from these dots":** one press makes a new registration (dots fit) from the touches you just made; the
+  warning goes away. Then check again with new touches (a check with the same touches would always pass).
+- **Pivot check** (button "Pivot check"): tip in a small dent, right trigger, swing the controller in a cone ~10 s,
+  trigger. Shows how far the SAVED tip wanders while you swing (good < 1.5 mm, fair < 3 mm) and how far the real tip is
+  from the saved tip. ≥ 2 mm = "rod moved in its clamp?". "Use new tip" saves the new tip (then register again).
+  Needs only the calibration (no registration).
+- Results (last 50: dots and pivot checks) are saved in this browser and in Export JSON. Web page: new box
+  **"Accuracy check (step 8)"** with the last 5 results.
+- The live line on the Check tab shows "Tip to bone surface" and the distance to a dot when the tip is within 10 mm of it.
+
+**Tested (container only)**
+- tests/check.test.mjs (Node, new): all pass. 0.8 mm touch noise: PASS, no drift; knee moved 4 mm: FAIL + drift (shift
+  3.9 mm, left after it 0.3 mm); knee turned 3°: drift (3.1°); one dot 6 mm off: FAIL by the worst dot, not drift;
+  limit 5 mm; 2 dots refused; trend +1.3 mm in 10 min = drift; pivot: same tip 0.05 mm, rod slipped 3.6 mm found 3.7 mm;
+  results + limit kept after reload.
+- tests/check.test.cjs (browser, IWER Quest 3 emulator, new): all 27 pass. 10 tabs; trigger starts without recording;
+  7 dots touched: PASS RMS 0.5 mm; real knee moved 4.1 mm: FAIL + drift 4.2 mm, monitor warning; "Register from these
+  dots": new fit 0.5 mm, the knee is drawn on the moved knee (worst dot 0.2 mm), warning gone, check again PASS;
+  limit button; pivot check: rod slipped 3.0 mm, found 3.0 mm, Use new tip saves it; page box; results kept after reload.
+- All older tests pass: mr, reg, scope, tour, optics (browser; tour + optics now expect 10 tabs) and calibmath, regmath,
+  tour, sdf, atlas, parts, soft, look (Node).
+- Real Quest 3: NOT yet tested.
+
+**What to do on the Quest (short)**
+1. Calib tab and Register tab as usual (or use the saved ones).
+2. Check tab: right trigger = start. Touch the dots in order (trigger on each). A = result. Note PASS/FAIL and the RMS.
+3. Use the scope for a while (or a tour), then check again: does the error stay the same? (that is the drift test).
+4. Optional: gently push the knee 3–5 mm on the board and check again: it should say FAIL + drift.
+   Then "Register from these dots", then check again.
+5. Pivot check (button): tip in the bottle cap, swing ~10 s. "Real tip x mm from the saved tip" should be under 2 mm.
+6. Also from v11.0 (not tested yet): the Optics tab bottom line ("72/72 fps"), the auto speed step it settles on, and one
+   full Tour.
+
+**Open problems**
+- The dot check measures error AT the dots (on the outside of the bones). The error inside the joint (where the scope
+  works) is not measured directly; it should be similar if the dots surround the joint (they do: femur + tibia).
+- "Register from these dots" uses the dots only (no point refine): after it, a point refine on the Register tab can
+  still improve the fit.
+- A check right after "Use new tip" compares new-tip touches with a registration made with the old tip: register again.
 
 ## REALISM PLAN Phase 6 — speed + timed diagnostic tour: BUILT (v11.0, 29 Nov 2026)
 **Built** (`js/perf.js`, `js/tour.js`, `js/tourmath.js` new; `js/scope.js`, `js/panel.js`, `js/menu.js`, `js/main.js`,
