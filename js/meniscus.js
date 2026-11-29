@@ -14,7 +14,7 @@ export const RIMS = [
   { id: 'li', men: 'lateral_meniscus', name: 'Lateral inner rim', color: 0xffcc33 },
   { id: 'lo', men: 'lateral_meniscus', name: 'Lateral outer rim', color: 0xff8833 },
 ];
-const STEP_M = 0.001, MAX_PTS = 600, MAX_SHIFT_M = 0.008;   // a point per mm; ≤ 600 per rim; rim changes ≤ 8 mm
+const STEP_M = 0.001, MAX_PTS = 600, MAX_SHIFT_M = 0.008, STRAY_M = 0.01;   // a point per mm; ≤ 600 per rim; changes ≤ 8 mm
 
 export class MeniscusTrace {
   /** ctx: { parts (js/parts.js), tipScan() -> [x,y,z] real rod tip in the scan frame or null, haptic(k, ms) } */
@@ -76,13 +76,23 @@ export class MeniscusTrace {
       const n = this.count(ri.id) + this.count(ro.id);
       if (!info || !info.frame || !settings.meniscus.use || !n) { parts.setMeniscusWarp(key, null); this.fitText[key] = n ? 'trace OFF' : 'not traced'; continue; }
       if (!this.src[key]) this.src[key] = this.profileOf(key, info.frame);
-      const F = info.frame, polar = id => { const a = this.pts(id), o = []; for (let i = 0; i < a.length; i += 3) o.push(toPolar(F, [a[i], a[i + 1], a[i + 2]])); return o; };
+      // stray points (e.g. the trigger pressed before the tip reached the rim) are left out: > 10 mm from the meniscus as built
+      let stray = 0;
+      const F = info.frame, polar = id => {
+        const a = this.pts(id), o = [];
+        for (let i = 0; i < a.length; i += 3) {
+          const p = [a[i], a[i + 1], a[i + 2]];
+          if (Math.abs(parts.menDistBuilt(key, p)) > STRAY_M) { stray++; continue; }
+          o.push(toPolar(F, p));
+        }
+        return o;
+      };
       const before = this.meanGap([ri.id, ro.id]);
       const w = makeWarp(F, this.src[key], profileOfRims(polar(ri.id), polar(ro.id)), { maxShiftM: MAX_SHIFT_M });
       parts.setMeniscusWarp(key, w);
       const after = this.meanGap([ri.id, ro.id]);
       this.fitText[key] = `${n} points: rims moved ≤ ${w.info.maxRimShiftMM.toFixed(1)} mm, top ≤ ${w.info.maxLiftMM.toFixed(1)} mm; ` +
-        `trace to meniscus ${before.toFixed(1)} → ${after.toFixed(1)} mm`;
+        `trace to meniscus ${before.toFixed(1)} → ${after.toFixed(1)} mm${stray ? ` (${stray} stray points left out)` : ''}`;
     }
   }
 

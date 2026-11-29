@@ -27,7 +27,8 @@ models/atlas carry the same licence. Raw STLs are not committed.
   - 90° flexion comes free: each bone is fitted where the Sawbones bone is.
   - Menisci: ride on the tibia (only its smooth part: the fine levels wrinkled them), rigid ICP onto the scanned silicone
     menisci, then the polar rim warp (`js/menwarp.js`) limited to 3 mm (the scanned menisci include loose sheets).
-    MENISCI_LINE
+    Top surface to the scan (median): medial 1.71 -> 0.77 mm, lateral 0.63 -> 0.53 mm (90 % within 3.1 / 2.0 mm).
+    The scanned menisci are noisy: only 29 % / 44 % of their scan lies within 1 mm of the atlas menisci.
   - ACL and PCL: twisted fibre bands between the atlas footprints (they follow the femur / tibia warps): ACL 26.8 mm long,
     footprints 97 / 68 mm²; PCL 41.9 mm, 22 / 31 mm²; path ≥ 1.5 mm clear of bone; ends sunk into the bone.
   - Output `models/atlas/atlas.glb` (Draco, 0.31 MB; colours only, NO textures yet: KTX2 comes with the looks in
@@ -49,7 +50,14 @@ models/atlas carry the same licence. Raw STLs are not committed.
 - tests/atlas.test.mjs (Node): sphere -> ellipsoid warp median 0.78 -> 0 mm, no folds; riders follow the coarse warp
   only; meniscus warp: traced rims reached within 0.2 mm, heights moved, base kept, untraced angles fade back, exact
   inverse (error 3.5e-11 µm), 3 mm limit works.
-- tests/atlas.test.cjs (IWER): ATLAS_TEST_LINE
+- tests/atlas.test.cjs (IWER): all pass. 11 atlas parts, 135 640 triangles, Draco decoded; ATLAS view default, scanned
+  bones/menisci/ACL hidden, MCL kept; 17 part buttons; monitor says "Atlas"; tip 10 mm above the medial femoral cartilage:
+  free, scope sees the atlas; pushed 5 mm in (1 mm steps): lens held 0.50 mm outside the atlas cartilage, pulled back
+  5.50 mm, lowest 0.42 mm during the push (smoothing lag), never inside; all hidden -> dark; back to colours -> scan SDF.
+  Meniscus trace: a synthetic inner rim 2 mm beyond the atlas edge (33 points, trigger held on the Menisci tab), let go
+  -> rims moved ≤ 2.8 mm, trace points to the meniscus (stop-rule field) 1.42 -> 0.14 mm; lateral untouched; saved;
+  A = next rim; "Use trace" off/on; after reload the trace and the fitted meniscus come back.
+- tests/scope.test.cjs, mr.test.cjs, reg.test.cjs, label.test.cjs: all pass.
 - tests/parts.test.cjs (scan view, Phase 1 checks): all pass. sdf, calibmath, regmath, parts.test.mjs: pass.
 - Real Quest 3: NOT yet tested.
 
@@ -62,6 +70,8 @@ models/atlas carry the same licence. Raw STLs are not committed.
 - The atlas ACL/PCL bands are smooth shapes (no synovium, no vessels) and do not bend yet (Phase 3).
 - The meniscus base sinks ~8 % into the tibial cartilage (hidden; the stop rule uses separate fields).
 - Patella: the atlas patella follows the scanned patella (and its sliders); check it sits right in the trochlea at 90°.
+- Trace fitting: stray points > 10 mm from the meniscus are ignored; the ends of the C (horns) fit less well (≤ 0.8 mm).
+- Cloud environment "kn33-arthos" (personal, allows simtk.org) was created for this; later sessions can use it.
 
 ## REALISM PLAN Phase 1 — stop rule: BUILT (v6.0, 28 Nov 2026)
 **Built**

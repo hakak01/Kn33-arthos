@@ -75,8 +75,10 @@ signed distances), patella, meniscus_m, meniscus_l: all closed solids). App: Par
 PHOTO" (ATLAS default; scanned bones/menisci/ACL/PCL hidden, scanned tendon/MCL/LCL/capsule/fat pad/fibula kept);
 the stop rule uses the atlas SDF in the ATLAS view. Meniscus trace = new "Menisci" tab (`js/meniscus.js`): hold the
 right trigger and slide the tip along a rim (a point per mm, scan frame, saved in settings.meniscus), let go = fit
-(polar warp of the atlas profile onto the traced rims, ≤ 8 mm; untraced angles fade back); the meniscus SDF lookups go
-through the exact inverse warp.
+(polar warp of the atlas profile onto the traced rims, ≤ 8 mm; untraced angles fade back; points > 10 mm from the
+meniscus ignored); the meniscus SDF lookups go through the exact inverse warp. Profile = rims found every 1° (innermost /
+outermost point), median per 10° bin, inner height = the thin free edge, outer height = top of the outer wall; the app
+computes the atlas profile from the loaded mesh (manifest keeps the frame).
 
 ### Phase 3 — Missing soft tissue
 Infrapatellar fat pad, synovial lining with small vessels, capsule, suprapatellar pouch, medial plica, ligamentum

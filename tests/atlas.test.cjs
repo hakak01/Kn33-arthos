@@ -155,16 +155,24 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   });
   ok(rim.length >= 15, `synthetic medial inner rim: ${rim.length} points (10° apart), 2 mm beyond the atlas free edge`);
   const before = await page.evaluate(r => r.reduce((s, p) => s + Math.abs(__app.parts.menDist(...p)), 0) / r.length * 1000, rim);
+  const goTo = async p => {
+    await page.evaluate(p => { window.__tip = __toRoom(p); window.__dir = __dirRoom([0, -1, 0.3]); }, p);
+    await page.waitForFunction(() => __app.rod.tipWorld(new __app.THREE.Vector3()).distanceTo(window.__tip) < 0.0003, null, { timeout: 5000 }).catch(() => {});
+    await sleep(120);
+  };
+  await goTo(rim[0]);                                      // tip on the rim first, then press
   await page.evaluate(() => __dev.controllers.right.updateButtonValue('trigger', 1));
   for (let k = 0; k < rim.length; k++) {
-    // between rim points too, so every 10° bin gets points (one per mm along the rim)
-    for (const t of [0, 0.5]) {
-      const p = rim[k].map((x, a) => x + t * (rim[(k + 1) % rim.length][a] - x));
-      await page.evaluate(p => { window.__tip = __toRoom(p); window.__dir = __dirRoom([0, -1, 0.3]); }, p);
-      await page.waitForFunction(() => __app.rod.tipWorld(new __app.THREE.Vector3()).distanceTo(window.__tip) < 0.0003, null, { timeout: 5000 }).catch(() => {});
-      await sleep(120);
-    }
+    await goTo(rim[k]);
+    // halfway to the next rim point too (not across the open part of the C)
+    if (k + 1 < rim.length && Math.hypot(...rim[k + 1].map((x, a) => x - rim[k][a])) < 0.006) await goTo(rim[k].map((x, a) => (x + rim[k + 1][a]) / 2));
   }
+  const recErr = await page.evaluate(r => {          // how far each recorded point is from the nearest target point
+    const a = __app.settings.meniscus.mi, d = [];
+    for (let i = 0; i < a.length; i += 3) d.push(Math.min(...r.map(q => Math.hypot(q[0] - a[i], q[1] - a[i + 1], q[2] - a[i + 2]))) * 1000);
+    d.sort((x, y) => x - y); return { med: d[d.length >> 1], max: d[d.length - 1] };
+  }, rim);
+  console.log(`   recorded points to the target rim: median ${recErr.med.toFixed(2)} mm, max ${recErr.max.toFixed(2)} mm`);
   const rec = await page.evaluate(() => ({ recording: __app.men.recording, n: __app.men.count('mi'), live: __app.men.view().live }));
   console.log(`   while held: ${rec.live}`);
   ok(rec.recording && rec.n >= rim.length, `trigger held on the Menisci tab records the rim (${rec.n} points)`);

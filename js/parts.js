@@ -67,6 +67,12 @@ export class Parts {
     return d;
   }
 
+  /** Signed distance (m) to one atlas meniscus AS BUILT (no trace warp), scan frame; Infinity without its field. */
+  menDistBuilt(key, p) {
+    const F = this.atlasSdf && this.atlasSdf.fields[MEN_FIELDS.find(m => m[1] === key)[0]];
+    return F ? F.dist(p[0], p[1], p[2]) : Infinity;
+  }
+
   /** Parts that can be switched on/off in the current view: [{ key, short }]. */
   list() {
     const scan = this.manifest ? this.manifest.parts.map(p => p.key) : [];

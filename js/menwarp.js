@@ -67,8 +67,9 @@ export function profileOfSurface(all, top, { minSub = 3, edgeM = 0.0006, wallM =
   return P;
 }
 
-/** Profile from TRACED rims (polar points along the inner rim and along the outer rim). Bins with < minN: null. */
-export function profileOfRims(inner, outer, { minN = 2 } = {}) {
+/** Profile from TRACED rims (polar points along the inner rim and along the outer rim). Bins with < minN: null.
+ *  One point is enough: stray points are removed before (js/meniscus.js). */
+export function profileOfRims(inner, outer, { minN = 1 } = {}) {
   const P = { rin: [], rout: [], hin: [], hout: [] };
   const B = L => { const b = Array.from({ length: NBIN }, () => []); for (const p of L) b[binOf(p[0])].push(p); return b; };
   const I = B(inner), O = B(outer);
