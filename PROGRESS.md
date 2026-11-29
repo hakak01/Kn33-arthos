@@ -1,12 +1,65 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v7.0 is LIVE on GitHub Pages** (pull request #2 merged into main; the Quest
-shows "v7.0 · Phase 2 atlas knee"). Sessions 1–5a done. REALISM PLAN Phase 1 "stop rule" BUILT (v6.0), Phase 2
-"atlas knee + meniscus trace" BUILT (v7.0). Waiting for the user's Quest test of v7.0 (steps under "Next step").
+**Status (29 Nov 2026, end of session): v8.0 BUILT on branch ccr-db570e1b-bd0cvj** (REALISM PLAN Phase 3 "soft tissue
+that bends"). Not yet on GitHub Pages: it goes live when the pull request to main is merged. v7.0 (Phase 2) is live.
+Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0).
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## REALISM PLAN Phase 3 — soft tissue that bends: BUILT (v8.0, 29 Nov 2026)
+**Built**
+- `tools/parts/soft.mjs` (run after atlas.mjs, ~40 s; `isosurf.mjs` = grid sampling, surface nets, clean-up, Taubin):
+  everything is made around the FITTED atlas, so it sits on the Sawbones like the atlas does.
+  - **Synovium + suprapatellar pouch + infrapatellar fat pad = one surface** (the wall of the joint cavity): each bone
+    "inflated" by a wall gap that falls to 0 where the capsule attaches (tibia ~13 mm below the joint line, femur just
+    behind the posterior condyles, the pouch in front of the femur, the patella's equator), smooth union, plus the
+    front compartment, minus the fat pad (lobulated, two alar wings; its back slopes so the ACL insertion stays clear:
+    0 % of the ACL inside it). 1 mm grid, closed (0 open points), 40 000 triangles; 7 % of it is fat pad.
+    Joint space (saline, bones left out) ≈ 162 ml.
+  - **Medial plica**: thin shelf (≤ 7 mm wide, 0.75 mm thick) on the medial wall, from the pouch around the front of the
+    medial condyle down to the fat pad, 75 mm long, free edge ≥ 2 mm off the condyle.
+  - **Ligamentum mucosum**: flat band from the front of the notch (above the ACL's femoral end) to the fat pad, 24 mm,
+    ≥ 2.2 mm from the ACL/PCL.  **Fronds**: 18 small floating villi (2.5–6 mm) on the free wall.
+  - Files: `models/atlas/soft.glb` (45 026 triangles, 0.64 MB), `soft_cavity.bin` (138 kB: cavity + fat pad, 2 mm grid),
+    `soft.json`. CC BY-SA 3.0 like the atlas (CREDITS.md).
+- App (`js/soft.js`, v8.0), ATLAS view:
+  - The scope pushes tissue out of its way (GPU vertex shader): nothing stays within 3 mm of the scope's centre line
+    (setting 2–5 mm), with a smooth bulge around it. Tissue fixed to bone does not move.
+  - **Spring back**: where the scope has just been keeps pushing and fades (0.6 s time constant, real clock), so a
+    tunnel through the fat pad closes slowly after you pull back.
+  - Fronds and the plica edge float a little (0.6 mm) in the saline.
+  - Colours: pink synovium with small vessels, yellow fat pad with lobules (picture drawn at start, no texture file).
+  - **On entry** through an anterolateral portal the fat pad fills part of the view (yellow), then the joint opens.
+  - **Red-out**: lens pushed beyond the synovial wall -> the monitor turns pink; inside the fat pad a yellow haze
+    (≤ 60 %, you still see a little). Debug overlay line "Soft tissue IN x mm (fat pad)".
+  - Soft tissue never stops the lens (no "TOUCHING"); only bone/cartilage/menisci do (Phase 1).
+  - Parts tab: "Soft tissue: ON/off", "Scope pushes tissue 3 mm" (2/3/4/5), and an on/off button per soft part
+    (Synovium, Med plica, Lig mucos, Fronds). The scanned capsule + fat pad are hidden in the ATLAS view (replaced).
+
+**Tested (container only)**
+- tests/soft.test.mjs (Node): surface nets on a sphere (closed, faces inward, ≤ 0.04 mm error, Taubin no shrink),
+  clean-up; built files: 4 parts, plica/mucosum clearances, the cavity field holds the joint space (59 of 59 points).
+- tests/soft.test.cjs (IWER): all pass. Loaded (4 parts, _soft attribute), scanned capsule/fat pad hidden, 19 part
+  buttons. Entry from the portal: 42 % of the view yellow, deeper in 0 % (joint open, 100 % lit), never "TOUCHING",
+  yellow haze 0.60 in the fat pad, none in the joint. Scope 2 mm through the wall: 134 free wall vertices near it, all
+  ≥ 3.00 mm from its centre line, touched vertex moved 3.00 mm, pink red-out 0.84. Spring back (set to 1.5 s for the slow
+  emulator): 1.73 mm right after pulling back, 0.25 mm 6 s later. Push 5 mm, sway off, soft tissue off/on, reload.
+  Scope pictures (soft-*.png) checked by eye.
+- tests/atlas.test.cjs updated (19 parts in the list); all other tests: see "Next step" / below.
+- Real Quest 3: NOT yet tested. Speed on the Quest unknown (the vertex shader does 24 line checks per vertex for
+  ~23 000 vertices; only in the scope view).
+
+**Open problems**
+- The soft tissue does not follow the patella sliders (built for the patella as fitted).
+- The suprapatellar pouch reaches beyond the atlas SDF box (z < -34 mm): the joint envelope keeps the lens out of its
+  far end (you see it from a distance).
+- The push uses the tissue's resting shape (no real physics): tissue straight in front of the lens tents ahead of it,
+  then flips to the side when the lens passes its resting place.
+- Looks are plain (Phase 4: wet shine, haze, better synovium villi; Phase 5: tune against your screenshots).
+- The capsule shape (wall gap 6–9 mm, attachment levels) is a reasonable guess, not measured: tell me if the gutters,
+  pouch or fat pad look too big or too small in the scope.
 
 ## REALISM PLAN Phase 2 — atlas knee fitted to the Sawbones: BUILT (v7.0, 28 Nov 2026)
 **Source:** Open Knee(s) specimen **oks001** (right knee, male 71 y; the Sawbones is a right knee too: in the scan
@@ -295,9 +348,12 @@ Second scan `models/knee_open.glb` (same knee, patella pushed aside, orange rubb
 - Tests: parts.test.cjs with the 13 parts: all pass (Photo view; scope tip 1.41 mm outside the bone).
 
 ## Next step
-0. Done: pull requests #1 (v6.0) and #2 (v7.0) merged; the live page serves v7.0 (checked on the Quest, 29 Nov 2026).
-1. On the Quest (v7.0): calibrate (if needed), register + point refine; Parts tab "Scope view: ATLAS"; push the tip onto
-   a condyle (stops at the cartilage, "TOUCHING"); Scope tab Debug overlay "lens -> surface" while touching; Menisci tab:
-   trace all 4 rims (hold right trigger, slide, let go, A = next rim). Report: point refine femur/tibia mm, the debug
-   number, the two Menisci result lines, and how the view looks (screenshot if possible).
-2. Then REALISM PLAN Phase 3: missing soft tissue that bends. Read SPEC.md REALISM PLAN Phase 3 only.
+0. Done: pull requests #1 (v6.0) and #2 (v7.0) merged; v7.0 is live. v8.0 (Phase 3) is on branch ccr-db570e1b-bd0cvj:
+   open + merge a pull request to main to put it on GitHub Pages.
+1. On the Quest (v8.0): calibrate (if needed), register + point refine; Parts tab "Scope view: ATLAS", "Soft tissue: ON".
+   Enter through the anterolateral portal: the fat pad should cover part of the view, then the joint opens. Push the
+   scope into the capsule wall (pink red-out), pull back (the tissue springs back slowly). Look at the pouch, the
+   medial gutter (plica), the notch (ligamentum mucosum). Check the frame rate (debug FPS). Report: FPS with the scope on,
+   what looks wrong (sizes, colours), screenshots if possible. Also still open from v7.0: point refine femur/tibia mm,
+   debug "lens -> surface" while touching, the two Menisci result lines.
+2. Then REALISM PLAN Phase 4: scope optics. Read SPEC.md REALISM PLAN Phase 4 only.

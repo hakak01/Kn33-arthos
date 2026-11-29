@@ -10,18 +10,22 @@
 // Phase 2: the ATLAS knee (Open Knee(s), fitted to the Sawbones offline by tools/parts/atlas.mjs: models/atlas/atlas.glb,
 // Draco) replaces the scanned femur, tibia, patella, menisci, ACL, PCL in the scope when "Scope view: ATLAS" is on;
 // it has cartilage, its own joint SDF (closed solids) and menisci that the trace mode can re-shape (js/meniscus.js).
+// Phase 3: soft tissue around the atlas (js/soft.js, models/atlas/soft.glb): synovium + fat pad, medial plica,
+// ligamentum mucosum, fronds. It bends away from the scope; in the ATLAS view it replaces the scanned capsule + fat pad.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { settings } from './settings.js';
 import { SCOPE_LAYER } from './scope.js';
 import { loadSDF } from './sdf.js';
+import { Soft, SOFT_KEYS, SOFT_SHORT } from './soft.js';
 
 const BASE = 'models/parts/';
 const ATLAS = 'models/atlas/';
 const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.176.0/examples/jsm/libs/draco/gltf/';   // same three version as the import map
 // scanned parts the atlas replaces (hidden in the ATLAS view); the others (tendon, MCL, LCL, capsule, fat pad, fibula) stay
 export const ATLAS_REPLACES = ['femur', 'tibia', 'patella', 'medial_meniscus', 'lateral_meniscus', 'acl', 'pcl'];
+const SOFT_REPLACES = ['capsule', 'fat_pad'];   // scanned parts the Phase 3 soft tissue replaces (ATLAS view, when loaded)
 const SHORT = { femoral_cartilage: 'Fem cart', tibial_cartilage_m: 'Tib cart M', tibial_cartilage_l: 'Tib cart L', patellar_cartilage: 'Pat cart',
   medial_meniscus: 'Med menisc', lateral_meniscus: 'Lat menisc', femur: 'Femur', tibia: 'Tibia', patella: 'Patella', acl: 'ACL', pcl: 'PCL' };
 const MEN_FIELDS = [['meniscus_m', 'medial_meniscus'], ['meniscus_l', 'lateral_meniscus']];
@@ -46,6 +50,8 @@ export class Parts {
     this.atlasSdf = null;               // joint SDF of the atlas (bones + cartilage, patella, each meniscus)
     this.menBase = {};                  // meniscus key -> its positions as built (the trace warp starts from these)
     this.menWarp = {};                  // meniscus key -> warp from the trace (js/menwarp.js), or none
+    this.soft = new Soft();             // Phase 3 soft tissue (bends away from the scope)
+    this.group.add(this.soft.group);
   }
 
   /** The ATLAS view is on (and loaded). */
@@ -78,8 +84,12 @@ export class Parts {
     const scan = this.manifest ? this.manifest.parts.map(p => p.key) : [];
     if (!this.atlasOn()) return scan.map(key => ({ key, short: null }));
     return [...this.atlas.parts.map(p => ({ key: p.key, short: SHORT[p.key] || p.name })),
-      ...scan.filter(k => !ATLAS_REPLACES.includes(k)).map(key => ({ key, short: null }))];
+      ...scan.filter(k => !this.replaced(k)).map(key => ({ key, short: null })),
+      ...SOFT_KEYS.filter(k => this.soft.meshes[k]).map(key => ({ key, short: SOFT_SHORT[key] }))];
   }
+
+  /** Is this scanned part replaced by the atlas / soft tissue in the ATLAS view? */
+  replaced(key) { return ATLAS_REPLACES.includes(key) || (this.soft.loaded && SOFT_REPLACES.includes(key)); }
 
   /** Load the atlas knee (Draco GLB) + its SDF. False if there is none. */
   async loadAtlas() {
@@ -110,6 +120,7 @@ export class Parts {
       if (p.key.endsWith('meniscus')) this.menBase[p.key] = geo.attributes.position.array.slice();
     }
     this.atlasSdf = await loadSDF(ATLAS + man.sdf.file).catch(err => { console.warn('atlas SDF not loaded', err); return null; });
+    await this.soft.load().catch(err => console.warn('soft tissue not loaded', err));
     this.atlas = man;
     this.apply();
     return true;
@@ -200,7 +211,7 @@ export class Parts {
     const s = settings.parts, atlasOn = this.atlasOn();
     const mask = on => (on ? ((s.useInScope ? 1 << SCOPE_LAYER : 0) | (s.room ? 1 : 0)) : 0);   // layer 0 = room view
     for (const [key, mesh] of Object.entries(this.meshes)) {
-      const on = s.show[key] !== false && !(atlasOn && ATLAS_REPLACES.includes(key));
+      const on = s.show[key] !== false && !(atlasOn && this.replaced(key));
       mesh.material = s.photo ? mesh.userData.looks.photo : mesh.userData.looks.colour;
       mesh.layers.mask = mask(on);
       if (mesh.userData.inside) mesh.userData.inside.layers.mask = mesh.layers.mask;
@@ -209,6 +220,7 @@ export class Parts {
       mesh.layers.mask = mask(atlasOn && s.show[key] !== false);
       if (mesh.userData.inside) mesh.userData.inside.layers.mask = mesh.layers.mask;
     }
+    for (const [key, mesh] of Object.entries(this.soft.meshes)) mesh.layers.mask = mask(atlasOn && settings.soft.on && s.show[key] !== false);
     const pat = this.meshes.patella;
     if (pat) {
       const c = this.patCentre, P = s.patella;

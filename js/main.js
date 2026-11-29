@@ -21,7 +21,7 @@ import { Scope, postClock } from './scope.js';
 import { Parts } from './parts.js';
 import { MeniscusTrace } from './meniscus.js';
 
-const APP_VERSION = 'v7.0 · Phase 2 atlas knee';
+const APP_VERSION = 'v8.0 · Phase 3 soft tissue';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -366,6 +366,7 @@ function refreshPartsInfo() {
   $('partsinfo').textContent = m ? `${parts.summary()}. ${parts.patellaText()}.` +
     (parts.atlas && !parts.atlasOn() ? ' Atlas knee loaded (switch "Scope view" on the Parts tab).' : '') +
     (parts.sdf ? ` Stop rule: joint SDF loaded${parts.atlasOn() ? ' (atlas)' : ''} (the scope never enters bone).` : ' Stop rule: NO joint SDF file (run tools/parts/sdf.mjs).') +
+    (parts.soft.loaded ? ` Soft tissue (ATLAS view): ${parts.soft.info.parts.map(x => x.name).join(', ')}; it bends away from the scope.` : '') +
     (m.align && m.align.kneeMovedDeg > 1 ? ` Note: in the second scan the tibia sat ${m.align.kneeMovedDeg}° differently, so femur and tibia were fitted separately.` : '')
     : 'No inside parts yet (models/parts). The scope shows the plain bone.';
   $('btnPartsRoom').textContent = `Show parts on the knee: ${p.room ? 'ON' : 'off'}`;

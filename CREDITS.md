@@ -14,7 +14,12 @@ repository (https://simtk.org/svn/openknee/oks/oks001/dat/Geometry, project page
   (rigid + size fit, then a smooth non-rigid warp), menisci re-shaped onto our silicone menisci, ACL and PCL rebuilt as
   bands between the original footprints, saved as a Draco-compressed glTF, plus a signed distance field.
 
-Because of the ShareAlike term, **`models/atlas/` (atlas.glb, joint_sdf.bin, manifest.json) is shared under CC BY-SA 3.0**
+- Phase 3 (tools/parts/soft.mjs): soft tissue made around the fitted atlas (synovial lining + suprapatellar pouch +
+  infrapatellar fat pad as one surface, medial plica, ligamentum mucosum, synovial fronds) and a cavity field
+  (soft.glb, soft.json, soft_cavity.bin). Built on the atlas, so shared under the same licence.
+
+Because of the ShareAlike term, **`models/atlas/` (atlas.glb, joint_sdf.bin, manifest.json, soft.glb, soft.json,
+soft_cavity.bin) is shared under CC BY-SA 3.0**
 too. This does not change the licence of the rest of the app. The original STL files are not in this repository:
 `tools/atlas/fetch.sh` downloads them.
 

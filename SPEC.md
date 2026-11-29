@@ -85,6 +85,27 @@ Infrapatellar fat pad, synovial lining with small vessels, capsule, suprapatella
 mucosum, a few floating synovial fronds. Vertices near the scope shaft/tip pushed away (smooth falloff), spring back
 slowly (vertex shader). The fat pad partly blocks the view on entry, as in real life.
 
+**As built (v8.0):** `tools/parts/soft.mjs` (after atlas.mjs, ~40 s; prints numbers only) builds around the fitted
+atlas, scan frame. SYNOVIUM = one implicit surface (1 mm grid, two-pass sampling, surface nets + Taubin, `isosurf.mjs`;
+meshoptimizer -> 40k triangles): joint cavity = smooth union (k 3 mm) of each bone group inflated by a wall gap h(p)
+(femur 7 mm, 9 mm on its front = suprapatellar pouch to ~18 mm behind the posterior condyle cartilage end; tibia 6 mm,
+attached 13 mm below the joint line, 22 mm in front; patella 6 mm, attached at its equator; menisci 3 mm) + a front
+compartment ellipsoid, MINUS the fat pad (lobulated ellipsoid + two alar wings, back = a sloping plane from the
+patella's lower pole to 4 mm in front of the plateau's front edge, so the ACL insertion stays clear). Triangles inside
+bone are cut away (attachments). Per vertex `_SOFT` (uint8 ×4): free = smoothstep(0.3, 4 mm, distance to bone), fat
+(colour weight), phase, sway. MEDIAL PLICA = a thin shelf (≤ 7 mm wide, 0.75 mm thick, free edge ≥ 2 mm off the
+condyle) on the capsule wall from the medial pouch around the front of the medial condyle to the fat pad (75 mm).
+LIGAMENTUM MUCOSUM = a flat band from the front of the notch (5 mm above the ACL's femoral end) to the fat pad, bent to
+stay ≥ 1.5 mm from ACL/PCL. FRONDS = 18 villi (2.5–6 mm) on free wall 5–12 mm from bone. Outputs `models/atlas/soft.glb`
+(no Draco: it would drop _SOFT), `soft_cavity.bin` (KSDF, 2 mm coarse only: cavity value G and fat pad distance),
+`soft.json`. App `js/soft.js`: vertex shader push out of the scope line (lens -> 100 mm back, radius pushMM 3,
+exp(-d / 1.6R) falloff, never inside the current scope), bent normals by finite differences; spring back = 7 past scope
+places (one per 2.5 mm, filled in on big jumps) fading exp(-time since left / springS 0.6 s, real clock); fronds/plica
+edge sway 0.6 mm. Colour: triplanar canvas texture (vessels R, lobule septa G, mottling B; 24 mm tile). Red-out: lens
+beyond the cavity wall -> monitor mixes in pink (up to 85 %), in the fat pad yellow (up to 60 %). Soft parts never stop
+the lens. Parts tab: "Soft tissue ON/off", "Scope pushes tissue 2–5 mm"; per-part buttons. ATLAS view hides the scanned
+capsule + fat pad.
+
 ### Phase 4 — Scope optics
 - Round image, black surround; 30° oblique view turned by the light post. Wide angle with barrel distortion
   (tune FOV against the user's screenshots).

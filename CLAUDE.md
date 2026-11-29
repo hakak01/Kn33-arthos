@@ -31,7 +31,7 @@ Done: 1 skeleton + rod; 2 rod calibration; 3 landmarks + registration; 4 scope v
 5a inside parts from the user's 2nd scan. Now the REALISM PLAN (SPEC.md), one phase per session:
 - Phase 1 stop rule (joint SDF, closed bones, point refine, envelope, debug overlay): BUILT v6.0.
 - Phase 2 atlas knee (Open Knee(s) oks001) warped onto the Sawbones; meniscus trace: BUILT v7.0.
-- Phase 3 soft tissue that bends.
+- Phase 3 soft tissue that bends (synovium + pouch + fat pad, medial plica, lig. mucosum, fronds; red-out): BUILT v8.0.
 - Phase 4 scope optics. Phase 5 desktop tune page + user screenshots (/reference-private, never committed).
 - Phase 6 72 fps + timed 9-landmark diagnostic tour. Then step 8 accuracy check.
 KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the real Sawbones / silicone menisci).
@@ -67,6 +67,14 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
   (default), parts.sdf = atlas SDF then; menDist() = meniscus distance through the trace warp.
 - js/menwarp.js: meniscus polar warp (profile per 10°: rims + top heights; exact inverse). Plain JS, shared with Node.
 - js/meniscus.js: meniscus trace (Menisci tab): hold right trigger, slide the tip along a rim; let go = fit; A = next rim.
+- Phase 3: tools/parts/soft.mjs (after atlas.mjs, ~40 s; isosurf.mjs = grid sampling + surface nets + Taubin) ->
+  models/atlas/soft.glb (synovium = capsule lining + suprapatellar pouch + fat pad as ONE implicit surface; medial plica;
+  ligamentum mucosum; fronds; attribute _SOFT = free, fat, phase, sway) + soft_cavity.bin (cavity + fat fields, KSDF 2 mm)
+  + soft.json. js/soft.js: vertex shader pushes tissue out of the scope line (radius pushMM, falloff exp(-d/1.6R)),
+  spring back = 7 past scope places fading exp(-age/springS) (real clock); triplanar vessel/lobule canvas texture;
+  tissueAt() -> red-out (pink) / fat haze (yellow) on the monitor. Scope.updateTip saves lensScan/dirScan for it.
+  settings.soft { on, pushMM, springS, sway }; Parts tab: "Soft tissue" + "Scope pushes tissue N mm".
+  Soft parts never stop the lens; ATLAS view hides the scanned capsule + fat pad (parts.replaced()).
 
 ## Testing
 - Container cannot reach jsDelivr: serve three + three-mesh-bvh from `npm pack` folders (`<dir>/pkgs/<name>-<version>/package`)
@@ -77,6 +85,8 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
   Phase 1: `node tests/sdf.test.mjs` (hole closing, SDF, pull-back); parts.test.cjs has the stop rule checks (scan view).
   Phase 2: `node tests/atlas.test.mjs` (warp + meniscus warp maths), `tests/atlas.test.cjs <dir> <url>` (atlas view,
   stop rule on the atlas, meniscus trace, reload). Draco decoder comes from the three npm pack (examples/jsm/libs/draco).
+  Phase 3: `node tests/soft.test.mjs` (surface nets, built files), `tests/soft.test.cjs <dir> <url>` (fat pad on entry,
+  push clearance, spring back, red-out, settings; writes soft-*.png scope pictures into <dir>).
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).

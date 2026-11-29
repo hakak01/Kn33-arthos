@@ -8,7 +8,7 @@
 // - Phase 1 stop rule (updateTip, js/sdf.js): the lens never enters bone. Inside or closer than 0.5 mm to bone
 //   (femur, tibia, patella) or a meniscus, the camera is pulled back along the shaft to 0.5 mm outside, smoothed.
 //   The view stays inside the joint (envelope: within envelopeMM of bone, soft push back). Soft parts (ACL, PCL,
-//   capsule, fat pad…) do not stop it: they have no real counterpart (Phase 3 makes them bend away).
+//   capsule, fat pad…) do not stop it: they have no real counterpart; Phase 3 bends them away (js/soft.js).
 //   The drawn rod in the room still follows the real rod.
 // - The picture is rendered to a texture, then shown on the monitor with a fisheye (equidistant) lens mapping,
 //   a round black mask, lens vignetting and a small notch at the light post side.
@@ -54,6 +54,8 @@ export class Scope {
     this.clamped = false;     // the lens is being held 0.5 mm off a surface now ("TOUCHING")
     this.outside = false;     // the real tip is far outside the joint
     this.lensMM = this.tipMM = this.envMM = null;   // signed distances for the monitor / debug overlay
+    this.lensScan = null; this.dirScan = null;     // lens + scope direction in the scan frame (Phase 3 soft tissue), or null
+    this.tissue = null;       // lens in soft tissue: { mm, fat, amount } (js/soft.js tissueAt), or null
     this.onTouch = null;      // called when the lens starts touching (e.g. a short buzz)
     this.warn = [];           // short warning lines for the monitor corner, e.g. ['Knee not', 'registered']
     this.boneMM = null;       // live tip-to-bone distance for the monitor (null = unknown)
@@ -151,6 +153,7 @@ export class Scope {
     const was = this.clamped;
     this.clamped = false; this.outside = false;
     this.head.position.set(0, 0, -this.rod.shaft.scale.z);   // on the real tip
+    this.lensScan = this.dirScan = null;
     if (!tracked || !sdf) { this.backS = 0; this.push.set(0, 0, 0); this.lensMM = this.tipMM = this.envMM = null; return; }
     const s = settings.scope, hard = this.hardDist, stop = this.stopDist;
     this.toScan.copy(this.kneeWrap.matrixWorld).invert();
@@ -171,6 +174,7 @@ export class Scope {
     this.clamped = back > 0;
     const cam = q.map((x, a) => x - this.backS * d[a]);
     this.lensMM = stop(...cam) * 1000;
+    this.lensScan = cam; this.dirScan = d;
     if (this.clamped && !was && this.onTouch) this.onTouch();
     _v.set(...cam).applyMatrix4(this.kneeWrap.matrixWorld);
     this.head.position.copy(this.rod.aim.worldToLocal(_v));
@@ -243,6 +247,11 @@ export class Scope {
     const s = settings.scope;
     this.followKnee();
     this.updateTip(dt);                // on the rod tip, or held off bone / inside the joint (stop rule)
+    if (this.parts) this.parts.soft.update(dt, this.lensScan, this.dirScan);   // soft tissue bends away (Phase 3)
+    this.tissue = this.parts && this.parts.atlasOn() ? this.parts.soft.tissueAt(this.lensScan) : null;
+    const tu = this.screen.material.uniforms.tissue.value, ti = this.tissue;
+    const k = Math.min(2, s.lightPct / 100);                       // brighter light, brighter blur
+    if (ti) tu.set((ti.fat ? 0.72 : 0.5) * k, (ti.fat ? 0.46 : 0.07) * k, (ti.fat ? 0.08 : 0.05) * k, ti.amount); else tu.set(0, 0, 0, 0);
     this.screen.material.uniforms.live.value = this.rodLost || !s.on ? 0.2 : this.outside ? 0.35 : 1;
     if (!s.on) return;
     const r = this.renderer, xrOn = r.xr.enabled, oldRT = r.getRenderTarget(), bg = this.scene.background;
@@ -272,10 +281,11 @@ export class Scope {
       uniforms: {
         map: { value: this.rt.texture }, info: { value: this.infoTex }, aspect: { value: ASPECT },
         thetaMax: { value: 0.8 }, tanHalf: { value: 1 }, notch: { value: 0 }, live: { value: 1 },
+        tissue: { value: new THREE.Vector4(0, 0, 0, 0) },   // red-out: colour + amount (lens in soft tissue)
       },
       vertexShader: `varying vec2 vUv;
         void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform sampler2D map, info; uniform float aspect, thetaMax, tanHalf, notch, live;
+      fragmentShader: `uniform sampler2D map, info; uniform float aspect, thetaMax, tanHalf, notch, live; uniform vec4 tissue;
         varying vec2 vUv;
         void main() {
           vec2 p = (vUv - 0.5) * vec2(aspect, 1.0) * 2.0 / 0.96;   // round picture: radius 1 = 96 % of the height
@@ -286,6 +296,7 @@ export class Scope {
             float th = r * thetaMax;
             vec2 d = r > 1e-5 ? p / r : vec2(0.0);
             col = texture2D(map, 0.5 + 0.5 * d * tan(th) / tanHalf).rgb * live;
+            col = mix(col, tissue.rgb * mix(1.0, 0.45, r) * live, tissue.a);   // lens in tissue: pink / yellow blur
             col *= mix(1.0, 0.6, smoothstep(0.55, 1.0, r));        // lens vignetting
             col *= smoothstep(1.0, 0.985, r);                       // soft round edge
             vec2 nd = vec2(-sin(notch), cos(notch));                // light post side of the circle
@@ -318,6 +329,7 @@ export class Scope {
       `Lens→surface ${f1(this.lensMM)} mm`, `Real tip ${f1(this.tipMM)} mm${this.tipMM < 0 ? ' IN' : ''}`,
       `Clamped ${this.clamped ? `YES ${f1(this.backS * 1000)} mm` : 'no'}`,
       `Envelope ${this.outside ? 'OUTSIDE' : this.push.length() > 1e-4 ? `push ${f1(this.push.length() * 1000)}` : 'in'}`,
+      ...(this.tissue ? [`Soft tissue ${this.tissue.mm > 0.05 ? `IN ${f1(this.tissue.mm)} mm${this.tissue.fat ? ' (fat pad)' : ''}` : 'clear'}`] : []),
       rg.has ? `Reg ${rg.rmsMM.toFixed(1)}${rg.surfN ? ` / ${rg.surfAfterMM.toFixed(1)}` : ''} mm` : 'Reg none',
       cb.hasTip ? `Calib ${cb.tipRmsMM.toFixed(2)} mm` : 'Calib none'];
     const key = [...left, ...right, ...this.warn, big, ...dbg].join('|');
