@@ -97,7 +97,7 @@ export function makeMenu(ctx) {
     ['tour', 'Tour'], ['check', 'Check'], ['probe', 'Probe'], ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
     ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 51, y: 14, w: 49, h: 58, size: 11, weight: 700,
-      label: name, active: () => tab === key, onPress: () => setTab(key) })),
+      label: name, active: () => tab === key || (key === 'probe' && tab === 'probeAdj'), onPress: () => setTab(key) })),
     { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 17, color: '#8fa6b2',
       label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
     { type: 'button', x: 20, y: 980, w: 560, h: 76, size: 34, weight: 700, color: '#a31616', label: 'Exit MR', onPress: ctx.exit },
@@ -364,30 +364,71 @@ export function makeMenu(ctx) {
     { type: 'label', x: 24, y: 900, w: 552, h: 30, size: 17, color: '#9fe0b0', label: () => `${debug.text()[0] || ''} · ${calibSummary()}` },
   ];
 
-  // ---------- Probe tab (second instrument: probe hook in the left hand) ----------
-  const pc = ctx.pivot, pv = () => pc.view(), pr = () => S.settings.probe;
+  // ---------- Probe tab: calibrated like the scope (tip, shaft direction, wander test) + a fine "Adjust" page ----------
+  const pcal = ctx.probeCal, shc = ctx.shaft, pr = () => S.settings.probe, lw = ctx.liveWander;
+  const pv = () => (shc.active() ? shc.view() : pcal.view());   // the 2-touch shaft step shows in the same places
   const roleHand = role => (S.settings.hands.swap ? (role === 'probe' ? 'RIGHT' : 'LEFT') : (role === 'probe' ? 'LEFT' : 'RIGHT'));
+  const busy = () => pcal.isRecording() || shc.active();
   const probeItems = [
-    { type: 'label', x: 24, y: 82, w: 552, h: 44, size: 34, weight: 700, color: '#ffffff', label: () => pv().title },
-    { type: 'label', x: 24, y: 130, w: 552, h: 200, size: 26, lineHeight: 34, wrap: true, color: '#e6eef2', label: () => pv().text },
-    { type: 'label', x: 24, y: 338, w: 552, h: 64, size: 26, weight: 700, wrap: true, color: () => pv().liveColor, label: () => pv().live },
-    { type: 'label', x: 30, y: 408, w: 540, h: 130, size: 26, lineHeight: 34, weight: 700, wrap: true,
+    { type: 'label', x: 24, y: 86, w: 552, h: 46, size: 34, weight: 700, color: '#ffffff', label: () => pv().title },
+    { type: 'label', x: 24, y: 138, w: 552, h: 270, size: 27, lineHeight: 34, wrap: true, color: '#e6eef2', label: () => pv().text },
+    { type: 'label', x: 24, y: 412, w: 552, h: 64, size: 26, weight: 700, wrap: true, color: () => pv().liveColor, label: () => pv().live },
+    { type: 'label', x: 30, y: 480, w: 540, h: 112, size: 25, lineHeight: 32, weight: 700, wrap: true,
       color: () => pv().resultColor, bg: () => (pv().result ? '#0b1418' : null), label: () => pv().result },
-    { type: 'button', x: 20, y: 552, w: 275, h: 70, size: 28, weight: 700, label: () => pv().trig, active: () => pc.isRecording(), onPress: () => pc.trigger() },
-    { type: 'button', x: 305, y: 552, w: 275, h: 70, size: 26, weight: 700, label: () => `Calibrate: ${pc.target === 'probe' ? 'PROBE' : 'SCOPE'}`,
-      disabled: () => pc.isRecording(), onPress: () => pc.setTarget(pc.target === 'probe' ? 'scope' : 'probe') },
-    { type: 'button', x: 20, y: 632, w: 275, h: 58, size: 24, label: () => `Probe hand: ${roleHand('probe')}`,
+    { type: 'button', x: 20, y: 604, w: 275, h: 70, size: 28, weight: 700, label: () => pv().trig || '—', disabled: () => !pv().trig,
+      active: () => pcal.isRecording(), onPress: () => (shc.active() ? shc.trigger() : pcal.trigger()) },
+    { type: 'button', x: 305, y: 604, w: 275, h: 70, size: 28, weight: 700, label: () => (shc.active() ? 'Back (A)' : pv().a || '—'),
+      disabled: () => !shc.active() && !pv().a, onPress: () => (shc.active() ? shc.cancel() : pcal.next()) },
+    { type: 'button', x: 20, y: 684, w: 180, h: 58, size: 23, label: 'Recalibrate', disabled: busy, onPress: () => pcal.recalibrate() },
+    { type: 'button', x: 210, y: 684, w: 180, h: 58, size: 23, label: 'Wander test', disabled: busy, onPress: () => pcal.wanderTest() },
+    { type: 'button', x: 400, y: 684, w: 180, h: 58, size: 23, weight: 700, label: 'Adjust…', disabled: busy,
+      onPress: () => { lw.reset(); setTab('probeAdj'); } },
+    { type: 'button', x: 20, y: 752, w: 180, h: 54, size: 21, label: () => `Probe hand: ${roleHand('probe')}`, disabled: busy,
       onPress: () => { S.settings.hands.swap = !S.settings.hands.swap; S.changed(); } },
-    { type: 'button', x: 305, y: 632, w: 275, h: 58, size: 24, label: () => `Probe: ${pr().on ? 'ON' : 'OFF'}`, active: () => pr().on,
+    { type: 'button', x: 210, y: 752, w: 180, h: 54, size: 21, label: () => `Probe: ${pr().on ? 'ON' : 'OFF'}`, active: () => pr().on,
       onPress: () => { pr().on = !pr().on; S.changed(); } },
-    { type: 'button', x: 20, y: 700, w: 180, h: 54, size: 24, label: 'Hook −15°', onPress: () => { pr().hookDeg = (pr().hookDeg + 345) % 360; S.changed(); } },
-    { type: 'button', x: 210, y: 700, w: 180, h: 54, size: 24, label: () => `Hook ${pr().hookDeg}°`, onPress: () => { pr().hookDeg = 0; S.changed(); } },
-    { type: 'button', x: 400, y: 700, w: 180, h: 54, size: 24, label: 'Hook +15°', onPress: () => { pr().hookDeg = (pr().hookDeg + 15) % 360; S.changed(); } },
-    { type: 'button', x: 20, y: 764, w: 560, h: 52, size: 22, label: 'Clear probe calibration',
-      onPress: () => { Object.assign(S.settings.probe, S.defaults().probe, { on: pr().on }); S.changed(); } },
-    { type: 'label', x: 24, y: 828, w: 552, h: 60, size: 20, lineHeight: 26, wrap: true, color: '#b8c8d0',
-      label: 'Scope: RIGHT hand. Probe: LEFT hand (swap above). Hook turn: match the real hook (0° = down).' },
-    { type: 'label', x: 24, y: 896, w: 552, h: 28, size: 19, color: '#9fe0b0', label: () => probeSummary() },
+    { type: 'button', x: 400, y: 752, w: 180, h: 54, size: 19, label: 'No tube: 2 touches', active: () => shc.active(), disabled: () => pcal.isRecording(),
+      onPress: () => (shc.active() ? shc.cancel() : shc.start()) },
+    { type: 'label', x: 24, y: 816, w: 552, h: 56, size: 19, lineHeight: 25, wrap: true, color: '#b8c8d0',
+      label: () => `Probe = ${roleHand('probe')} trigger · A = next. No tube for step 2? "2 touches" with the scope tip (right trigger).` },
+    { type: 'label', x: 24, y: 880, w: 552, h: 28, size: 19, color: '#9fe0b0', label: () => probeSummary() },
+  ];
+
+  // Adjust page: change the probe angle and tip by hand while watching the live drift (tip on a dot, tilt around it)
+  const live = () => {
+    const w = lw.stats();
+    if (!w) return { text: 'Tip on a pencil dot, tilt around it…', color: '#9fe0ff' };
+    const c = w.maxMM < 2 ? '#3fe07a' : w.maxMM < 3 ? '#ffc04d' : '#ff6b6b';
+    return { text: `Drift ${w.maxMM.toFixed(1)} mm · tilt ${w.tiltDeg.toFixed(0)}°${w.tiltDeg < 15 ? ' · tilt more' : ''}`, color: c };
+  };
+  const bump = (fn) => () => { fn(pr()); lw.reset(); S.changed(); };
+  const ADJ = [   // label, value text, minus, plus
+    ['Tilt (up +)',     p => `${p.adjDeg[0].toFixed(1)}°`, p => { p.adjDeg[0] = +(p.adjDeg[0] - 0.5).toFixed(1); }, p => { p.adjDeg[0] = +(p.adjDeg[0] + 0.5).toFixed(1); }],
+    ['Turn (right +)',  p => `${p.adjDeg[1].toFixed(1)}°`, p => { p.adjDeg[1] = +(p.adjDeg[1] - 0.5).toFixed(1); }, p => { p.adjDeg[1] = +(p.adjDeg[1] + 0.5).toFixed(1); }],
+    ['Tip X (right +)', p => `${p.adjMM[0].toFixed(1)} mm`, p => { p.adjMM[0] = +(p.adjMM[0] - 0.5).toFixed(1); }, p => { p.adjMM[0] = +(p.adjMM[0] + 0.5).toFixed(1); }],
+    ['Tip Y (up +)',    p => `${p.adjMM[1].toFixed(1)} mm`, p => { p.adjMM[1] = +(p.adjMM[1] - 0.5).toFixed(1); }, p => { p.adjMM[1] = +(p.adjMM[1] + 0.5).toFixed(1); }],
+    ['Tip Z (back +)',  p => `${p.adjMM[2].toFixed(1)} mm`, p => { p.adjMM[2] = +(p.adjMM[2] - 0.5).toFixed(1); }, p => { p.adjMM[2] = +(p.adjMM[2] + 0.5).toFixed(1); }],
+    ['Hook turn',       p => `${p.hookDeg}°`,               p => { p.hookDeg = (p.hookDeg + 345) % 360; },   p => { p.hookDeg = (p.hookDeg + 15) % 360; }],
+  ];
+  const probeAdjItems = [
+    { type: 'label', x: 24, y: 86, w: 552, h: 46, size: 34, weight: 700, color: '#ffffff', label: 'Probe fine adjust' },
+    { type: 'label', x: 24, y: 136, w: 552, h: 100, size: 23, lineHeight: 30, wrap: true, color: '#e6eef2',
+      label: 'Hook tip on a pencil dot, tilt WIDE around it (30°+). Change TIP until the drift is smallest; TILT / TURN until the drawn shaft lies on the real one.' },
+    { type: 'label', x: 24, y: 240, w: 552, h: 40, size: 28, weight: 700, color: () => live().color, label: () => live().text },
+    ...ADJ.flatMap(([name, val, minus, plus], i) => {
+      const y = 296 + i * 66;
+      return [
+        { type: 'button', x: 20, y, w: 90, h: 56, size: 30, weight: 700, label: '−', onPress: bump(minus) },
+        { type: 'label', x: 124, y: y + 4, w: 352, h: 48, size: 25, align: 'center', color: '#e6eef2', label: () => `${name}  ${val(pr())}` },
+        { type: 'button', x: 490, y, w: 90, h: 56, size: 30, weight: 700, label: '+', onPress: bump(plus) },
+      ];
+    }),
+    { type: 'button', x: 20, y: 700, w: 275, h: 62, size: 24, label: 'Reset adjust',
+      onPress: bump(p => { p.adjDeg = [0, 0]; p.adjMM = [0, 0, 0]; }) },
+    { type: 'button', x: 305, y: 700, w: 275, h: 62, size: 24, weight: 700, label: 'Back', onPress: () => setTab('probe') },
+    { type: 'label', x: 24, y: 776, w: 552, h: 84, size: 19, lineHeight: 25, wrap: true, color: '#b8c8d0',
+      label: 'Steps: 0.5° and 0.5 mm, in the probe controller frame. Saved at once. A new tip or shaft calibration sets them back to 0.' },
+    { type: 'label', x: 24, y: 880, w: 552, h: 28, size: 19, color: '#9fe0b0', label: () => probeSummary() },
   ];
 
   // ---------- Smoothing tab ----------
@@ -434,7 +475,7 @@ export function makeMenu(ctx) {
     ...debugLines(690, 8),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

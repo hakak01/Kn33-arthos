@@ -39,11 +39,13 @@ Done: 1 skeleton + rod; 2 rod calibration; 3 landmarks + registration; 4 scope v
 KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the real Sawbones / silicone menisci).
 
 ## Second instrument: probe hook (PROBE PLAN, one phase per session; see PROGRESS.md)
-Phase 1 BUILT v13.0 (model + pivot calibration + hand swap). Next: 2 3-landmark check on atlas, 3 1€ filter + tracking-loss
+Phase 1 BUILT v13.0 (model + pivot calibration + hand swap); v13.1 shaft by 2 scope-tip touches (js/shaftcal.js);
+v13.2 probe calibrated by the SAME js/calibration.js Calibrator as the scope (store/label/hand options -> settings.probe:
+tip, shaft roll, wander) + Adjust page (adjDeg tilt/turn, adjMM tip shift, live drift: probe.js LiveWander;
+probemath.effective). js/pivotcap.js removed. Tab pages 'probe' + 'probeAdj'. Next: 2 3-landmark check on atlas, 3 1€ filter + tracking-loss
 freeze, 4 collision/haptics/scuff count, 5 hook in scope view + meniscus dents, 6 triangulation metrics. Shaver later.
 "left"/"right" in code are ROLES: xr.left = probe/pointer hand, xr.right = scope hand (settings.hands.swap exchanges them).
-js/probe.js (model, settings.probe), js/probemath.js (hook geometry), js/pivotcap.js (pivot capture for probe OR scope tip,
-solver = calibmath.solvePivot), tab "Probe" (11 tabs). Tests: tests/probe.test.mjs, tests/probe.test.cjs.
+js/probe.js (model, settings.probe), js/probemath.js (hook geometry, effective), tab "Probe" (11 tabs). Tests: tests/probe.test.mjs, tests/probe.test.cjs.
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
