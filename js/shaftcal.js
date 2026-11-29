@@ -59,7 +59,7 @@ export class ShaftCal {
     if (!r.ok) { r.text = r.reason; r.color = COLORS.bad; return; }
     // draw the shaft back to the clamp touch (+ 10 mm)
     const along = r.axis.reduce((s, a, i) => s + a * (p.tipM[i] - this.pts[1][i]), 0);
-    Object.assign(p, { hasAxis: true, axis: r.axis.map(x => +x.toFixed(6)), lenM: +(along + 0.01).toFixed(4), axisApartMM: +r.apartMM.toFixed(0),
+    Object.assign(p, { hasAxis: true, axis: r.axis.map(x => +x.toFixed(6)), lenM: +(along + 0.01).toFixed(4), axisApartMM: +r.apartMM.toFixed(0), axisErrDeg: 0, adjDeg: [0, 0], axisBy: 'touches',
       axisDate: new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) });
     r.color = COLORS.good;
     r.text = `Shaft saved: it was ${r.guessDeg.toFixed(0)}° off the guess.\nTouches ${r.apartMM.toFixed(0)} mm apart · tip off ${r.tipOffMM.toFixed(1)} mm\nThen set "Hook" to match.`;

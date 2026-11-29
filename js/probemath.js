@@ -42,3 +42,18 @@ export function shaftFromTouches(near, far, tip) {
   else if (tipOffMM > 20) { out.ok = false; out.reason = `The tip is ${tipOffMM.toFixed(0)} mm from the touched line: touch the shaft itself (and calibrate the tip first).`; }
   return out;
 }
+
+/** Turn vector v about the grip X axis (tilt, + = shaft goes up) then about Y (turn, + = shaft goes right). */
+export function tiltTurn(v, tiltDeg, turnDeg) {
+  const a = tiltDeg * Math.PI / 180, b = -turnDeg * Math.PI / 180;
+  const y = v[1] * Math.cos(a) - v[2] * Math.sin(a), z = v[1] * Math.sin(a) + v[2] * Math.cos(a);
+  return [v[0] * Math.cos(b) + z * Math.sin(b), y, -v[0] * Math.sin(b) + z * Math.cos(b)];
+}
+
+/** The probe as used (grip frame): calibrated tip + fine shift; shaft direction (measured, else grip point -> tip)
+ *  turned by the fine angles about the tip; lenM = drawn shaft length. p = settings.probe. */
+export function effective(p) {
+  const tip = p.tipM.map((x, i) => x + p.adjMM[i] / 1000);
+  const d0 = p.hasAxis ? unit(p.axis) : Math.hypot(...p.tipM) < 1e-6 ? [0, 0, -1] : unit(p.tipM);
+  return { tip, axis: unit(tiltTurn(d0, p.adjDeg[0], p.adjDeg[1])), lenM: p.hasAxis ? p.lenM : Math.max(0.05, Math.hypot(...p.tipM)) };
+}

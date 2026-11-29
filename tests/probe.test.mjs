@@ -1,5 +1,5 @@
 // Node test: probe hook geometry. Run: node tests/probe.test.mjs
-import { hookFrame, HOOK_LEN_M, shaftFromTouches } from '../js/probemath.js';
+import { hookFrame, HOOK_LEN_M, shaftFromTouches, tiltTurn, effective } from '../js/probemath.js';
 import { solvePivot } from '../js/calibmath.js';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -43,5 +43,16 @@ ok(!shaftFromTouches(near, near.map((x, i) => x + 0.02 * ax[i]), tip).ok, 'touch
 ok(!shaftFromTouches(near.map((x, i) => x + [0.05, 0, 0][i]), far.map((x, i) => x + [0.05, 0, 0][i]), tip).ok, 'touches 50 mm away from the tip are refused');
 const hf = hookFrame(tip, 0, HOOK_LEN_M, ax);
 ok(Math.abs(dot(hf.d, hf.h)) < 1e-9 && Math.abs(dot(hf.d, ax) - 1) < 1e-9, 'with a measured axis the hook stays square to it');
+
+// fine adjust
+const up = tiltTurn([0, 0, -1], 10, 0), right = tiltTurn([0, 0, -1], 0, 10);
+ok(up[1] > 0.17 && Math.abs(up[0]) < 1e-9, `tilt +10° lifts the shaft (y ${up[1].toFixed(3)})`);
+ok(right[0] > 0.17 && Math.abs(right[1]) < 1e-9, `turn +10° swings it right (x ${right[0].toFixed(3)})`);
+const P = { tipM: [0.01, -0.02, -0.2], hasAxis: true, axis: [0, 0, -1], lenM: 0.15, adjDeg: [3, -2], adjMM: [1, -0.5, 2] };
+const E = effective(P), ang = Math.acos(-E.axis[2]) * 180 / Math.PI;
+ok(Math.abs(E.tip[0] - 0.011) < 1e-12 && Math.abs(E.tip[2] + 0.198) < 1e-12, 'tip shift in mm is added to the calibrated tip');
+ok(Math.abs(ang - Math.hypot(3, 2)) < 0.05, `shaft turned ${ang.toFixed(2)}° by tilt 3° + turn −2°`);
+const G = effective({ ...P, hasAxis: false, adjDeg: [0, 0], adjMM: [0, 0, 0] });
+ok(Math.abs(G.lenM - Math.hypot(...P.tipM)) < 1e-12 && Math.abs(G.axis[2] + 0.997) < 0.01, 'no measured shaft: guess = grip point -> tip');
 
 console.log(fails ? `${fails} FAILED` : 'all pass'); process.exit(fails ? 1 : 0);

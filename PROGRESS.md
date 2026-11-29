@@ -1,6 +1,6 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v13.1 BUILT on branch ccr-db570e1b-bd0cvj** (probe shaft direction; v13.0 probe phase 1 is merged, PR #9).
+**Status (29 Nov 2026, end of session): v13.2 BUILT on branch ccr-db570e1b-bd0cvj** (probe calibrated like the scope + Adjust page; v13.0 is merged, PR #9). Next: Quest test, then probe phase 2.
 Pull request #6 (v11.0) is merged, so v11.0 is on GitHub Pages; v12.0 goes live when a new pull request with this
 branch is merged to main.
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
@@ -10,6 +10,32 @@ Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## PROBE HOOK — Phase 1c: probe calibrated exactly like the scope + fine adjust (v13.2, 29 Nov 2026)
+**Why:** the user wanted the same calibration as the scope (steps, angle, drift), with a way to adjust angle and drift.
+**Built** (`js/calibration.js` now serves both instruments; `js/pivotcap.js` REMOVED; `js/probe.js`, `js/probemath.js`,
+`js/menu.js`, `js/main.js`, `js/settings.js`, `js/shaftcal.js` changed)
+- **Probe tab = the Calib tab flow for the probe:** Step 1 Probe tip (hook tip in a dent, LEFT trigger, cone ~10 s,
+  RMS mm) → A → Step 2 Shaft direction (lay the shaft in a short tube or V-notch, LEFT trigger, ROLL the probe about its
+  shaft both ways ~10 s; result in degrees) → A → "Calibration saved" → A = Wander test (hook tip on a pencil dot, LEFT
+  trigger, tilt around it: "Probe tip moved at most x mm", aim < 2 mm). Buttons: Recalibrate, Wander test, Adjust….
+  Calibrator takes store/label/hand options: rod → settings.calib (RIGHT), probe → settings.probe (LEFT, or RIGHT when
+  swapped). "No tube: 2 touches" (scope tip, right trigger) is still there as the other way to do step 2.
+- **Adjust… page (fine adjust, like the scope's Manual sliders but on top of the calibration):** − / + for Tilt (up +),
+  Turn (right +) in 0.5° steps (shaft turns about the tip), Tip X / Y / Z in 0.5 mm steps (probe controller frame), Hook turn
+  15°. A LIVE drift line: hook tip on a dot, tilt wide (30°+): "Drift x mm · tilt y°" over the last 3 s (green < 2 mm).
+  Reset adjust, Back. settings.probe.adjDeg / adjMM; a new tip / shaft calibration zeroes them. probemath.effective().
+- Probe settings renamed to the scope's names (tipRmsMM, tipSamples, axisErrDeg, twistDeg, offAxisMM, use; + axisBy).
+  A v13.0 save keeps the tip but shows "0.00 mm RMS" until the next tip calibration.
+- Scope: the "Calibrate: SCOPE" button on the Probe tab is gone (the Calib tab is the same code).
+**Note:** a tip error shows as smaller drift: drift ≈ error × sin(tilt). 3 mm off at 20° tilt ≈ 1 mm drift. Tilt wide.
+**Tested (container):** probe.test.mjs (+ tilt/turn/shift maths) and probe.test.cjs (emulator: tip 0.5 mm RMS, roll
+shaft 0.00° error and drawn shaft on the real one, wander 1.1 mm, Adjust live drift, +6 mm tip → drift rises, tilt +4° →
+shaft 4.00°, panel +/−, reset, 2 touches 0.1°, hand swap, reload) pass; mr, check browser tests and calibmath pass.
+Real Quest: NOT yet tested.
+**On the Quest:** Probe tab → step 1 tip → A → step 2 roll in a tube / V-notch (or "No tube: 2 touches") → A → A wander
+test. If the drawn probe still looks off: Adjust… → tilt/turn until the shaft lies on the real one; tip X/Y/Z until the
+live drift is smallest (tilt 30°+); hook turn until the bent part matches.
 
 ## PROBE HOOK — Phase 1b: shaft direction (v13.1, 29 Nov 2026)
 **Why:** on the Quest the probe TIP was right but the drawn shaft did not line up with the real probe. Phase 1 only

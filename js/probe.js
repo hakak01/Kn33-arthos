@@ -1,9 +1,9 @@
 // The second instrument: an arthroscopic probe hook, tracked by the LEFT controller grip (the "probe hand";
 // settings.hands.swap exchanges the hands, see js/xr.js). Drawn at true scale: shaft 3 mm, hook leg 5 mm.
-// The hook tip comes from a pivot calibration (js/pivotcap.js), saved in settings.probe.
+// Calibrated with the same steps as the scope (js/calibration.js on settings.probe) + fine adjust (probemath.effective).
 import * as THREE from 'three';
 import { settings } from './settings.js';
-import { hookFrame, SHAFT_D_M, TIP_R_M } from './probemath.js';
+import { hookFrame, effective, SHAFT_D_M, TIP_R_M } from './probemath.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -28,14 +28,14 @@ export class Probe {
     m.quaternion.setFromUnitVectors(UP, v.normalize());
   }
 
-  /** Read settings.probe and move the meshes. Cheap: does nothing when the tip and hook did not change. */
+  /** Read settings.probe (calibration + fine adjust) and move the meshes. Cheap: nothing to do when nothing changed. */
   apply() {
-    const p = settings.probe, key = `${p.hasTip}|${p.tipM.join(',')}|${p.hookDeg}|${p.hasAxis}|${p.axis.join(',')}|${p.lenM}`;
+    const p = settings.probe, key = JSON.stringify([p.hasTip, p.tipM, p.hookDeg, p.hasAxis, p.axis, p.lenM, p.adjDeg, p.adjMM]);
     if (key === this.key) return;
     this.key = key;
-    const f = hookFrame(p.tipM, p.hookDeg, undefined, p.hasAxis ? p.axis : null);
-    // measured shaft: from the hook back along the real shaft to the clamp; guessed: from the grip point
-    const base = p.hasAxis ? f.corner.map((x, i) => x - p.lenM * f.d[i]) : [0, 0, 0];
+    const e = effective(p), f = hookFrame(e.tip, p.hookDeg, undefined, e.axis);
+    this.dir = new THREE.Vector3(...f.d);
+    const base = f.corner.map((x, i) => x - e.lenM * f.d[i]);   // shaft runs from the clamp end to the hook corner
     this.base.position.fromArray(base);
     this.seg(this.shaft, base, f.corner);
     this.seg(this.hook, f.corner, f.tip);
@@ -43,14 +43,32 @@ export class Probe {
     this.tip.material.color.setHex(p.hasTip ? 0x3fe07a : 0xff8a2a);   // green = calibrated, orange = guess
   }
 
-  /** Hook tip in the grip frame / in the room (metres). */
-  tipLocal(v = new THREE.Vector3()) { return v.fromArray(settings.probe.tipM); }
+  /** Hook tip in the grip frame / in the room (metres); shaft direction in the room (towards the tip). */
+  tipLocal(v = new THREE.Vector3()) { this.apply(); return v.copy(this.tip.position); }
   tipWorld(v = new THREE.Vector3()) { return this.tip.getWorldPosition(v); }
+  dirWorld(v = new THREE.Vector3()) { this.apply(); return v.copy(this.dir).applyQuaternion(this.group.getWorldQuaternion(new THREE.Quaternion())); }
+}
+
+/** Live drift (fine-adjust page): spread of the drawn tip over the last 3 s while you tilt around a dot. */
+export class LiveWander {
+  constructor() { this.s = []; }
+  reset() { this.s = []; }
+  add(tip, dir, t) { this.s.push({ tip: tip.clone(), dir: dir.clone(), t }); while (this.s.length && t - this.s[0].t > 3) this.s.shift(); }
+  stats() {
+    if (this.s.length < 10) return null;
+    const c = new THREE.Vector3();
+    for (const x of this.s) c.add(x.tip);
+    c.divideScalar(this.s.length);
+    let max = 0, tilt = 0;
+    for (const x of this.s) { max = Math.max(max, x.tip.distanceTo(c)); for (const y of [this.s[0], this.s[this.s.length - 1]]) tilt = Math.max(tilt, x.dir.angleTo(y.dir)); }
+    return { maxMM: max * 1000, tiltDeg: tilt * 180 / Math.PI };
+  }
 }
 
 /** One line for the debug box and the panel. */
 export function probeSummary() {
   const p = settings.probe;
   if (!p.hasTip) return 'Probe: not calibrated';
-  return `Probe: tip ${p.rmsMM.toFixed(2)} mm RMS · shaft ${p.hasAxis ? 'measured' : 'guessed'}${p.on ? '' : ' · OFF'}`;
+  const adj = p.adjDeg.some(x => x) || p.adjMM.some(x => x) ? ' · adjusted' : '';
+  return `Probe: tip ${p.tipRmsMM.toFixed(2)} mm RMS · shaft ${!p.hasAxis ? 'guessed' : p.axisBy === 'touches' ? 'by 2 touches' : `${p.axisErrDeg.toFixed(1)}°`}${adj}${p.on ? '' : ' · OFF'}`;
 }
