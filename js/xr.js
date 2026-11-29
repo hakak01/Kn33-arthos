@@ -34,6 +34,10 @@ export class XRSystem {
     this.onRightTrigger = null; // right trigger pressed (not while its laser is on a panel)
     this.onAButton = null;      // right A button pressed
     this.rPrev = { trig: false, a: false };
+    this.onLeftTrigger = null;  // left (probe hand) trigger pressed, laser not on a panel
+    this.lPrev = false;
+    this.swap = false;          // true: the roles are swapped (scope in the LEFT hand, probe in the RIGHT hand)
+    this.leftLaserAlways = true;// false: the left laser shows only while it points at a panel (the probe is in that hand)
     this.rightTriggerHeld = false;  // right trigger held down, laser not on a panel
     this.rightStickX = 0;       // right thumbstick left/right, -1..1 (light post)
     this.onLeftSqueeze = null;  // (down: boolean, state) => {}  left grip button pressed / released
@@ -56,15 +60,14 @@ export class XRSystem {
       scene.add(ctrl, grip, s.dot);
       ctrl.addEventListener('connected', e => {
         s.source = e.data;
-        s.hand = e.data.handedness; // 'left' or 'right'
-        this[s.hand] = s;
+        this.remap();
         if (this.onConnect) this.onConnect(s);
       });
       ctrl.addEventListener('disconnected', () => {
         this.leave(s);
-        if (this[s.hand] === s) this[s.hand] = null;
         if (this.onDisconnect) this.onDisconnect(s);
-        s.source = null; s.hand = '';
+        s.source = null;
+        this.remap();
       });
       ctrl.addEventListener('selectstart', () => { if (s.hit) s.hit.panel.pointerDown(i, s.hit.uv); });
       ctrl.addEventListener('selectend', () => { if (s.panel) s.panel.pointerUp(i); });
@@ -73,6 +76,24 @@ export class XRSystem {
       return s;
     });
   }
+
+  /**
+   * Give every connected controller its ROLE. 'right' = the scope hand, 'left' = the probe / pointer hand.
+   * Normally the role is the real hand; with swap the two are exchanged. Call after changing `swap`.
+   */
+  remap() {
+    this.left = this.right = null;
+    for (const s of this.controllers) {
+      s.hand = '';
+      if (!s.source) continue;
+      const h = s.source.handedness;   // the real hand
+      s.hand = h !== 'left' && h !== 'right' ? h : this.swap ? (h === 'left' ? 'right' : 'left') : h;
+      if (s.hand === 'left' || s.hand === 'right') this[s.hand] = s;
+    }
+    this.rPrev = { trig: false, a: false }; this.lPrev = false; this.xPressed = false;
+  }
+
+  setSwap(on) { if (this.swap !== !!on) { this.swap = !!on; this.remap(); } }
 
   /** Start passthrough MR. Must be called from a button press. */
   async enter() {
@@ -142,7 +163,12 @@ export class XRSystem {
         s.ray.scale.z = 1.5;
       }
       // the right hand holds the rod: show its laser only while it points at a panel
-      s.ray.visible = s.hand === 'left' || !!h;
+      s.ray.visible = (s.hand === 'left' && this.leftLaserAlways) || !!h;
+      if (s.hand === 'left') {   // probe hand trigger (not while its laser is on a panel)
+        const t = !!(gp && gp.buttons[0] && gp.buttons[0].pressed);
+        if (t && !this.lPrev && !h && this.onLeftTrigger) this.onLeftTrigger();
+        this.lPrev = t;
+      }
       if (s.hand === 'right') {
         this.rightButtons(gp, !!h);
         this.rightStickX = gp && gp.axes.length > 2 ? gp.axes[2] || 0 : 0;

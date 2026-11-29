@@ -16,6 +16,8 @@ import { XRSystem, arSupported } from './xr.js';
 import { Rod, ROD_PARAMS, setRodParam } from './rod.js';
 import { Debug, mm } from './debug.js';
 import { Calibrator, calibSummary } from './calibration.js';
+import { Probe, probeSummary } from './probe.js';
+import { PivotCapture } from './pivotcap.js';
 import { PoseFilter } from './oneeuro.js';
 import { makeMenu, fmtParam } from './menu.js';
 import { Landmarks, parseNotes, DOT_IDS } from './landmarks.js';
@@ -27,7 +29,7 @@ import { Tour } from './tour.js';
 import { Speed } from './perf.js';
 import { Checker, checkSummary } from './check.js';
 
-const APP_VERSION = 'v12.0 · step 8 accuracy check';
+const APP_VERSION = 'v13.0 · probe hook phase 1';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -98,6 +100,13 @@ rodMount.add(rod.group);
 scene.add(rodMount);
 const poseFilter = new PoseFilter();
 
+// second instrument: probe hook on a mount that follows the LEFT (probe hand) grip. Phase 1: raw pose, no filter yet.
+const probe = new Probe();
+const probeMount = new THREE.Group();
+probeMount.visible = false;
+probeMount.add(probe.group);
+scene.add(probeMount);
+
 // the arthroscope: camera + light at the rod tip, picture on the OR monitor
 const scope = new Scope({ renderer, scene, rod });
 const parts = new Parts();   // inside parts from the second scan (loaded after the knee)
@@ -126,6 +135,8 @@ function kneeQ() {
 }
 
 const xr = new XRSystem(renderer, scene, () => (panel ? [panel] : []));
+xr.swap = !!S.settings.hands.swap;
+xr.leftLaserAlways = !S.settings.probe.on;
 xr.onXButton = () => placeInFront(panel.mesh, 0.55, 0.28, 0.12);
 
 const calib = new Calibrator({
@@ -156,6 +167,14 @@ const check = new Checker({
   onChange: () => { panelDirty = true; },
 });
 
+// pivot capture for the probe hook (or the scope tip): panel tab Probe. The trigger of the hand being calibrated starts / stops it.
+const pivot = new PivotCapture({
+  rawGrip: t => { const c = t === 'probe' ? xr.left : xr.right; return c && c.grip.visible ? c.grip : null; },
+  haptic: (t, k, ms) => xr.pulse(t === 'probe' ? 'left' : 'right', k, ms),
+  onChange: () => { panelDirty = true; },
+});
+xr.onLeftTrigger = () => { if (menu.tab() === 'probe' && pivot.target === 'probe' && !calib.isRecording() && !reg.isBusy()) pivot.trigger(); };
+
 // right trigger and A go to the Register tab when it is open (or busy), else to the calibration.
 // On the Scope, Parts and Optics tabs they do nothing (so a trigger press while scoping does not start a calibration).
 const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isBusy());
@@ -164,11 +183,13 @@ const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isB
 const scopeQuiet = () => ['scope', 'parts', 'men', 'optics', 'tour'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
 const checkTab = () => menu.tab() === 'check' && !calib.isRecording() && !reg.isBusy();
 xr.onRightTrigger = () => {
+  if (menu.tab() === 'probe') { if (pivot.target === 'scope' && !calib.isRecording() && !reg.isBusy()) pivot.trigger(); return; }
   if (checkTab()) { check.trigger(); return; }
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.trigger(); panelDirty = true; return; }
   if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); }
 };
 xr.onAButton = () => {
+  if (menu.tab() === 'probe') return;
   if (checkTab()) { check.next(); return; }
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.skip(); panelDirty = true; return; }
   if (menu.tab() === 'men' && scopeQuiet()) { men.next(); panelDirty = true; return; }
@@ -205,6 +226,16 @@ function updateRodMount(dt) {
     rodMount.position.copy(g.position);
     rodMount.quaternion.copy(g.quaternion);
   }
+}
+
+/** Move the probe mount to the left (probe hand) grip. Call every frame in MR. */
+function updateProbeMount() {
+  const g = xr.left && xr.left.grip;
+  probeMount.visible = !!(S.settings.probe.on && g && g.visible);
+  if (!probeMount.visible) return;
+  probeMount.position.copy(g.position);
+  probeMount.quaternion.copy(g.quaternion);
+  probe.apply();
 }
 
 /** Put an object in front of the headset (metres: forward, to the left, down), upright and facing me. */
@@ -259,7 +290,7 @@ function monitorText() {
 // left grip button with the left laser on the monitor: grab it; let go: save
 xr.onLeftSqueeze = (down, s) => {
   if (!down) { if (grab) { grab = null; saveMonitor(); } return; }
-  if (!monitor.visible) return;
+  if (!monitor.visible || S.settings.probe.on) return;   // the probe hand squeezes the grip while holding: no accidental grab
   xr.raycaster.setFromXRController(s.ctrl);
   if (!xr.raycaster.intersectObjects(scope.grabMeshes, false).length) return;
   s.ctrl.updateMatrixWorld();
@@ -288,7 +319,7 @@ function updateScopeInfo() {
 // ---------- headset panel (5 tabs, js/menu.js) ----------
 let panelDirty = false;
 const menu = makeMenu({
-  calib, reg, debug, check,
+  calib, reg, debug, check, pivot,
   exit: () => xr.exit(),
   resetRod: () => resetRod(),
   toggleKnee: () => toggleKneeMR(),
@@ -384,6 +415,9 @@ $('fileImport').onchange = async e => {
 
 window.addEventListener('pagehide', () => S.save());   // a change just before closing the page is not lost
 S.onChange(() => {
+  xr.setSwap(S.settings.hands.swap);
+  xr.leftLaserAlways = !S.settings.probe.on;   // probe in the left hand: its laser shows only on a panel
+  probe.apply();
   rod.apply();
   scope.applySettings();
   if (parts.manifest) { parts.apply(); scope.usePlain(); refreshPartsInfo(); }
@@ -479,6 +513,8 @@ renderer.xr.addEventListener('sessionend', () => {
   monitor.visible = false;
   grab = null;
   rodMount.visible = false;
+  probeMount.visible = false;
+  if (pivot.isRecording()) pivot.stop();
   if (calib.isRecording()) calib.stop();
   reg.sessionEnd();
   check.reset();
@@ -514,6 +550,7 @@ function refreshDebug() {
   debug.set('rod', rod.mode === 'manual' ? `Rod ${Math.round(S.settings.rod.lengthM * 1000)} mm (sliders, ${rodSource})`
     : `Rod: tip ${Math.round(rod.leverM * 1000)} mm from grip (${rod.mode})`);
   debug.set('cal', calibSummary());
+  debug.set('probe', probeSummary());
   debug.set('reg', regSummary(inMR ? reg.statusText() : ''));
   const f = S.settings.filter;
   const sc = S.settings.scope;
@@ -583,6 +620,8 @@ async function start() {
     if (renderer.xr.isPresenting) {
       xr.update();                    // buttons, laser (the grips were updated by three.js just before)
       updateRodMount(dt);
+      updateProbeMount();
+      pivot.update(time / 1000);      // records the raw grip while a probe / scope pivot capture runs
       if (scope.turnPost(xr.rightStickX, dt)) S.changed(); // right thumbstick X = light post (saved when let go)
       calib.update(time / 1000);      // records the raw grip while a calibration step runs
       reg.update(time / 1000, renderer.xr.getFrame(), renderer.xr.getReferenceSpace()); // dots, surface, anchor
@@ -603,7 +642,7 @@ async function start() {
       tour.update(dt);                // tour: is the current stop centred? hits, path (Phase 6)
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register / Menisci tab
       // (other tabs: 4 times a second with the debug lines; the panel skips the redraw when nothing changed)
-      if ((calib.isRecording() || check.isBusy() || ['reg', 'men', 'check'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || pivot.isRecording() || check.isBusy() || ['reg', 'men', 'check'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -621,6 +660,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, pivot, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };
