@@ -11,7 +11,7 @@ export class Probe {
   constructor() {
     this.group = new THREE.Group();      // goes on the probe mount (follows the left grip)
     this.key = '';
-    const grey = new THREE.MeshBasicMaterial({ color: 0xc9d1d6 });
+    const grey = this.grey = new THREE.MeshBasicMaterial({ color: 0xc9d1d6 });
     const cyl = r => { const g = new THREE.CylinderGeometry(r, r, 1, 12, 1); return new THREE.Mesh(g, grey); };
     this.shaft = cyl(SHAFT_D_M / 2);     // unit-length cylinders, placed by seg()
     this.hook = cyl(SHAFT_D_M / 2);
@@ -42,6 +42,9 @@ export class Probe {
     this.tip.position.fromArray(f.tip);
     this.tip.material.color.setHex(p.hasTip ? 0x3fe07a : 0xff8a2a);   // green = calibrated, orange = guess
   }
+
+  /** Tracking lost (js/track.js): the frozen probe is drawn red. */
+  setLost(on) { this.grey.color.setHex(on ? 0xff4040 : 0xc9d1d6); }
 
   /** Hook tip in the grip frame / in the room (metres); shaft direction in the room (towards the tip). */
   tipLocal(v = new THREE.Vector3()) { this.apply(); return v.copy(this.tip.position); }

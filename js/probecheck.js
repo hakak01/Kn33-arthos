@@ -184,7 +184,7 @@ export class ProbeChecker {
     if (t < TRIM_S + HOLD_S) return;
     this.phase = 'ready';
     const who = this.who, i = this.cur, S = this.samples;
-    if (S.length < 5) { this.say('Controller not seen. Try again.', COLORS.bad); this.onChange(); return; }
+    if (S.length < 5) { this.say('Controller not seen (tracking lost?). Try again.', COLORS.bad); this.onChange(); return; }
     const c = S.reduce((a, x) => a.add(x.tip), new THREE.Vector3()).divideScalar(S.length);
     const moveMM = Math.max(...S.map(x => x.tip.distanceTo(c))) * 1000;
     if (moveMM > STILL_MM) { this.say(`The tip moved ${f1(moveMM)} mm. Hold still and press again.`, COLORS.bad); this.haptic(who, 1, 300); this.onChange(); return; }
@@ -215,7 +215,7 @@ export class ProbeChecker {
   liveText() {
     if (this.ready()) return '';
     const s = this.probePose(), M = this.toScan();
-    if (!s) return 'Probe not seen.';
+    if (!s) return 'Probe not seen / tracking lost.';
     const p = s.tip.clone().applyMatrix4(M).toArray(), gap = this.hardDist(...p) * 1000;
     let t = `Probe tip to surface ${gap < 50 ? `${sg(gap)} mm` : 'far'}`;
     if (this.step === 'touch' && this.cur >= 0) {

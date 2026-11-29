@@ -71,6 +71,9 @@ export class Rod {
     this.leverM = this.tipLocal().length();
   }
 
+  /** Tracking lost (js/track.js): the frozen rod is drawn red. */
+  setLost(on) { this.shaft.material.color.setHex(on ? 0xff4040 : 0x35e0ff); }
+
   /** Rod tip in the grip frame (metres). */
   tipLocal(v = new THREE.Vector3()) {
     return v.set(0, 0, -this.shaft.scale.z).applyQuaternion(this.aim.quaternion).add(this.aim.position);

@@ -30,6 +30,11 @@ export function defaults() {
     },
     // One Euro smoothing of the right controller pose
     filter: { on: true, minCutoffHz: 1.5, beta: 20 },
+    // probe phase 3: One Euro smoothing of the probe-hand controller (same settings as the scope's, own values)
+    probeFilter: { on: true, minCutoffHz: 1.5, beta: 20 },
+    // probe phase 3: tracking guard (js/trackguard.js). guard = freeze an instrument + warn when its controller is lost
+    // (not seen, position only guessed, glitch jump, frozen position); instr = which instrument the Smooth tab sliders change
+    track: { guard: true, instr: 'scope' },
     // session 3: the 7 pencil dots marked on the scan (scan file's own frame, metres)
     landmarks: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(i => [`l${i}`, { set: false, p: [0, 0, 0] }])),
     // session 3: registration = where the scan sits in the room (room = R·p + t, MR 'local-floor' frame)

@@ -1,7 +1,9 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v14.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 2: 3-landmark check on the
-atlas knee; v13.0 is merged, PR #9). Next: Quest test of v13.2 + v14.0, then probe phase 3 (1€ filter + tracking-loss freeze).
+**Status (29 Nov 2026, end of session): v15.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 3: probe smoothing +
+tracking-loss freeze for both instruments). Pull request #11 (v13.1–v14.0) is MERGED, so v14.0 is on GitHub Pages;
+v15.0 goes live when a new pull request with this branch is merged to main.
+Next: Quest test of v13.2 + v14.0 + v15.0, then probe phase 4 (collision with the atlas bones, haptics, scuff count).
 Pull request #6 (v11.0) is merged, so v11.0 is on GitHub Pages; v12.0 goes live when a new pull request with this
 branch is merged to main.
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
@@ -11,6 +13,56 @@ Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## PROBE HOOK — Phase 3 of 6: smoothing + freeze on tracking loss: BUILT (v15.0, 29 Nov 2026)
+**Why:** the probe hung on the RAW left grip (shaky), and when a controller loses tracking (out of the headset cameras'
+view, hidden by the other hand, a glitch) the instrument used to vanish or jump through the knee.
+**Built** (`js/trackguard.js`, `js/track.js`, `tests/track.test.mjs`, `tests/track.test.cjs` new; `js/main.js`,
+`js/menu.js`, `js/settings.js`, `js/rod.js`, `js/probe.js`, `js/scope.js`, `js/probecheck.js` changed)
+- **Probe smoothing:** its own One Euro filter (same maths as the scope's), default ON, 1.5 Hz, beta 20
+  (`settings.probeFilter`). Emulator: drawn tip shake 0.4 mm vs raw 0.95 mm with 1 mm tracking noise.
+- **Smooth tab:** "Sliders for: SCOPE / PROBE" picks which instrument the Smoothing button and the two sliders change.
+- **Tracking guard (both instruments, default ON, button "Tracking guard" on the Smooth tab).** A frame is "bad" when:
+  1. the controller is not seen at all;
+  2. the browser says its position is only guessed (`XRPose.emulatedPosition`). Used only after that controller has once
+     reported a real position, because some browsers/emulators mark every pose as guessed (the IWER emulator does);
+  3. a glitch jump: the tip moved > 25 mm in one frame AND faster than 3 m/s (a real hand at 1.5 m/s is not flagged);
+  4. a frozen position: the grip point moved < 0.2 mm in 0.3 s while the controller turned > 3° (only the gyro works).
+- **What you see when it is bad:** the instrument STOPS where it was last seen and turns RED, that controller gives one
+  firm buzz, the OR monitor shows "Scope tracking lost" (big, picture dimmed) or "PROBE TRACKING LOST" (bottom-left corner),
+  the Smooth tab line says e.g. "Probe LOST (jumped)". When tracking is good again for 0.4 s, it jumps to the real place
+  (no slide through the knee) with a light buzz. Not seen for 5 s (controller put down): the frozen instrument hides.
+- **No bad data:** calibration, registration, accuracy check, probe shaft touches and the probe landmark check now read the
+  raw grip only while the guard trusts it (lost frames are skipped). The landmark check now uses the RAW probe pose
+  (not the smoothed one). The meniscus trace and tour ignore a frozen scope.
+- Debug lines: "Smoothing scope … · probe …" and "Tracking: scope ok · probe ok · lost n× / n×".
+
+**Tested (container):** `node tests/track.test.mjs` (slow and fast real hands not flagged; not seen / guessed / jump /
+frozen position flagged; 0.4 s recovery; a browser that marks every pose guessed is ignored; a loss while coming back is
+counted once) and `tests/track.test.cjs` (emulator: smoothing ON/OFF, 0.2 s glitch 500 mm away = frozen in place
+(0.1 mm), red, buzz, monitor warning, raw pose refused, back + light buzz; guessed position; frozen position while
+turning; the scope the same (big monitor text, raw tip refused); guard OFF; Smooth tab buttons; reload): all pass.
+Older tests all pass: browser mr, reg, check, scope, probe, probecheck, tour, atlas, soft, optics, parts; Node calibmath,
+regmath, probe, check, tour, sdf, look, atlas, parts, soft. Test changes: probe/probecheck switch the probe smoothing off
+(they test calibration); reg's "tip slips" path now slides back and forth (its old 39 mm one-frame jump back is a
+tracking glitch now); scope switches the probe OFF before grabbing the monitor with the left grip (that test had been
+failing since v13.0). check and parts each failed once while two browser tests ran at the same time, and passed alone.
+Real Quest 3: NOT yet tested.
+
+**What to do on the Quest (short)**
+1. Open the Smooth tab. "Sliders for: PROBE": is the drawn probe steadier? If it lags when you move fast, raise "Speed
+   response"; if it still shakes when still, lower "Steady".
+2. Hold the probe so the other hand hides it from the headset (or put it behind your back): does it stop, turn red, buzz,
+   and the monitor say "PROBE TRACKING LOST"? Bring it back: does it follow again after about half a second?
+3. Same with the scope: hide the scope controller → "Scope tracking lost" on the monitor.
+4. Tell me: did it ever freeze when tracking was actually fine (false alarm)? Did the Smooth tab line ever say "guessed"
+   or "position frozen"? If false alarms happen, switch "Tracking guard" OFF and tell me what you were doing.
+
+**Open problems / notes**
+- The Quest Browser's real behaviour on tracking loss (null pose, guessed position, or a held position) is not known yet:
+  the four checks cover all three. The thresholds (25 mm / 3 m/s, 0.2 mm / 3°, 0.4 s) are first guesses.
+- The "frozen position" test watches the GRIP point; if the Quest holds another point of the controller still, only the
+  other checks will catch it.
 
 ## PROBE HOOK — Phase 2 of 6: 3-landmark check on the atlas knee: BUILT (v14.0, 29 Nov 2026)
 **Why:** to check that the drawn probe tip lies where the real hook tip touches the real Sawbones ("what I see = what I

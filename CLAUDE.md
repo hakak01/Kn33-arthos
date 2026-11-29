@@ -49,8 +49,12 @@ in 3 directions), yellow ball (room on top + scope layer), probe-hand trigger = 
 touch, A = start/result; gap = scope.hardDist at the tip, spot distance; probemath gradeMarks (PASS |gap| ≤ 2, spot ≤ 5 mm;
 cause probe/registration/both/spot/unknown) + tipShift (eigen solve of (Rᵀn)·d = gap, -> adjMM "Apply tip shift");
 results in settings.check.results kind 'probeMarks' (checkSummary).
-Next: 3 1€ filter + tracking-loss freeze, 4 collision/haptics/scuff count, 5 hook in scope view + meniscus dents,
-6 triangulation metrics. Shaver later.
+Phase 3 BUILT v15.0: js/trackguard.js TrackGuard (plain; states ok/lost/recover; not seen, emulatedPosition after a real
+one, jump > 25 mm & > 3 m/s, frozen position) + js/track.js InstrumentTrack (One Euro + guard, mount frozen/red, change
+'lost'/'back' -> buzz) for BOTH instruments (main.js rodTrack/probeTrack, trustedGrip(role) feeds every rawGrip);
+settings.probeFilter, settings.track { guard, instr }; Smooth tab "Sliders for: SCOPE/PROBE", "Tracking guard", state line.
+Tests: tests/track.test.mjs, tests/track.test.cjs (patches XRFrame.getPose: IWER marks every pose emulated).
+Next: 4 collision/haptics/scuff count, 5 hook in scope view + meniscus dents, 6 triangulation metrics. Shaver later.
 "left"/"right" in code are ROLES: xr.left = probe/pointer hand, xr.right = scope hand (settings.hands.swap exchanges them).
 js/probe.js (model, settings.probe), js/probemath.js (hook geometry, effective), tab "Probe" (11 tabs). Tests: tests/probe.test.mjs, tests/probe.test.cjs.
 

@@ -29,7 +29,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 
   await page.goto(PAGE);
   await page.waitForFunction(() => window.__app && __app.settings, null, { timeout: 60000 });
-  await page.evaluate(() => { __app.settings.scope.on = false; __app.settings.perf.auto = false; __app.settings.filter.on = false; __app.S.changed(); });
+  await page.evaluate(() => { __app.settings.scope.on = false; __app.settings.perf.auto = false; __app.settings.filter.on = false; __app.settings.probeFilter.on = false; __app.S.changed(); });
   await page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 60000 });
   await page.click('#btnEnter');
   await page.waitForFunction(() => __app.renderer.xr.isPresenting, null, { timeout: 20000 });

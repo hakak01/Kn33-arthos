@@ -173,7 +173,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   // moving during the hold is refused
   await page.evaluate(() => { window.__target = window.__room(__app.settings.landmarks.l1.p); });
   await atTarget();
-  await page.evaluate(() => { const a = window.__target.clone(); window.__path = Array.from({ length: 200 }, (_, k) => a.clone().add(new __app.THREE.Vector3(0.001 * (k % 40), 0, 0))); });
+  await page.evaluate(() => { const a = window.__target.clone(); window.__path = Array.from({ length: 200 }, (_, k) => a.clone().add(new __app.THREE.Vector3(0.001 * (k % 80 < 40 ? k % 80 : 80 - k % 80), 0, 0))); });   // slides back and forth (a jump would be a tracking glitch)
   await press('trigger');                     // pressed while the tip slips (1 mm per frame, back and forth)
   await page.waitForFunction(() => __app.reg.phase === 'ready', null, { timeout: 10000 });
   await page.evaluate(() => { window.__path = null; });
