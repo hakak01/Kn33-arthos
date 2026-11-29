@@ -32,14 +32,15 @@ Done: 1 skeleton + rod; 2 rod calibration; 3 landmarks + registration; 4 scope v
 - Phase 1 stop rule (joint SDF, closed bones, point refine, envelope, debug overlay): BUILT v6.0.
 - Phase 2 atlas knee (Open Knee(s) oks001) warped onto the Sawbones; meniscus trace: BUILT v7.0.
 - Phase 3 soft tissue that bends (synovium + pouch + fat pad, medial plica, lig. mucosum, fronds; red-out): BUILT v8.0.
-- Phase 4 scope optics. Phase 5 desktop tune page + user screenshots (/reference-private, never committed).
+- Phase 4 scope optics (wet looks, tip light fall-off, auto-exposure, haze, particles/bubbles, lens, fringe, noise): BUILT v9.0.
+- Phase 5 desktop tune page + user screenshots (/reference-private, never committed).
 - Phase 6 72 fps + timed 9-landmark diagnostic tour. Then step 8 accuracy check.
 KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the real Sawbones / silicone menisci).
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
 - js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
-- js/menu.js: headset panel layout, 7 tabs (Calibrate, Register, Scope, Parts, Menisci, Smooth, Manual).
+- js/menu.js: headset panel layout, 8 tabs (Calibrate, Register, Scope, Parts, Menisci, Optics, Smooth, Manual).
 - js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor;
   near 0.5 mm, far 150 mm. Stop rule (updateTip): lens pulled back along the shaft to 0.5 mm outside bone/menisci
   (smoothed), joint envelope (soft push), "outside the joint"; debug overlay on the monitor.
@@ -75,6 +76,16 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
   tissueAt() -> red-out (pink) / fat haze (yellow) on the monitor. Scope.updateTip saves lensScan/dirScan for it.
   settings.soft { on, pushMM, springS, sway }; Parts tab: "Soft tissue" + "Scope pushes tissue N mm".
   Soft parts never stop the lens; ATLAS view hides the scanned capsule + fat pad (parts.replaced()).
+- Phase 4: js/optics.js: scopeLook(material, kind) patches Standard/Physical materials (onBeforeCompile; js/soft.js passes
+  its own patch as `before`): tip-light fall-off (inverse square, 1 at 20 mm, replaces three's clamped one, spot lights only),
+  saline haze + highlight roll-off (only while OPT_U.uScope = 1, set around the scope render), shader tissue detail per kind
+  (cartilage, bone, meniscus circumferential fibres via manifest frame c/u, ligament fibres along its main axis + vessels,
+  soft villi/lobules; bump by screen derivatives). wetMaterial() = MeshPhysicalMaterial clear coat. Saline = GPU particles
+  (wrap around the camera) + JS bubbles (real clock, rise room-up, only where scope.isSaline). Meter = 32×32 GPU shrink +
+  readRenderTargetPixelsAsync (then UNBIND PIXEL_PACK_BUFFER: three leaves it bound and other reads fail) -> scope.gain.
+  js/scope.js: light = LIGHT_BASE × gain (auto) or × Light %; monitor shader: lensUV (distortK/lensTheta, 50 % = equidistant),
+  colour fringe, sensor noise ∝ √gain; snapshot(n) = the round monitor picture (tests, Phase 5 tune page).
+  settings.optics { autoExp, wet, distortPct, hazePct, saline, camera, res }; panel tab "Optics".
 
 ## Testing
 - Container cannot reach jsDelivr: serve three + three-mesh-bvh from `npm pack` folders (`<dir>/pkgs/<name>-<version>/package`)
@@ -87,6 +98,8 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
   stop rule on the atlas, meniscus trace, reload). Draco decoder comes from the three npm pack (examples/jsm/libs/draco).
   Phase 3: `node tests/soft.test.mjs` (surface nets, built files), `tests/soft.test.cjs <dir> <url>` (fat pad on entry,
   push clearance, spring back, red-out, settings; writes soft-*.png scope pictures into <dir>).
+  Phase 4: `tests/optics.test.cjs <dir> <url>` (materials, lens maths, fall-off 6 vs 12 mm, auto-exposure, haze, bubbles,
+  switches, reload; writes optics-*.png = monitor pictures, look at them).
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).

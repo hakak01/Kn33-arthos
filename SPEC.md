@@ -69,7 +69,7 @@ fitted where the Sawbones bone is). Menisci ride on the tibia but only its smoot
 then rigid ICP onto the scanned silicone menisci + polar rim warp (`js/menwarp.js`, changes ≤ 3 mm: the scan has loose
 sheets). ACL/PCL = lofted bands between the warped atlas footprints (ellipse per footprint, waist, rounder middle,
 spiral fibre grooves, twist 90° / -60°, path bent ≥ 1.5 mm clear of bone, ends sunk into bone). Output
-`models/atlas/atlas.glb` (Draco, NO textures yet: colours only; KTX2 waits for Phase 4/5 looks), `manifest.json`
+`models/atlas/atlas.glb` (Draco, NO textures: colours only; Phase 4 draws tissue detail in shaders instead), `manifest.json`
 (fit numbers, meniscus frames + profiles), `joint_sdf.bin` (fields bones = femur + tibia + cartilages (union = min of
 signed distances), patella, meniscus_m, meniscus_l: all closed solids). App: Parts tab "Scope view: ATLAS / colours /
 PHOTO" (ATLAS default; scanned bones/menisci/ACL/PCL hidden, scanned tendon/MCL/LCL/capsule/fat pad/fibula kept);
@@ -116,6 +116,30 @@ capsule + fat pad.
 - Saline: faint warm haze by depth, a few floating particles, occasional small rising bubbles.
 - Mild vignette, slight colour fringe, light sensor noise; smooth tracking shake (One-Euro filter).
 - Scope view 1024×1024 (lower if fps drops).
+
+**As built (v9.0):** `js/optics.js` + `js/scope.js`, no new files in /models (all detail is drawn in shaders).
+LIGHT: only the SpotLight at the lens (no fill). Scope materials replace three's distance fall-off (clamped below 100 mm)
+with D0²/max(d², 2 mm²), D0 = 20 mm (inverse square). Intensity LIGHT_BASE 0.6 × gain. AUTO-EXPOSURE: the scope texture
+is shrunk to 32×32 (4×4 taps per cell, √luminance), read back without stalling (readRenderTargetPixelsAsync; the
+PIXEL_PACK_BUFFER is unbound right after, three leaves it bound); metric = max(centre-weighted mean (Gaussian e^(-2r²)
+inside the lens circle), 0.5 × share of cells above 0.6); log-gain steps toward target 0.16 × Light % (τ 0.25 s), gain
+0.01–30. Auto off: Light % sets the light. MATERIALS: `scopeLook(mat, kind, ownUniforms, before)`: fall-off; saline haze
+(× mix(1, e^(-d/60 mm), haze) + warm veil 0.05 × light × haze × (1 − e^(-d/10 mm))) and a highlight knee (above 0.6:
+0.6 + 0.4(1 − e^(-(x−0.6)/0.4))) only while OPT_U.uScope = 1; detail from the object-space position (value noise):
+cartilage (#f4f3ee, faint blue/ivory patches, gentle waves, faint fibrillation), bone (ivory, faint pits), meniscus
+(#f7f6f1, rings around the manifest frame centre c / axis u = circumferential fibres), ligament (#f1e3dc, fibres along the
+PCA main axis, sheath vessels from the shared vessel texture in patches), soft (villi bumps with redder tips on synovium,
+lobule bumps on fat pad). Bump: Mikkelsen screen-derivative bump; clear coat normal 60 % bumped. Atlas + soft =
+MeshPhysicalMaterial, clear coat 1 (bone 0.6), clear coat roughness 0.07–0.2 ("Wet look" off = clear coat 0). Scanned
+parts and the plain knee: fall-off + haze only. SALINE: 90 particles (0.04–0.2 mm, drift ≤ 1 mm/s) in a 30 mm box that
+wraps around the lens (room-fixed), additive, lit by 1/d², out of focus < 4 mm; bubbles: a group of 1–4 every 3–10 s,
+8–20 mm ahead, radius 0.15–0.6 mm, rise 15–40 mm/s (room up) with a wobble, 1.5–3 s, only where the lens SDF + soft
+cavity say joint fluid. MONITOR: lens mapping θ(r): distortion 0 % = rectilinear (tan), 50 % = equidistant (default,
+as v4), 100 % = strong barrel (sin, kθmax = 0.8·π/2); colour fringe (R at r(1+0.008r²), B at r(1−0.008r²)); sensor
+noise per 540-line pixel, every frame, 0.02·√gain·(0.15 + √col); vignette and notch as before. Picture 1024/768/512 px.
+Smooth tracking: the One Euro filter on the right grip (Smooth tab) already does it. `scope.snapshot(n)` returns the
+round monitor picture. Panel tab "Optics": Auto-exposure, Wet look, Particles + bubbles, Fringe + noise, Picture px,
+Reset optics, live "Exposure ×g", sliders FOV / distortion / haze / Light. settings.optics.
 
 ### Phase 5 — Match the real look
 Desktop tune page (mouse-driven scope, no headset): sliders for colours, shine, fall-off, haze, FOV, distortion;

@@ -53,7 +53,7 @@ export function defaults() {
       lensAway: true,                 // true: the lens looks away from the light post (post up = looking down)
       postDeg: 0,                     // light post, clockwise seen from behind the scope, 0 = up (12 o'clock)
       fovDeg: 100,                    // lens field of view (whole circle)
-      lightPct: 100,                  // tip light brightness
+      lightPct: 100,                  // tip light brightness (with auto-exposure: the picture brightness it aims for)
       // Phase 1 stop rule (js/sdf.js): the lens stays 0.5 mm outside bone; the view stays inside the joint
       menisciStop: true,              // the menisci (real silicone) also stop the lens
       envelopeMM: 15,                 // joint envelope: the lens stays within this distance of bone
@@ -82,6 +82,16 @@ export function defaults() {
       pushMM: 3,                      // the scope pushes tissue this far from its centre line (≈ sheath radius + a little)
       springS: 0.6,                   // spring back: the push where the scope was fades with this time constant (s)
       sway: true,                     // fronds and the plica edge float a little in the saline
+    },
+    // Phase 4: scope optics (js/optics.js, js/scope.js)
+    optics: {
+      autoExp: true,                  // auto-exposure: the camera keeps the picture equally bright (Light % = target)
+      wet: true,                      // wet tissue: clear coat with tight highlights from the tip light
+      distortPct: 50,                 // lens distortion: 0 = none, 50 = equidistant fisheye, 100 = strong barrel
+      hazePct: 40,                    // saline haze (light lost with depth + faint warm veil)
+      saline: true,                   // floating particles + now and then small rising bubbles
+      camera: true,                   // camera effects: slight colour fringe at the edge + light sensor noise
+      res: 1024,                      // scope picture size (pixels per side): 1024, 768 or 512 (lower = faster)
     },
   };
 }

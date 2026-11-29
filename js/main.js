@@ -21,7 +21,7 @@ import { Scope, postClock } from './scope.js';
 import { Parts } from './parts.js';
 import { MeniscusTrace } from './meniscus.js';
 
-const APP_VERSION = 'v8.0 · Phase 3 soft tissue';
+const APP_VERSION = 'v9.0 · Phase 4 scope optics';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -137,10 +137,10 @@ const reg = new Registrar({
 });
 
 // right trigger and A go to the Register tab when it is open (or busy), else to the calibration.
-// On the Scope and Parts tabs they do nothing (so a trigger press while scoping does not start a calibration).
+// On the Scope, Parts and Optics tabs they do nothing (so a trigger press while scoping does not start a calibration).
 const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isBusy());
 // On the Menisci tab the trigger is HELD to trace (frame loop) and A picks the next rim.
-const scopeQuiet = () => ['scope', 'parts', 'men'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
+const scopeQuiet = () => ['scope', 'parts', 'men', 'optics'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
 xr.onRightTrigger = () => { if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); } };
 xr.onAButton = () => {
   if (menu.tab() === 'men' && scopeQuiet()) { men.next(); panelDirty = true; return; }
@@ -269,6 +269,7 @@ const menu = makeMenu({
   monitorHere: () => monitorHere(),
   monitorText: () => monitorText(),
   parts, kneeQ, men,
+  opticsText: () => `Exposure ×${scope.gain.toFixed(2)}${S.settings.optics.autoExp ? ' (auto)' : ' (fixed)'} · haze ${S.settings.optics.hazePct} % · ${scope.rt.width} px`,
 });
 panel = menu.panel;
 panel.mesh.visible = false;
@@ -536,7 +537,7 @@ async function start() {
       else if (placeFrames === 0 && S.settings.scope.monitor.rel === 'knee') loadMonitor(); // follows the knee anchor
       scope.render(dt);               // the arthroscope picture, before the headset view
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register tab
-      if ((calib.isRecording() || ['reg', 'men'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || ['reg', 'men', 'optics'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
