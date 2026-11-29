@@ -12,6 +12,8 @@
 // - Colour: pink synovium with small vessels, yellow fat pad with lobules (a small texture drawn at start by
 //   js/optics.js, mapped on the 3 axes of the scan frame: "triplanar"). Lit only by the scope's tip light (layer 4).
 //   Phase 4 (js/optics.js): wet clear coat, synovial villi + fat lobule bumps, light fall-off, saline haze.
+//   Phase 5 (setLook): synovium / fat pad / vessel colours from settings.look (the plica, mucosum and fronds keep their
+//   shade relative to the synovium).
 // - Red-out: soft_cavity.bin holds the joint cavity and the fat pad (2 mm grid). When the lens is beyond the synovial
 //   wall (in tissue) the scope picture turns pink, in the fat pad partly yellow (tissueAt(); the monitor mixes it in).
 import * as THREE from 'three';
@@ -29,6 +31,7 @@ const SHAFT_M = 0.1;          // shaft length that pushes (lens -> back)
 const SWAY_M = 0.0006;        // floating sway of the fronds, 0.6 mm
 const TEX_M = 0.024;          // the vessel / lobule picture covers 24 × 24 mm (js/optics.js vesselTexture)
 const PERP = new THREE.Vector3(0.31, 0.72, 0.62).normalize();
+const SYN0 = new THREE.Color('#c97a70');   // synovium colour as built (soft.json); other parts keep their ratio to it
 
 // ---------- shader parts ----------
 const VERT_HEAD = /* glsl */`
@@ -131,6 +134,7 @@ export class Soft {
     this.cavity = null;                 // cavity + fat pad fields (js/sdf.js), for the red-out
     this.trail = [];                    // scope places, newest first: { a, b (shaft line), left: time the scope left it }
     this.time = 0;
+    this.own = {};                      // key -> { uSyn, uFat, base } (Phase 5 colours)
     this.U = {                          // shared by all soft materials
       uA: { value: Array.from({ length: N }, () => new THREE.Vector3()) },
       uB: { value: Array.from({ length: N }, () => new THREE.Vector3()) },
@@ -158,6 +162,7 @@ export class Soft {
       // Phase 4: wet look (clear coat), villi / lobule bumps, light fall-off + haze (js/optics.js); the push + colour first
       const mat = wetMaterial('soft', { side: THREE.DoubleSide });
       const own = { uSyn: { value: new THREE.Color(p.color) }, uFat: { value: new THREE.Color('#e9c55e') } };
+      this.own[p.key] = { ...own, base: new THREE.Color(p.color) };
       scopeLook(mat, 'soft', {}, sh => {
         Object.assign(sh.uniforms, this.U, own);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_HEAD)
@@ -176,6 +181,16 @@ export class Soft {
     if (info.cavity) this.cavity = await loadSDF(DIR + info.cavity).catch(err => { console.warn('soft cavity not loaded', err); return null; });
     this.info = info;
     return true;
+  }
+
+  /** Phase 5: colours from settings.look (synovium, fat pad, vessels). */
+  setLook(look) {
+    const syn = new THREE.Color(look.synovium);
+    for (const o of Object.values(this.own)) {
+      o.uSyn.value.setRGB(o.base.r / SYN0.r * syn.r, o.base.g / SYN0.g * syn.g, o.base.b / SYN0.b * syn.b);
+      o.uFat.value.set(look.fat);
+    }
+    this.U.uVes.value.set(look.vessel);
   }
 
   /**

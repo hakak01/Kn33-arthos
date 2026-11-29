@@ -93,6 +93,27 @@ export function defaults() {
       camera: true,                   // camera effects: slight colour fringe at the edge + light sensor noise
       res: 1024,                      // scope picture size (pixels per side): 1024, 768 or 512 (lower = faster)
     },
+    // Phase 5: the scope LOOK, tuned on tune.html against your screenshots (js/look.js). Presets = JSON files with
+    // only look + a few optics/scope keys, so "Import JSON" on the main page can load them without touching calibration.
+    look: {
+      name: 'Default (v9.0)',         // preset name shown on the panel
+      // tissue colours (sRGB hex)
+      cartilage: '#f4f3ee', bone: '#eadfc6', meniscus: '#f7f6f1', ligament: '#f1e3dc',
+      synovium: '#c97a70', fat: '#e9c55e', vessel: '#7a1a1c', haze: '#ffcead',
+      // shine
+      filmPct: 100,                   // wet film (clear coat) strength
+      spotPct: 100,                   // highlight size (clear coat roughness ×): bigger = broader, softer highlights
+      roughPct: 100,                  // tissue roughness × (under the film)
+      detailPct: 100,                 // fibres, villi, lobules, bumps
+      falloff: 2,                     // tip light fall-off power: 2 = inverse square (physics), lower = flatter
+      fillPct: 0,                     // fill light: tip light bounced around the joint (softer shadows), % of the direct light
+      // camera colour (the OR monitor picture)
+      warm: 0,                        // -100 cool (blue) … +100 warm (yellow-red)
+      tint: 0,                        // -100 pink (magenta) … +100 green
+      satPct: 100,                    // colour saturation
+      contrastPct: 100,               // contrast
+      vignettePct: 40,                // darker edge of the round picture
+    },
   };
 }
 
@@ -148,10 +169,12 @@ export function exportJSON() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** Read a .json file chosen by the user and use it. */
+/** Read a .json file chosen by the user and use it (only the keys it has: a look preset changes only the look).
+ *  Returns the data read. */
 export async function importJSON(file) {
   const data = JSON.parse(await file.text());
   merge(settings, data);
   save();
   changed();
+  return data;
 }

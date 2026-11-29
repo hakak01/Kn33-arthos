@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f1a20">
+  <title>Scope Look Tuner</title>
+  <style>
+    /* Phase 5 desktop tune page: the scope picture next to your screenshot, sliders on the right */
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #0f1a20; color: #e6eef2; font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    button, select { font: inherit; color: #fff; background: #24343c; border: 1px solid #3a525c; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+    button.go { background: #0a6f8f; border-color: #2fa4c8; font-weight: 700; }
+    button.on { background: #1f6b3a; border-color: #3fbf6a; }
+    header { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #2a3f4a; }
+    header h1 { font-size: 1.1rem; margin: 0; }
+    header a { color: #7fd0ef; }
+    #status { color: #ffd27f; flex-basis: 100%; margin: 0; }
+    #status:empty { display: none; }
+    main { display: flex; flex-wrap: wrap; gap: 14px; padding: 12px 16px; align-items: flex-start; }
+    .col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .view { position: relative; width: var(--S); }
+    #gl { display: block; width: var(--S); height: calc(var(--S) * 1.42); border-radius: 8px; background: #000; }
+    #simHit { position: absolute; left: 0; top: 0; width: var(--S); height: var(--S); cursor: grab; touch-action: none; }
+    #ovHit { position: absolute; left: 0; top: var(--S); width: var(--S); height: calc(var(--S) * 0.42); touch-action: none; }
+    #ref { display: block; width: var(--S); height: var(--S); border-radius: 8px; background: #000; cursor: move; touch-action: none; }
+    .cap { font-size: 12px; color: #8fa6b2; max-width: var(--S); }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: var(--S); }
+    main > .col:not(#ctl) { width: var(--S); }
+    #thumbs { display: flex; flex-wrap: wrap; gap: 6px; max-width: var(--S); }
+    #thumbs button { padding: 3px 7px; font-size: 12px; }
+    #thumbs button.sel { border-color: #ffe14d; }
+    table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+    td, th { padding: 2px 8px; text-align: right; border-bottom: 1px solid #22343d; }
+    th:first-child, td:first-child { text-align: left; color: #b8c8d0; }
+    #ctl { width: 360px; max-width: 100%; }
+    details { background: #16252d; border: 1px solid #2a3f4a; border-radius: 10px; padding: 6px 10px; }
+    summary { cursor: pointer; font-weight: 600; color: #7fd0ef; }
+    .s { display: grid; grid-template-columns: 9.5em 1fr 5.4em; gap: 6px; align-items: center; margin: 6px 0; }
+    .s span { color: #b8c8d0; font-size: 13px; }
+    .s output { text-align: right; font-variant-numeric: tabular-nums; }
+    .s input[type=range] { width: 100%; }
+    .s input[type=color] { width: 100%; height: 26px; padding: 0; border: 1px solid #3a525c; background: none; }
+    .hint { font-size: 12px; color: #8fa6b2; margin: 4px 0; }
+    #debug { margin: 0; padding: 6px 10px; border-radius: 8px; background: #000a; color: #9fe0b0;
+      font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre; max-width: var(--S); overflow: auto; }
+    :root { --S: max(300px, min(calc((100vw - 450px) / 2), 74vh)); }
+    @media (max-width: 900px) { :root { --S: calc(100vw - 32px); } #ctl { width: 100%; } }
+  </style>
+  <!-- Three.js from the jsDelivr CDN (same pinned versions as index.html) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.176.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.176.0/examples/jsm/",
+        "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.1/build/index.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>Scope look tuner</h1>
+    <a href="index.html">← back to the app</a>
+    <select id="preset" title="Built-in looks"></select>
+    <button id="btnSave" class="go">Save preset (JSON)</button>
+    <button id="btnLoad">Load preset</button>
+    <button id="btnReset">Reset look</button>
+    <input id="filePreset" type="file" accept=".json,application/json" hidden>
+    <p id="status"></p>
+  </header>
+  <main>
+    <section class="col">
+      <div class="view">
+        <canvas id="gl"></canvas>
+        <div id="simHit" title="Drag = look around · wheel = in / out · right-drag or Shift-drag = slide"></div>
+        <div id="ovHit" title="Drag = turn this overview · wheel = zoom"></div>
+      </div>
+      <div class="row" id="views"></div>
+      <p class="cap">Scope picture (top) as on the OR monitor. Drag = look around, wheel = in/out, right-drag (or Shift) = slide,
+        Q / E = roll the camera, ← / → = light post, W / S = forward / back 1 mm. The lens never enters bone (stop rule).
+        Bottom: where the scope is (yellow tip, green = view).</p>
+      <pre id="debug"></pre>
+    </section>
+    <section class="col">
+      <canvas id="ref"></canvas>
+      <div class="row">
+        <button id="btnAddRef">Add screenshots…</button>
+        <input id="fileRef" type="file" accept="image/*" multiple hidden>
+        <button id="btnFit">Find circle</button>
+        <button id="btnDelRef">Remove</button>
+        <button id="btnMatch" class="go">Match colours to this picture</button>
+      </div>
+      <div id="thumbs"></div>
+      <p class="cap">Your screenshot, cropped to its round picture (found automatically; drag to move, wheel to zoom if needed).
+        Screenshots stay in this browser only: they are never uploaded or committed. Go to the same place with the scope first,
+        then "Match colours" sets the camera colour, brightness, saturation and contrast (a starting point: then tune by eye).</p>
+      <table id="stats"></table>
+    </section>
+    <section class="col" id="ctl"></section>
+  </main>
+  <script type="module" src="js/tune.js"></script>
+</body>
+</html>

@@ -33,7 +33,7 @@ Done: 1 skeleton + rod; 2 rod calibration; 3 landmarks + registration; 4 scope v
 - Phase 2 atlas knee (Open Knee(s) oks001) warped onto the Sawbones; meniscus trace: BUILT v7.0.
 - Phase 3 soft tissue that bends (synovium + pouch + fat pad, medial plica, lig. mucosum, fronds; red-out): BUILT v8.0.
 - Phase 4 scope optics (wet looks, tip light fall-off, auto-exposure, haze, particles/bubbles, lens, fringe, noise): BUILT v9.0.
-- Phase 5 desktop tune page + user screenshots (/reference-private, never committed).
+- Phase 5 desktop tune page + user screenshots (/reference-private, never committed): BUILT v10.0.
 - Phase 6 72 fps + timed 9-landmark diagnostic tour. Then step 8 accuracy check.
 KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the real Sawbones / silicone menisci).
 
@@ -86,6 +86,15 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
   js/scope.js: light = LIGHT_BASE × gain (auto) or × Light %; monitor shader: lensUV (distortK/lensTheta, 50 % = equidistant),
   colour fringe, sensor noise ∝ √gain; snapshot(n) = the round monitor picture (tests, Phase 5 tune page).
   settings.optics { autoExp, wet, distortPct, hazePct, saline, camera, res }; panel tab "Optics".
+- Phase 5: settings.look (tissue colours, filmPct, spotPct, roughPct, detailPct, falloff power, fillPct = bounce light,
+  warm/tint white balance, satPct, contrastPct, vignettePct). js/optics.js applyLook() (via parts.setLook/setWet) + uniforms
+  uFallExp/uDetail/uFill; js/soft.js setLook(); monitor shader: saturation -> white balance gains (look.js camGains) ->
+  contrast (log, pivot 0.18) -> vignette. js/look.js (plain JS): camGains/warmTintOf, fitCircle (round picture in a
+  screenshot, frame rows y0..y1), circleStats (cast-free saturation, near-black = void, not measured), matchStep (damped),
+  BUILTIN presets (from the user's 4 screenshots), presetOf/isPreset (kind 'knee-scope-look': look + PRESET_OPTICS/SCOPE keys
+  only; main page Import JSON accepts it, calibration untouched). tune.html + js/tune.js: desktop tune page, fake rod on a
+  mouse-driven mount (scan-frame pose), 5 VIEWS, monitor picture + overview by scissor in one canvas, screenshots in
+  IndexedDB ('knee-tune-refs'), sliders, Match colours (4–5 steps), Save/Load preset. Settings also saved on pagehide.
 
 ## Testing
 - Container cannot reach jsDelivr: serve three + three-mesh-bvh from `npm pack` folders (`<dir>/pkgs/<name>-<version>/package`)
@@ -100,6 +109,9 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
   push clearance, spring back, red-out, settings; writes soft-*.png scope pictures into <dir>).
   Phase 4: `tests/optics.test.cjs <dir> <url>` (materials, lens maths, fall-off 6 vs 12 mm, auto-exposure, haze, bubbles,
   switches, reload; writes optics-*.png = monitor pictures, look at them).
+  Phase 5: `node tests/look.test.mjs` (Node); `tests/tune.test.cjs <dir> <url>/tune.html` (no IWER; mouse, views, sliders,
+  synthetic screenshot + match, presets, reload, main page uses the look; matches reference-private/*.jpg if present;
+  writes tune-*.png). The tune page runs ~1 fps in the container: the test sets optics.res 512.
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).

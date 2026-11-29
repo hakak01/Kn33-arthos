@@ -16,11 +16,14 @@
 //   auto-exposure (the picture is measured on the GPU, the light is turned up/down to keep it equally bright);
 //   saline haze by depth, floating particles, small rising bubbles; wet tissue looks; slight colour fringe at the
 //   edge and light sensor noise (more when the exposure gain is high). Scope picture 1024/768/512 px.
+// - Phase 5 camera colour (settings.look, js/look.js): white balance (warm/cool, green/pink), saturation, contrast,
+//   vignette strength, on the monitor picture. The tuned tissue colours/shine are applied by js/parts.js setLook().
 // Code in metres; the user sees mm and degrees.
 import * as THREE from 'three';
 import { settings } from './settings.js';
 import { pullBack, gradient } from './sdf.js';
-import { OPT_U, Saline, Meter, distortK, scopeLook } from './optics.js';
+import { OPT_U, Saline, Meter, distortK, scopeLook, applyLook } from './optics.js';
+import { camGains } from './look.js';
 
 export const SCOPE_LAYER = 4;          // three.js uses layers 1 and 2 for the two eyes in XR
 const POST_SPEED_DPS = 120;            // light post turn speed at full thumbstick (degrees per second)
@@ -231,7 +234,12 @@ export class Scope {
     if (this.rt.width !== o.res) this.rt.setSize(o.res, o.res);
     this.saline.group.visible = o.saline;
     OPT_U.uHaze.value = o.hazePct / 100;
-    if (this.parts) this.parts.setWet(o.wet);
+    if (this.parts) this.parts.setWet(o.wet); else applyLook([], settings.look);   // tuned look (Phase 5)
+    const L = settings.look;
+    u.wb.value.fromArray(camGains(L.warm, L.tint));
+    u.sat.value = L.satPct / 100;
+    u.contrast.value = L.contrastPct / 100;
+    u.vig.value = L.vignettePct / 100;
     this.monitor.scale.setScalar(s.monitor.widthM / BASE_W);
     this.setLens();
   }
@@ -342,11 +350,13 @@ export class Scope {
         thetaMax: { value: 0.8 }, tanHalf: { value: 1 }, notch: { value: 0 }, live: { value: 1 },
         kDist: { value: 0 }, fringe: { value: 0 }, noise: { value: 0 }, time: { value: 0 },   // Phase 4 lens + camera
         tissue: { value: new THREE.Vector4(0, 0, 0, 0) },   // red-out: colour + amount (lens in soft tissue)
+        wb: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1 }, contrast: { value: 1 }, vig: { value: 0.4 },   // Phase 5 camera colour
       },
       vertexShader: `varying vec2 vUv;
         void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform sampler2D map, info; uniform float aspect, thetaMax, tanHalf, notch, live, kDist, fringe, noise, time;
+      fragmentShader: `uniform sampler2D map, info; uniform float aspect, thetaMax, tanHalf, notch, live, kDist, fringe, noise, time, sat, contrast, vig;
         uniform vec4 tissue;
+        uniform vec3 wb;
         varying vec2 vUv;
         vec2 lensUV(vec2 p) {     // picture point (radius 1 = edge) -> scope texture; same maths as lensTheta() in js/optics.js
           float r = length(p), th;
@@ -369,7 +379,12 @@ export class Scope {
             float n = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
             col = max(col + n * noise * (0.15 + sqrt(col)), 0.0);
             col = mix(col, tissue.rgb * mix(1.0, 0.45, r) * live, tissue.a);   // lens in tissue: pink / yellow blur
-            col *= mix(1.0, 0.6, smoothstep(0.55, 1.0, r));        // lens vignetting
+            // camera colour (Phase 5): saturation, then white balance (so they do not fight), contrast (around mid-grey 0.18)
+            float lu = dot(col, vec3(0.2126, 0.7152, 0.0722));
+            col = max(vec3(lu) + (col - lu) * sat, 0.0) * wb;
+            lu = dot(col, vec3(0.2126, 0.7152, 0.0722));
+            if (lu > 1e-5) col *= pow(lu / 0.18, contrast - 1.0);
+            col *= mix(1.0, 1.0 - vig, smoothstep(0.55, 1.0, r));  // lens vignetting
             col *= smoothstep(1.0, 0.985, r);                       // soft round edge
             vec2 nd = vec2(-sin(notch), cos(notch));                // light post side of the circle
             float along = dot(p, nd), across = abs(dot(p, vec2(nd.y, -nd.x)));

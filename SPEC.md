@@ -141,10 +141,38 @@ Smooth tracking: the One Euro filter on the right grip (Smooth tab) already does
 round monitor picture. Panel tab "Optics": Auto-exposure, Wet look, Particles + bubbles, Fringe + noise, Picture px,
 Reset optics, live "Exposure ×g", sliders FOV / distortion / haze / Light. settings.optics.
 
-### Phase 5 — Match the real look
+### Phase 5 — Match the real look: BUILT (v10.0)
 Desktop tune page (mouse-driven scope, no headset): sliders for colours, shine, fall-off, haze, FOV, distortion;
 side-by-side panel with the user's screenshots from /reference-private (in .gitignore, never committed).
 Suggest starting values from the screenshots. Presets saved as JSON.
+
+**As built (v10.0):** `tune.html` + `js/tune.js` (page), `js/look.js` (plain JS maths + presets), `settings.look`.
+PAGE: one WebGL canvas = the OR-monitor round picture (scope.screen material, same crop as scope.snapshot) on top and an
+overview of the knee + rod (orbit, see-through scan) below (scissor). The real Scope class on a fake rod: mount pose in
+the scan frame, rod tip = mount origin, -Z = shaft; drag 0.25°/px, wheel 0.5 mm (Shift 0.1), right/Shift-drag slide
+0.05 mm/px, W/S A/D R/F 1 mm, Q/E roll 5°, ←/→ light post 10°. VIEWS (scan mm, lens view incl. the 30° tilt aimed at t,
+image up scan +y): notch [-12,-38,14]→[-4,-32,0]; medial [14,-44,18]→[18,-52,-6]; lateral [-22,-44,18]→[-24,-52,-6];
+patellofemoral [-4,-37,15]→[0,-25,13] (up -z); suprapatellar pouch [-4,4,6]→[-4,2,-30]. Stop rule as in MR.
+SCREENSHOTS: file picker, kept only in this browser (IndexedDB), never uploaded; /reference-private is .gitignored (tests
+only). fitCircle: per row inside the black frame, the first non-dark pixel (lum ≥ 0.07) from each side = circle edge;
+Kåsa least squares, 4 outlier rounds; y0..y1 = frame rows (a big circle cut by the frame: the page is masked). Drawn with
+the circle radius = 0.98 × half the square (as the monitor). Drag/wheel adjusts. STATS (r < 0.9 R, pixels with all
+channels ≤ 12/255 = void, not measured): linear mean colour, brightness, saturation = mean (max−min)/max after dividing
+by the mean colour (cast-free), contrast = std of ln(L + 0.001), edge/centre. MATCH: 4–5 steps, each:
+ln(R/G), ln(B/G) gains move 0.8 × the log error (→ warm/tint), Light % × ratio^0.8, saturation × ratio^0.7 (≤ 160 %),
+contrast × ratio^0.7 (50–200 %). CAMERA (monitor shader, after red-out): saturation around luminance, then white
+balance gains camGains(warm, tint) = e^(0.4w − 0.2t), e^(0.4t), e^(−0.4w − 0.2t), luminance-normalised, then contrast
+L' = 0.18 (L/0.18)^c, then vignette (look.vignettePct, default 40 = v9). MATERIALS (applyLook): tissue colour, clear coat
+× filmPct (≤ 1), clear coat roughness × spotPct, roughness × roughPct, shader detail × detailPct (colour + bump +
+roughness variation), fall-off (D0/d)^falloff (2 = inverse square), FILL = bounce light: + diffuse × fillPct × 0.6/π ×
+gain × fall-off (no shine), haze colour; soft tissue: synovium colour (plica/mucosum/fronds keep their ratio), fat pad,
+vessels. Fixed on the way: with clear coat 0 ("Wet look off", film 0 %) the v9 shader did not compile (#ifdef USE_CLEARCOAT).
+PRESETS: file = { kind 'knee-scope-look', look, optics {autoExp, wet, distortPct, hazePct, saline, camera}, scope
+{fovDeg, lightPct} } (never calibration / registration / lens angle); Save (download), Load, built-in list, Reset;
+the main page's Import JSON accepts the same file. BUILT-IN (matched to the user's 4 screenshots at the matching views,
+fill 35 %): "SD camera, olive" warm 40 green 52 sat 150 contrast 70 light 80; "SD camera, cream" (notch) warm −13 green 10
+sat 140 contrast 55 light 145; "HD camera, pink" warm −32 pink 39 sat 150 contrast 60 light 76. Default look = v9.0.
+Headset Optics tab shows "Look: <name>".
 
 ### Phase 6 — Speed and test
 Hold 72 fps in the Quest 3 browser. Timed diagnostic tour of 9 landmarks reachable at 90° (patellofemoral joint,

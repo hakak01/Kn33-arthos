@@ -1,13 +1,68 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v9.0 BUILT on branch ccr-db570e1b-bd0cvj** (REALISM PLAN Phase 4 "scope
-optics"). Not yet on GitHub Pages: it goes live when the pull request to main is merged. v8.0 (Phase 3) is live (PR #3).
+**Status (29 Nov 2026, end of session): v10.0 BUILT on branch ccr-db570e1b-bd0cvj** (REALISM PLAN Phase 5 "match the
+real look": desktop tune page). Not yet on GitHub Pages: it goes live when the pull request to main is merged.
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
-Phase 4 scope optics (v9.0).
+Phase 4 scope optics (v9.0), Phase 5 look tuning (v10.0). Next: Phase 6 (72 fps on the Quest + timed 9-landmark tour).
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## REALISM PLAN Phase 5 — match the real look: BUILT (v10.0, 29 Nov 2026)
+**Built** (`tune.html`, `js/tune.js`, `js/look.js` new; `js/optics.js`, `js/scope.js`, `js/soft.js`, `js/parts.js`,
+`js/settings.js`, `js/menu.js`, `js/main.js`, `index.html` changed; `.gitignore` has `reference-private/`)
+- **Tune page** `tune.html` (button "Tune the scope look" on the main page; desktop or laptop, mouse, no headset):
+  - Left: the scope picture exactly as on the OR monitor (same scope code as in MR: atlas knee, soft tissue, optics,
+    stop rule). Drag = look around, wheel = in/out, right-drag = slide, W/S 1 mm, Q/E roll, ←/→ light post.
+    Buttons for 5 views: notch (ACL), medial compartment, lateral compartment, patellofemoral joint, suprapatellar pouch.
+    Below it a small overview: where the scope is in the knee (yellow tip, green = view direction).
+  - Middle: your screenshot. "Add screenshots…" (several at once). The round picture is found automatically and cropped
+    the same way as the scope picture. Screenshots stay only in that browser (never uploaded, never committed).
+    A table compares scope vs screenshot: brightness, red/green, blue/green, saturation, contrast, edge/centre.
+    **"Match colours to this picture"**: sets camera colour, brightness, saturation and contrast to the screenshot.
+  - Right: sliders. Camera colour (cool↔warm, pink↔green, saturation, contrast, brightness, dark edge, auto-exposure);
+    tissue colours (cartilage, menisci, ACL/PCL, synovium, fat pad, vessels, bare bone); shine (wet film, highlight size,
+    roughness, fibres + bumps); light + saline (NEW fill light = light bouncing around the joint, fall-off power, haze,
+    haze colour, particles, fringe + noise); lens (field of view, distortion, light post, lens angle).
+  - Presets: built-in list, **Save preset** (JSON file), **Load preset**, **Reset look**. Everything is also saved in the
+    browser at once. A preset file holds only the look (never calibration/registration); the main page's
+    **Import JSON** accepts it, so: save on the computer, copy to the Quest, Import JSON there.
+- **Starting values from your 4 screenshots** (matched at the same views; built-in presets):
+  - "SD camera, olive" (medial + lateral compartment pictures): warm 40, green 52, saturation 150 %, contrast 70 %,
+    brightness 80 %, fill 35 %.  - "SD camera, cream" (ACL + PCL notch picture): warm −13, green 10, saturation 140 %,
+    contrast 55 %, brightness 145 %, fill 35 %.  - "HD camera, pink" (ACL notch, HD): cool 32, pink 39, saturation 150 %,
+    contrast 60 %, brightness 76 %, fill 35 %.  The default look stays as v9.0 until you pick one.
+  - What the screenshots showed: real pictures have a strong camera colour cast (olive for the older camera, pink for the
+    HD one) where v9 was neutral white; much softer shadows (light bounces around inside the joint: new fill light);
+    lower contrast; and they are more zoomed in (anatomy fills more of the circle): tune "Field of view" by eye.
+- Headset: the Optics tab shows "Look: <name>". The look (colours, shine, camera colour) is used in MR automatically.
+- **Bug fixed** (was in v9.0 too): "Wet look: off" (or wet film 0 %) made the tissue shaders fail (parts not drawn).
+
+**Tested (container only)**
+- tests/look.test.mjs (Node, new): white balance maths (exact inverse), circle finder on a synthetic screenshot
+  (centre/radius within 0.5 px, cut off by the frame), stats (mean colour, cast-free saturation, darker edge), 6 match
+  steps converge, presets use known keys only, Import JSON of a preset leaves the calibration alone.
+- tests/tune.test.cjs (browser, new): all 31 pass. Scope picture lit; drag 40 px = 10.0° look, wheel = 0.5 mm, W = 1 mm,
+  → = post +10°; all 5 views: lens 1.3–10 mm off bone, in the joint, lit (tune-view-*.png checked by eye); every slider and
+  colour picker reaches the monitor / shaders / materials (synovium too); built-in preset + Reset; synthetic screenshot:
+  circle found within 0.5 px, Match colours brings the colour error 0.68 -> 0.06; Save preset (download) holds the look
+  only; Load preset; after reload the screenshot (with its circle) and the look are kept; the main page uses the tuned
+  look (cartilage + camera colour) and the Optics tab shows "Look: …"; main page Import JSON of a preset keeps the
+  calibration.
+- Your 4 screenshots (reference-private, not committed): round picture found in all 4; after "Match colours" the colour
+  ratios agree within 1 %.
+- All older tests pass: mr, reg, scope, parts, atlas, soft, optics, label (browser) and calibmath, regmath, sdf, parts,
+  atlas, soft, look (Node). parts.test.cjs "inside the femur: flat colour" sits on its limit (spread 10.0, limit 10; the
+  floating particles add a little): failed once at 10.1, passed on re-run. Not touched by this session.
+- Real Quest 3 / real desktop: NOT yet tested.
+
+**Open problems**
+- The match fixes the camera colour, not the anatomy: real views are more zoomed in, shadows still deeper in the notch
+  (contrast stays at its 50 % limit there), and the cartilage is more uniform than in real knees (saturation hits its limit
+  in the compartment views). Tune tissue colours, fill light and field of view by eye.
+- Speed: the fill light and colour steps are cheap; the Quest speed is still unknown (Phase 6).
+- On a phone the tune page works but is cramped (made for a computer screen).
 
 ## REALISM PLAN Phase 4 — scope optics: BUILT (v9.0, 29 Nov 2026)
 **Built** (`js/optics.js` new; `js/scope.js`, `js/parts.js`, `js/soft.js`, `js/menu.js`, `js/settings.js` changed; no new

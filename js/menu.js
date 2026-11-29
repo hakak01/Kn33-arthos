@@ -6,7 +6,7 @@
 //  Parts:      scope view ATLAS (Phase 2) / scan colours / scan photo; show/hide each part; soft tissue (Phase 3); patella by hand.
 //  Menisci:    meniscus trace (Phase 2): hold the right trigger and slide the tip along each rim of the real menisci.
 //  Optics:     scope optics (Phase 4): auto-exposure, wet look, particles + bubbles, camera effects, picture size,
-//              field of view, distortion, haze, light.
+//              field of view, distortion, haze, light; the look preset in use (Phase 5, tuned on tune.html).
 //  Smooth:     One Euro filter on/off and its two settings, debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
 import { Panel } from './panel.js';
@@ -275,6 +275,8 @@ export function makeMenu(ctx) {
     { type: 'button', x: 305, y: 364, w: 275, h: 56, size: 22, label: 'Reset optics',
       onPress: () => { Object.assign(op(), S.defaults().optics); Object.assign(sc(), { fovDeg: 100, lightPct: 100 }); S.changed(); } },
     { type: 'label', x: 24, y: 428, w: 552, h: 30, size: 21, weight: 700, color: '#7fd0ef', label: () => ctx.opticsText ? ctx.opticsText() : '' },
+    { type: 'label', x: 24, y: 462, w: 552, h: 30, size: 20, color: '#b8c8d0',   // Phase 5: tuned look (tune.html)
+      label: () => `Look: ${S.settings.look.name}  (tune it on tune.html)` },
   ];
   OPTICS_PARAMS.forEach((p, i) => {
     const y = 506 + i * 84, o = () => S.settings[p.obj];
