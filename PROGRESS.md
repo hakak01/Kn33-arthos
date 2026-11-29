@@ -47,7 +47,8 @@ real atlas menisci: dent 1.31 / 1.45 mm for 1.5 mm pressed, lift 1.6–1.8 mm fo
 the medial meniscus = "dent 1.3 mm", the surface vertex under the tip moved 1.26 mm, monitor line, the dent changes
 12,500 pixels; springs back; hook under the free edge raised 2 mm = "lifted 1.8 mm"; In scope OFF (no tissue push), Dents
 OFF, frozen probe hidden + no dent; reload keeps both settings): all pass. Pictures: hook-*.png.
-OLDER_TESTS_LINE
+Older tests all pass after this change: Node calibmath, regmath, probe, check, tour, sdf, look, atlas, parts, soft, track,
+contact; browser contact, soft, atlas, optics, probe, scope, tune.
 Real Quest 3: NOT yet tested.
 
 **What to do on the Quest (short)**
