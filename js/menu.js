@@ -1,4 +1,4 @@
-// The headset panel ("MR menu"): 8 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
+// The headset panel ("MR menu"): 9 tabs. Canvas 600 px wide, 1800 px per metre -> 33 × 60 cm.
 //  Calibrate:  big step-by-step instructions, live numbers, result, buttons.
 //  Register:   touch dots 1–7, fit, error per dot, point refine (30–40 touched points, ICP), knee look.
 //  Scope:      arthroscope view (light post, lens, field of view, light), OR monitor, stop rule (Phase 1):
@@ -6,7 +6,9 @@
 //  Parts:      scope view ATLAS (Phase 2) / scan colours / scan photo; show/hide each part; soft tissue (Phase 3); patella by hand.
 //  Menisci:    meniscus trace (Phase 2): hold the right trigger and slide the tip along each rim of the real menisci.
 //  Optics:     scope optics (Phase 4): auto-exposure, wet look, particles + bubbles, camera effects, picture size,
-//              field of view, distortion, haze, light; the look preset in use (Phase 5, tuned on tune.html).
+//              field of view, distortion, haze, light; the look preset in use (Phase 5, tuned on tune.html);
+//              Auto speed (Phase 6, js/perf.js) + the live speed line.
+//  Tour:       Phase 6 timed diagnostic tour of 9 stops (js/tour.js): start, skip, stop, target marker, results.
 //  Smooth:     One Euro filter on/off and its two settings, debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
 import { Panel } from './panel.js';
@@ -17,6 +19,8 @@ import * as S from './settings.js';
 import { postClock } from './scope.js';
 import { LABELS } from './partlabels.js';
 import { RIMS } from './meniscus.js';
+import { STOPS } from './tourmath.js';
+import { LEVELS } from './perf.js';
 
 const W = 600, H = 1076, PX_PER_M = 1800;
 const LOOK = { off: 'off', see: 'see-thru', solid: 'solid' };
@@ -85,10 +89,10 @@ export function makeMenu(ctx) {
   const view = () => calib.view();
 
   // ---------- shared top and bottom ----------
-  const tabs = [['cal', 'Calibrate'], ['reg', 'Register'], ['scope', 'Scope'], ['parts', 'Parts'], ['men', 'Menisci'], ['optics', 'Optics'],
-    ['smooth', 'Smooth'], ['rod', 'Manual']];
+  const tabs = [['cal', 'Calib'], ['reg', 'Register'], ['scope', 'Scope'], ['parts', 'Parts'], ['men', 'Menisci'], ['optics', 'Optics'],
+    ['tour', 'Tour'], ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
-    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 70, y: 14, w: 66, h: 58, size: 14, weight: 700,
+    ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 62, y: 14, w: 59, h: 58, size: 13, weight: 700,
       label: name, active: () => tab === key, onPress: () => setTab(key) })),
     { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 17, color: '#8fa6b2',
       label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
@@ -278,8 +282,19 @@ export function makeMenu(ctx) {
     { type: 'label', x: 24, y: 462, w: 552, h: 30, size: 20, color: '#b8c8d0',   // Phase 5: tuned look (tune.html)
       label: () => `Look: ${S.settings.look.name}  (tune it on tune.html)` },
   ];
+  // Phase 6: auto speed (js/perf.js)
+  const pf = () => S.settings.perf, speed = ctx.speed;
+  opticsItems.push(
+    { type: 'button', x: 20, y: 850, w: 275, h: 50, size: 21,
+      label: () => `Auto speed: ${pf().auto ? `ON (step ${speed ? speed.level : 0})` : 'off'}`, active: () => pf().auto,
+      onPress: () => { pf().auto = !pf().auto; S.changed(); } },
+    { type: 'button', x: 305, y: 850, w: 275, h: 50, size: 21, label: 'Speed step back to full',
+      disabled: () => !speed || speed.level === 0, onPress: () => { speed.setLevel(0); S.changed(); } },
+    { type: 'label', x: 24, y: 904, w: 552, h: 30, size: 17, color: '#9fe0b0',
+      label: () => (speed ? `${Math.round(speed.fps)}/${Math.round(speed.hz())} fps · worst ${Math.round(speed.worstMS)} ms · ${LEVELS[speed.level].text}` : '') },
+  );
   OPTICS_PARAMS.forEach((p, i) => {
-    const y = 506 + i * 84, o = () => S.settings[p.obj];
+    const y = 530 + i * 80, o = () => S.settings[p.obj];
     opticsItems.push(
       { type: 'button', x: 20, y, w: 64, h: 44, label: '−', onPress: () => setOpticsParam(p, p.get(o()) - p.step) },
       { type: 'slider', x: 100, y, w: 400, h: 44, label: () => `${p.label}  ${fmtParam(p, o())}`,
@@ -287,6 +302,33 @@ export function makeMenu(ctx) {
       { type: 'button', x: 516, y, w: 64, h: 44, label: '+', onPress: () => setOpticsParam(p, p.get(o()) + p.step) },
     );
   });
+
+  // ---------- Tour tab (Phase 6: timed diagnostic tour) ----------
+  const tour = ctx.tour, tv = () => tour.view(), to = () => S.settings.tour;
+  const tourItems = [
+    { type: 'label', x: 24, y: 82, w: 552, h: 42, size: 32, weight: 700, color: '#ffffff', label: `Diagnostic tour (${STOPS.length} stops)` },
+    { type: 'label', x: 24, y: 128, w: 552, h: 92, size: 21, lineHeight: 27, wrap: true, color: '#e6eef2',
+      label: () => `Hold each stop in the CENTRE of the picture for ${to().holdS} s, ${to().minMM}–${to().maxMM} mm away. ` +
+        'Right trigger = start the timer, A = skip a stop. A touch of bone or cartilage with the tip = a hit.' },
+    { type: 'label', x: 24, y: 224, w: 552, h: 34, size: 22, weight: 700, color: () => tv().liveColor, label: () => tv().live },
+    { type: 'label', x: 24, y: 260, w: 552, h: 30, size: 21, color: '#7fd0ef', label: () => tv().stats },
+    { type: 'label', x: 24, y: 292, w: 552, h: 30, size: 19, color: '#b8c8d0',
+      label: () => (tour.state === 'run' ? STOPS[tour.i].hint : '') },
+    ...STOPS.map((st, k) => ({ type: 'button', align: 'left', x: 20, y: 328 + k * 38, w: 560, h: 34, size: 21, weight: 500,
+      label: () => tour.row(k).text, right: () => tour.row(k).right, rightColor: () => tour.row(k).color, active: () => tour.row(k).now })),
+    { type: 'label', x: 30, y: 676, w: 540, h: 96, size: 20, lineHeight: 27, wrap: true, weight: 700, color: '#9fe0b0',
+      bg: () => (tv().result ? '#0b1418' : null), label: () => tv().result },
+    { type: 'button', x: 20, y: 782, w: 180, h: 58, size: 23, weight: 700, label: () => (tour.state === 'run' ? 'Restart' : 'Start'),
+      disabled: () => !tour.ready(), active: () => tour.state === 'run', onPress: () => tour.start() },
+    { type: 'button', x: 210, y: 782, w: 180, h: 58, size: 23, label: 'Skip stop (A)', disabled: () => tour.state !== 'run', onPress: () => tour.skip() },
+    { type: 'button', x: 400, y: 782, w: 180, h: 58, size: 23, label: 'Stop tour', disabled: () => tour.state !== 'run', onPress: () => tour.stop() },
+    { type: 'button', x: 20, y: 850, w: 275, h: 48, size: 21, label: () => `Target marker: ${to().marker ? 'ON' : 'off'}`,
+      active: () => to().marker, onPress: () => { to().marker = !to().marker; S.changed(); } },
+    { type: 'button', x: 305, y: 850, w: 275, h: 48, size: 21, label: () => `Hold ${to().holdS} s · centre ±${to().coneDeg}°`,
+      onPress: () => { to().holdS = to().holdS === 1 ? 2 : 1; S.changed(); } },
+    { type: 'label', x: 24, y: 904, w: 552, h: 30, size: 17, color: '#9fe0b0',
+      label: () => (speed ? `${Math.round(speed.fps)}/${Math.round(speed.hz())} fps · ${LEVELS[speed.level].text}` : '') },
+  ];
 
   // ---------- Smoothing tab ----------
   const smoothItems = [
@@ -332,7 +374,7 @@ export function makeMenu(ctx) {
     ...debugLines(690, 8),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

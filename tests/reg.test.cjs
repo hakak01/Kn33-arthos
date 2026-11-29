@@ -37,6 +37,8 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   await page.waitForFunction(() => window.__app && __app.settings, null, { timeout: 60000 });
   await page.evaluate(() => { __app.settings.scope.on = false; __app.S.changed(); });
   await loaded();
+  // Phase 6: the emulator runs ~10 fps, so Auto speed would shrink the scope picture: off for the older tests
+  await page.evaluate(() => { __app.settings.perf.auto = false; __app.S.changed(); __app.S.save(); });
 
   // ---------- 1. mark the dots on the scan with real taps ----------
   await page.click('#lmbox summary');

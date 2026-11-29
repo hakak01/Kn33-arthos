@@ -6,6 +6,7 @@
 // (Phase 1 stop rule: joint SDF, js/sdf.js, built by tools/parts/sdf.mjs). Phase 2: atlas knee (Open Knee(s)) fitted
 // to the Sawbones (tools/parts/atlas.mjs -> models/atlas), meniscus trace (js/meniscus.js). Phase 5: the scope look
 // (settings.look) is tuned on tune.html (js/tune.js) against the user's screenshots; Import JSON also loads a look preset.
+// Phase 6: speed (js/perf.js: 72 Hz, fps meter, Auto speed steps, shader warm-up) + timed 9-stop diagnostic tour (js/tour.js).
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
@@ -21,8 +22,10 @@ import { Registrar, regSummary } from './registration.js';
 import { Scope, postClock } from './scope.js';
 import { Parts } from './parts.js';
 import { MeniscusTrace } from './meniscus.js';
+import { Tour } from './tour.js';
+import { Speed } from './perf.js';
 
-const APP_VERSION = 'v10.0 · Phase 5 look tuning';
+const APP_VERSION = 'v11.0 · Phase 6 speed + tour';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -97,6 +100,11 @@ const poseFilter = new PoseFilter();
 const scope = new Scope({ renderer, scene, rod });
 const parts = new Parts();   // inside parts from the second scan (loaded after the knee)
 scope.onTouch = () => xr.pulse('right', 0.5, 30);   // short buzz when the stop rule starts holding the lens off bone
+// Phase 6: speed meter + auto speed steps (the scope reads its limits), timed diagnostic tour
+const speed = new Speed(renderer);
+scope.speed = speed;
+speed.onLevel = () => { scope.applySettings(); panelDirty = true; };
+const tour = new Tour({ parts, scope, haptic: (k, ms) => xr.pulse('right', k, ms) });
 
 /** Real rod tip in the knee scan frame (metres), or null when the knee is not registered or the rod not tracked. */
 function tipScan() {
@@ -141,9 +149,14 @@ const reg = new Registrar({
 // On the Scope, Parts and Optics tabs they do nothing (so a trigger press while scoping does not start a calibration).
 const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isBusy());
 // On the Menisci tab the trigger is HELD to trace (frame loop) and A picks the next rim.
-const scopeQuiet = () => ['scope', 'parts', 'men', 'optics'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
-xr.onRightTrigger = () => { if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); } };
+// On the Tour tab the trigger starts the tour and A skips a stop.
+const scopeQuiet = () => ['scope', 'parts', 'men', 'optics', 'tour'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
+xr.onRightTrigger = () => {
+  if (menu.tab() === 'tour' && scopeQuiet()) { tour.trigger(); panelDirty = true; return; }
+  if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); }
+};
 xr.onAButton = () => {
+  if (menu.tab() === 'tour' && scopeQuiet()) { tour.skip(); panelDirty = true; return; }
   if (menu.tab() === 'men' && scopeQuiet()) { men.next(); panelDirty = true; return; }
   if (scopeQuiet()) return;
   if (regActive()) reg.next(); else { menu.setTab('cal'); calib.next(); }
@@ -254,6 +267,7 @@ function updateScopeInfo() {
   scope.rodLost = !rodMount.visible;
   scope.warn = !(c.use && c.hasTip) ? ['Rod not', 'calibrated'] : !reg.T ? ['Knee not', 'registered'] : [];
   scope.boneMM = reg.T && reg.tipNow ? reg.tipNow.mm : null;
+  scope.tourLines = tour.monitorLines();
   scope.drawInfo();
 }
 
@@ -269,7 +283,7 @@ const menu = makeMenu({
   adjusted: () => { rodSource = 'adjusted'; },
   monitorHere: () => monitorHere(),
   monitorText: () => monitorText(),
-  parts, kneeQ, men,
+  parts, kneeQ, men, tour, speed,
   opticsText: () => `Exposure ×${scope.gain.toFixed(2)}${S.settings.optics.autoExp ? ' (auto)' : ' (fixed)'} · haze ${S.settings.optics.hazePct} % · ${scope.rt.width} px`,
 });
 panel = menu.panel;
@@ -340,6 +354,7 @@ $('btnClearReg').onclick = () => {
   status('Registration cleared.');
 };
 $('btnExport').onclick = () => S.exportJSON();
+$('btnTourExport').onclick = () => tour.exportResults();
 $('btnImport').onclick = () => $('fileImport').click();
 $('fileImport').onchange = async e => {
   const f = e.target.files[0];
@@ -362,8 +377,17 @@ S.onChange(() => {
   xr.showModels(S.settings.showControllers);
   if (landmarks) landmarks.refresh();
   refreshRegInfo();
+  refreshTourInfo();
   panelDirty = true;
 });
+
+/** Tour results on the web page. */
+function refreshTourInfo() {
+  const R = S.settings.tour.results;
+  $('tourinfo').textContent = R.length ? R.slice(-5).reverse().map(r =>
+    `${r.date}: ${Math.floor(r.timeS / 60)}:${String(Math.floor(r.timeS % 60)).padStart(2, '0')}, path ${r.pathMM} mm, bone hits ${r.hits}, missed ${r.missed}`).join('\n')
+    : 'No tours yet: in MR use the panel tab "Tour".';
+}
 
 function status(text) { $('status').textContent = text; }
 
@@ -421,6 +445,7 @@ renderer.xr.addEventListener('sessionstart', () => {
   scene.background = null;            // passthrough: the real room shows behind
   controls.enabled = false;
   reg.sessionStart(renderer.xr.getSession());
+  speed.sessionStart(renderer.xr.getSession());   // asks for 72 Hz, restarts the fps meter
   kneeFloat = false;
   applyKnee();
   panel.mesh.visible = true;
@@ -440,6 +465,7 @@ renderer.xr.addEventListener('sessionend', () => {
   rodMount.visible = false;
   if (calib.isRecording()) calib.stop();
   reg.sessionEnd();
+  speed.sessionEnd();
   updateTouchMarks();
   if (knee) { knee.group.visible = true; kneeToViewer(knee); setKneeLook(knee, 'solid'); }
   kneeFloat = false;
@@ -482,6 +508,8 @@ function refreshDebug() {
   debug.set('filt', `Smoothing ${f.on ? `on · ${f.minCutoffHz.toFixed(1)} Hz · beta ${f.beta}` : 'off'}`);
   const s = knee && knee.sizeM;
   debug.set('knee', s ? `Knee ${Math.round(s.x * 1000)} × ${Math.round(s.y * 1000)} × ${Math.round(s.z * 1000)} mm, ${knee.triangles} triangles` : 'Knee loading…');
+  debug.set('speed', speed.text());
+  debug.set('tour', `Tour ${tour.state}${tour.state === 'run' ? ` · stop ${tour.i + 1}/9 · ${tour.whyText()}` : ''} · ${S.settings.tour.results.length} saved`);
   debug.set('ver', `${APP_VERSION} · ${inMR ? 'MR' : '3D viewer'}`);
   debug.show();
   if (panel.mesh.visible) panelDirty = true;
@@ -501,12 +529,19 @@ async function start() {
 
   reg.names = notes.names;
   refreshRegInfo();
+  refreshTourInfo();
   knee = await loadKnee(KNEE_URL, f => { $('loadtext').textContent = `Loading knee… ${Math.round(f * 100)}%`; });
   scene.add(knee.group);
   kneeToViewer(knee);
   scope.setKnee(knee);
   refreshPartsInfo();
-  parts.load().then(ok => { if (ok) { scope.setParts(parts); men.attach(); refreshPartsInfo(); panelDirty = true; } })
+  parts.load().then(ok => {
+    if (!ok) return;
+    scope.setParts(parts); men.attach(); refreshPartsInfo(); panelDirty = true;
+    // compile the scope shaders now, so the first scope frame in the headset does not stall (Phase 6)
+    const t0 = performance.now();
+    scope.prewarm().then(() => { scope.warmMS = Math.round(performance.now() - t0); }).catch(err => console.warn('prewarm', err));
+  })
     .catch(err => { console.warn('inside parts not loaded', err); });
   landmarks = new Landmarks({ knee, camera, dom: renderer.domElement, names: notes.names, ruler: notes.ruler });
   landmarks.buildPage({ buttons: $('lmbuttons'), hint: $('lmhint'), scale: $('lmscale'), clear: $('btnLmClear') });
@@ -524,6 +559,7 @@ async function start() {
   let liveDrawT = 0;
   renderer.setAnimationLoop(time => {
     const dt = Math.min(clock.getDelta(), 0.1);
+    speed.frame(time);                // fps meter + auto speed steps (MR)
     scope.followKnee();               // parts / scope copy follow the knee (viewer, floating or registered)
     if (renderer.xr.isPresenting) {
       xr.update();                    // buttons, laser (the grips were updated by three.js just before)
@@ -541,15 +577,21 @@ async function start() {
       }
       if (grab) dragMonitor();
       else if (placeFrames === 0 && S.settings.scope.monitor.rel === 'knee') loadMonitor(); // follows the knee anchor
+      const t0 = performance.now();
       scope.render(dt);               // the arthroscope picture, before the headset view
-      // live numbers on the panel: redraw 10 times a second while recording, or on the Register tab
-      if ((calib.isRecording() || ['reg', 'men', 'optics'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      speed.addCPU('scope', performance.now() - t0);
+      tour.update(dt);                // tour: is the current stop centred? hits, path (Phase 6)
+      // live numbers on the panel: redraw 10 times a second while recording, or on the Register / Menisci tab
+      // (other tabs: 4 times a second with the debug lines; the panel skips the redraw when nothing changed)
+      if ((calib.isRecording() || ['reg', 'men'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
     if (debug.tick(dt)) { refreshDebug(); if (renderer.xr.isPresenting) updateScopeInfo(); }
     if (panelDirty) { panelDirty = false; panel.draw(); }
+    const t1 = performance.now();
     renderer.render(scene, camera);
+    if (renderer.xr.isPresenting) speed.addCPU('eyes', performance.now() - t1);
   });
 }
 
@@ -559,6 +601,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan,
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, xr, calib, reg, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };

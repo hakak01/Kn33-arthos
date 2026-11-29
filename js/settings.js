@@ -114,6 +114,12 @@ export function defaults() {
       contrastPct: 100,               // contrast
       vignettePct: 40,                // darker edge of the round picture
     },
+    // Phase 6: timed diagnostic tour (js/tour.js). A stop is seen when it stays in the picture centre (within coneDeg)
+    // at minMM–maxMM from the lens for holdS seconds. results = saved tours [{ date, timeS, pathMM, hits, seen, missed, stopsS }]
+    tour: { holdS: 1, coneDeg: 12, minMM: 3, maxMM: 25, marker: false, results: [] },
+    // Phase 6: speed (js/perf.js). auto = make the scope picture cheaper when the frame rate drops; level = the step it
+    // settled on (0 = full); hz = the frame rate asked from the headset
+    perf: { auto: true, level: 0, hz: 72 },
   };
 }
 
@@ -140,7 +146,8 @@ function merge(dst, src) {
     if (!(k in src)) continue;
     const d = dst[k], s = src[k];
     // fixed-size arrays must keep their size; an EMPTY default array is a list of any length (e.g. trace points)
-    if (Array.isArray(d)) { if (Array.isArray(s) && (s.length === d.length || (d.length === 0 && s.length <= 30000)) && s.every(Number.isFinite)) dst[k] = [...s]; }
+    if (k === 'results') { if (Array.isArray(s)) dst[k] = s.filter(x => x && typeof x === 'object').slice(-50).map(x => JSON.parse(JSON.stringify(x))); }
+    else if (Array.isArray(d)) { if (Array.isArray(s) && (s.length === d.length || (d.length === 0 && s.length <= 30000)) && s.every(Number.isFinite)) dst[k] = [...s]; }
     else if (d && typeof d === 'object') merge(d, s);
     else if (typeof s === typeof d && (typeof s !== 'number' || Number.isFinite(s))) dst[k] = s;
   }

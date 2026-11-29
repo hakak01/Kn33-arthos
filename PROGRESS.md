@@ -1,13 +1,81 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v10.0 BUILT on branch ccr-db570e1b-bd0cvj** (REALISM PLAN Phase 5 "match the
-real look": desktop tune page). Not yet on GitHub Pages: it goes live when pull request #5 (Phase 4 + 5) is merged to main.
+**Status (29 Nov 2026, end of session): v11.0 BUILT on branch ccr-db570e1b-bd0cvj** (REALISM PLAN Phase 6 "speed and test":
+auto speed for 72 fps + timed 9-stop diagnostic tour). Pull request #5 (Phases 4 + 5) is merged, so v10.0 is on
+GitHub Pages; v11.0 goes live when a new pull request with this branch is merged to main.
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
-Phase 4 scope optics (v9.0), Phase 5 look tuning (v10.0). Next: Phase 6 (72 fps on the Quest + timed 9-landmark tour).
+Phase 4 scope optics (v9.0), Phase 5 look tuning (v10.0), Phase 6 speed + tour (v11.0). The REALISM PLAN is complete.
+Next: test v11.0 on the real Quest 3 (speed numbers + one full tour), then step 8 (accuracy check).
 Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## REALISM PLAN Phase 6 — speed + timed diagnostic tour: BUILT (v11.0, 29 Nov 2026)
+**Built** (`js/perf.js`, `js/tour.js`, `js/tourmath.js` new; `js/scope.js`, `js/panel.js`, `js/menu.js`, `js/main.js`,
+`js/settings.js`, `js/parts.js`, `index.html` changed)
+- **Speed (72 fps):**
+  - The app asks the headset for 72 frames per second (the Quest Browser can run 90, which leaves less time per frame).
+  - Speed meter: frames per second, worst frame, time spent on the scope picture and on the headset view, triangles.
+    Shown in the debug lines, on the Optics tab (bottom) and on the Tour tab (bottom).
+  - **Auto speed** (Optics tab, ON by default): if the frame rate stays below 92 % of 72, the scope picture gets cheaper
+    one step at a time: 1 = picture at most 768 px, 2 = 512 px, 3 = 512 px with less edge smoothing, 4 = the scope
+    picture is drawn every 2nd frame (36 per second; the stop rule and tour still run every frame). After 10 s at full
+    speed it tries one step better (waits 30 s, then longer, if that step was too slow before). The step is remembered
+    for the next MR session. "Speed step back to full" resets it. Nothing else (look, calibration) is changed.
+  - Shader warm-up: the scope's shaders are prepared while the page loads (~0.4 s), so entering MR does not freeze.
+  - The headset panel is only redrawn when something on it changed (each redraw sends a big picture to the graphics card).
+- **Diagnostic tour** (new panel tab **Tour**; 9 tabs now, "Calibrate" is shortened to "Calib"):
+  - 9 stops in order: 1 patellofemoral joint (patella undersurface), 2 trochlea, 3 notch with ACL, 4 PCL, 5 medial condyle
+    and plateau, 6 medial meniscus anterior horn THEN posterior horn, 7 lateral compartment, 8 lateral meniscus (body),
+    9 popliteus hiatus (posterolateral corner of the lateral meniscus).
+  - Each target point lies on the atlas knee surface (found from the atlas shapes; checked: within 0.1 mm). Meniscus points
+    follow your meniscus trace; the patella point follows the patella sliders.
+  - A stop counts when its point stays in the CENTRE of the scope picture (within 12°), 3–25 mm from the lens, with
+    nothing hard in between (bone, cartilage, menisci) and the lens not in soft tissue, for 1 s (button: 1 s / 2 s).
+  - Right trigger = start the timer, A = skip a stop; buttons Start/Restart, Skip stop, Stop tour, Target marker
+    (a small green ball on the target, to learn the places; off by default).
+  - The OR monitor shows (bottom left): stop number + name, time, hits, and why it does not count yet ("Not centred 18°",
+    "Too far", "View blocked", "Lens in soft tissue"…); "✓ name" when a stop is done; a buzz on each stop.
+  - Scores: total time, path of the real tip (mm), **bone hits** (the real tip touches bone or cartilage: within 0.5 mm;
+    counts again only after lifting 1.5 mm), stops missed, time of each stop. Saved with the date (last 50 tours, in this
+    browser + Export JSON). Web page: box "Diagnostic tour results" with the last 5 and **Export tour results (JSON)**.
+- Found by the tour test: at the popliteus hiatus the scanned LCL (from your second scan) showed inside the joint as a
+  flat beige patch. MCL and LCL lie outside the joint wall, so the ATLAS view now hides them (like the scanned capsule).
+
+**Tested (container only)**
+- tests/tour.test.mjs (Node, new): all pass. View check (centre 11° in / 13° out, too far / close, bone in between
+  blocks, the surface under the target does not), hit counter, clock, results saved + broken files, auto speed steps
+  (72 fps stays, 55 fps steps down, waits 30 s, the same slow step waits 60 s next time, settings saved, off = full).
+- tests/tour.test.cjs (browser, IWER, new): all pass. All 10 points within 0.1 mm of their surface; after warm-up the
+  first scope picture needs no new shaders; 9 tabs; panel skips unchanged redraws. **Full tour**: the rod was driven to a
+  place 6–11 mm from each point (0° lens): all 9 stops seen in order, result saved (time, path, time per stop); monitor
+  lines; bone hits 2 touches = 2; A skips; target marker; auto speed on the slow emulator steps down (768 px), step 3 =
+  512 px + 2× smoothing, step 4 = picture every 2nd frame; export file; results kept after reload.
+- Scope pictures at stops 1, 3, 6, 9 (tour-stop*.png) checked by eye: patella cartilage, notch, medial meniscus,
+  lateral meniscus corner.
+- All older tests pass: mr, reg, scope, atlas, soft, optics, label, tune (browser) and calibmath, regmath, sdf, parts,
+  atlas, soft, look (Node). They now switch Auto speed off (the emulator's 2–10 fps would shrink the picture).
+  atlas.test.cjs updated: MCL + LCL now hidden in the ATLAS view (Parts tab lists 17 parts).
+  parts.test.cjs: 22 pass, 1 fail = "camera 6 mm inside the femur: flat bone colour" at spread 10.0–10.2 (limit 10). The
+  same result on the v10.0 code (checked), so it is not caused by Phase 6; it is the borderline check noted last session.
+- Real Quest 3: NOT yet tested. The emulator is software-rendered (2–10 fps), so the real Quest speed is still unknown.
+
+**What to do on the Quest (short)**
+1. Open the app, Enter MR, register as usual. Look at the Optics tab bottom line: "72/72 fps" is the goal.
+2. Use the scope for 1 minute. If Auto speed moves to step 1–2 that is fine. Tell me the step it settles on and the
+   "worst … ms" number. If it reaches step 4, tell me (then the scope picture itself needs a lighter shader).
+3. Tour tab: right trigger = start. Do the 9 stops. If a stop seems impossible to "count", switch Target marker ON to see
+   where the point is, and tell me which stop.
+4. Export tour results on the web page (after Exit MR) if you want to keep them.
+
+**Open problems**
+- The tour points are fixed places on this atlas fit (scan frame). If the atlas is rebuilt (tools/parts/atlas.mjs), the
+  test checks they are still on the surface; if not, they must be found again.
+- The tour "seen" rule does not check soft tissue in the way (ACL in front of the PCL, fronds): only bone, cartilage and
+  menisci block the view.
+- The reachability check used straight lines from the front; whether every stop is comfortable through your real portals at
+  90° needs the real Quest test (popliteus hiatus and the posterior horn are the hard ones, as in real knees).
 
 ## REALISM PLAN Phase 5 — match the real look: BUILT (v10.0, 29 Nov 2026)
 **Built** (`tune.html`, `js/tune.js`, `js/look.js` new; `js/optics.js`, `js/scope.js`, `js/soft.js`, `js/parts.js`,

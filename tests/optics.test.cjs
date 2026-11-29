@@ -37,6 +37,8 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await loaded();
+  // Phase 6: the emulator runs ~10 fps, so Auto speed would shrink the scope picture: off for the older tests
+  await page.evaluate(() => { __app.settings.perf.auto = false; __app.S.changed(); __app.S.save(); });
 
   // ---------- materials + maths (no headset needed) ----------
   const M = await page.evaluate(async () => {
@@ -60,7 +62,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   ok(M.lens.every(l => Math.abs(l.edge - 1) < 1e-9 && l.mono), 'lens mapping: the edge is always the lens half angle, angle grows with radius');
   ok(Math.abs(M.lens[1].k) < 1e-12 && Math.abs(M.lens[1].mid - 0.5) < 1e-9 && M.lens[0].mid > 0.55 && M.lens[2].mid < 0.45,
     'distortion 0 % = none (rectilinear), 50 % = equidistant fisheye, 100 % = stronger barrel');
-  ok(M.tabs.length === 8 && M.tabs.includes('Optics'), `panel has 8 tabs incl. Optics (${M.tabs.join(', ')})`);
+  ok(M.tabs.length === 9 && M.tabs.includes('Optics'), `panel has 9 tabs incl. Optics (${M.tabs.join(', ')})`);
 
   // ---------- MR: calibrated rod, registered knee, rod driver ----------
   await page.evaluate(() => {

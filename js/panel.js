@@ -1,6 +1,8 @@
 // A flat 3D panel drawn on a canvas, with buttons, sliders and text labels.
 // Used inside the headset, where the normal web page cannot be seen.
 // Copied from hakak01/hip-fracture-vr (js/panel.js); added the pxPerM option.
+// Phase 6 speed: draw() first builds a short key of everything shown; if nothing changed, the canvas is not redrawn
+// and not re-sent to the graphics card (a 600 × 1076 upload costs the Quest a few ms).
 import * as THREE from 'three';
 
 export class Panel {
@@ -34,6 +36,7 @@ export class Panel {
   /** Show another set of items (a different tab). */
   setItems(items) {
     this.items = items;
+    this.lastKey = null;
     this.hover.clear();
     this.capture.clear();
     this.draw();
@@ -81,7 +84,20 @@ export class Panel {
     if (this.hover.get(id)) { this.hover.delete(id); this.draw(); }
   }
 
+  /** Everything the panel would show now, as one string. */
+  key() {
+    const val = v => (typeof v === 'function' ? v() : v);
+    const hov = new Set(this.hover.values());
+    return this.items.map(it => [val(it.label), val(it.color), val(it.bg), val(it.right), val(it.rightColor),
+      it.active ? it.active() : 0, it.disabled ? it.disabled() : 0, it.value ? it.value().toFixed(3) : '',
+      hov.has(it) ? 'h' : '', this.pressedFlash === it ? 'p' : ''].join('\u0001')).join('\u0002') + this.capture.size;
+  }
+
   draw() {
+    const k = this.key();
+    if (k === this.lastKey) return;      // nothing changed: no redraw, no texture upload
+    this.lastKey = k;
+    this.drawCount = (this.drawCount || 0) + 1;
     const c = this.ctx, W = this.canvas.width, H = this.canvas.height;
     const val = v => (typeof v === 'function' ? v() : v);
     const text = it => val(it.label);
