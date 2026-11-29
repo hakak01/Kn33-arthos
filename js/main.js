@@ -18,6 +18,7 @@ import { Debug, mm } from './debug.js';
 import { Calibrator, calibSummary } from './calibration.js';
 import { Probe, probeSummary, LiveWander } from './probe.js';
 import { ShaftCal } from './shaftcal.js';
+import { ProbeChecker } from './probecheck.js';
 import { PoseFilter } from './oneeuro.js';
 import { makeMenu, fmtParam } from './menu.js';
 import { Landmarks, parseNotes, DOT_IDS } from './landmarks.js';
@@ -29,7 +30,7 @@ import { Tour } from './tour.js';
 import { Speed } from './perf.js';
 import { Checker, checkSummary } from './check.js';
 
-const APP_VERSION = 'v13.2 · probe calibrated like the scope';
+const APP_VERSION = 'v14.0 · probe landmark check';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -185,8 +186,21 @@ const shaft = new ShaftCal({
   haptic: (k, ms) => xr.pulse('right', k, ms),
   onChange: () => { panelDirty = true; },
 });
-const probeTab = () => ['probe', 'probeAdj'].includes(menu.tab());
-xr.onLeftTrigger = () => { if (menu.tab() === 'probe' && !shaft.active() && !calib.isRecording() && !reg.isBusy()) probeCal.trigger(); };
+// probe phase 2: 3-landmark check on the atlas knee (Probe tab -> "Landmark check…"), raw poses of both hands
+const pcheck = new ProbeChecker({
+  parts, hardDist: (x, y, z) => scope.hardDist(x, y, z),
+  toScan: () => { if (!reg.T || !knee) return null; knee.group.updateMatrixWorld(true); return knee.model.matrixWorld.clone().invert(); },
+  probePose: () => (probeMount.visible ? { tip: probe.tipWorld(new THREE.Vector3()), q: probeMount.quaternion } : null),
+  scopeTip: () => reg.rawTip(),
+  haptic: (who, k, ms) => xr.pulse(who === 'probe' ? 'left' : 'right', k, ms),
+  onChange: () => { panelDirty = true; },
+});
+const probeTab = () => ['probe', 'probeAdj', 'probeCheck'].includes(menu.tab());
+xr.onLeftTrigger = () => {
+  if (calib.isRecording() || reg.isBusy()) return;
+  if (menu.tab() === 'probeCheck') pcheck.trigger('probe');
+  else if (menu.tab() === 'probe' && !shaft.active()) probeCal.trigger();
+};
 
 // right trigger and A go to the Register tab when it is open (or busy), else to the calibration.
 // On the Scope, Parts and Optics tabs they do nothing (so a trigger press while scoping does not start a calibration).
@@ -196,12 +210,14 @@ const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isB
 const scopeQuiet = () => ['scope', 'parts', 'men', 'optics', 'tour'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
 const checkTab = () => menu.tab() === 'check' && !calib.isRecording() && !reg.isBusy();
 xr.onRightTrigger = () => {
+  if (menu.tab() === 'probeCheck') { pcheck.trigger('scope'); return; }   // the scope tip on the same spot
   if (probeTab()) { if (shaft.active()) shaft.trigger(); return; }   // right trigger = shaft touches only
   if (checkTab()) { check.trigger(); return; }
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.trigger(); panelDirty = true; return; }
   if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); }
 };
 xr.onAButton = () => {
+  if (menu.tab() === 'probeCheck') { pcheck.next(); return; }
   if (probeTab()) { if (shaft.active()) shaft.cancel(); else if (menu.tab() === 'probe') probeCal.next(); return; }
   if (checkTab()) { check.next(); return; }
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.skip(); panelDirty = true; return; }
@@ -332,7 +348,7 @@ function updateScopeInfo() {
 // ---------- headset panel (5 tabs, js/menu.js) ----------
 let panelDirty = false;
 const menu = makeMenu({
-  calib, reg, debug, check, probeCal, shaft, liveWander,
+  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck,
   exit: () => xr.exit(),
   resetRod: () => resetRod(),
   toggleKnee: () => toggleKneeMR(),
@@ -409,7 +425,7 @@ $('btnClearReg').onclick = () => {
   S.settings.reg = S.defaults().reg;
   S.changed();
   reg.reset();
-  check.reset();
+  check.reset(); pcheck.reset();
   status('Registration cleared.');
 };
 $('btnExport').onclick = () => S.exportJSON();
@@ -421,7 +437,7 @@ $('fileImport').onchange = async e => {
   try {
     const d = await S.importJSON(f);
     if (d && d.kind === 'knee-scope-look') { status(`Scope look "${S.settings.look.name}" imported (calibration unchanged).`); e.target.value = ''; return; }
-    rodSource = 'imported'; calib.reset(); reg.reset(); check.reset(); men.refit(); status('Settings imported.');
+    rodSource = 'imported'; calib.reset(); reg.reset(); check.reset(); pcheck.reset(); men.refit(); status('Settings imported.');
   } catch (err) { status('Import failed: ' + err.message); }
   e.target.value = '';
 };
@@ -530,7 +546,7 @@ renderer.xr.addEventListener('sessionend', () => {
   if (probeCal.isRecording()) probeCal.stop();
   if (calib.isRecording()) calib.stop();
   reg.sessionEnd();
-  check.reset();
+  check.reset(); pcheck.reset();
   speed.sessionEnd();
   updateTouchMarks();
   if (knee) { knee.group.visible = true; kneeToViewer(knee); setKneeLook(knee, 'solid'); }
@@ -643,6 +659,7 @@ async function start() {
       if (reg.T) { kneeToRoom(knee, reg.T); kneeFloat = false; } // locked to the real knee
       if (knee.group.visible !== (S.settings.kneeLook !== 'off' && (!!reg.T || kneeFloat))) applyKnee();
       check.update(time / 1000);      // accuracy check: dot touches, pivot swing (step 8)
+      pcheck.update(time / 1000, menu.tab() === 'probeCheck');   // probe landmark check: spot ball, touches
       updateTouchMarks();
       men.update(menu.tab() === 'men' && xr.rightTriggerHeld);   // meniscus trace: records while the trigger is held
       if (placeFrames > 0 && --placeFrames === 0) {
@@ -657,7 +674,7 @@ async function start() {
       tour.update(dt);                // tour: is the current stop centred? hits, path (Phase 6)
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register / Menisci tab
       // (other tabs: 4 times a second with the debug lines; the panel skips the redraw when nothing changed)
-      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -675,6 +692,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, probeCal, shaft, liveWander, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };

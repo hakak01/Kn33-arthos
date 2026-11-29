@@ -191,6 +191,18 @@ compartment, lateral meniscus, popliteus hiatus), counting bone hits.
 
 ---
 
+## PROBE PLAN — second instrument (probe hook), one phase per session
+1 model + calibration like the scope (BUILT v13.0–v13.2) · 2 3-landmark accuracy check on the atlas knee (BUILT v14.0) ·
+3 1€ filter on the tip + freeze/warning on tracking loss · 4 tip/shaft collision with the atlas bones, haptic pulse,
+cartilage-scuff count · 5 hook in the scope view at true scale, meniscus dents and lifts · 6 triangulation metrics panel.
+
+### Probe Phase 2 — 3-landmark check: BUILT (v14.0)
+Probe tab -> "Landmark check": touch 3 spots on the atlas femur (trochlear groove, medial condyle front-most point, lateral
+notch wall; normals in 3 directions) with the hook tip; optional scope touch on the same spot first. Per spot: gap to the
+virtual surface (SDF) + distance to the spot. PASS = |gap| ≤ 2 mm and spot ≤ 5 mm. Cause from the scope touches (probe /
+registration / both / knee shifted). "Apply tip shift" = least-squares tip shift from the gaps -> probe fine adjust.
+Results with the accuracy checks. Details: PROGRESS.md.
+
 ## Step 1 — Skeleton + rod: DONE (v1.1)
 See PROGRESS.md.
 

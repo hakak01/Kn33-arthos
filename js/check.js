@@ -330,7 +330,11 @@ export class Checker {
 export function checkSummary(n = 5) {
   const R = settings.check.results;
   if (!R.length) return 'No checks yet: in MR use the panel tab "Check".';
-  return R.slice(-n).reverse().map(r => r.kind === 'dots'
+  return R.slice(-n).reverse().map(r => r.kind === 'probeMarks'
+    ? `${r.date}: probe landmarks ${r.pass ? 'PASS' : 'FAIL'} · gap RMS ${f1(r.gapRmsMM)} mm, worst ${f1(r.maxGapMM)} mm, ` +
+      `farthest from spot ${f1(r.maxSpotMM)} mm, ${r.n} spots${r.scopeGapMM && r.scopeGapMM.some(x => x !== null) ? ' (+ scope)' : ''}` +
+      `${r.pass ? '' : ` · ${{ probe: 'PROBE CALIBRATION', registration: 'REGISTRATION', both: 'probe + registration', spot: 'knee shifted', unknown: 'cause unknown' }[r.cause] || ''}`}`
+    : r.kind === 'dots'
     ? `${r.date}: dots ${r.pass ? 'PASS' : 'FAIL'} · RMS ${f1(r.rmsMM)} mm, worst ${f1(r.maxMM)} mm (dot ${r.worstDot}), ${r.n} dots, ` +
       `limit ${r.limitMM} mm${r.driftWarn ? ` · DRIFT ${f1(r.shiftMM)} mm` : ''}${r.reregistered ? ' · registered again' : ''}`
     : `${r.date}: pivot · saved tip wanders ${f1(r.savedRmsMM)} mm, real tip ${f1(r.movedMM)} mm off${r.pass ? '' : ' · RECALIBRATE'}`).join('\n');

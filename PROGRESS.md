@@ -1,6 +1,7 @@
 # Progress
 
-**Status (29 Nov 2026, end of session): v13.2 BUILT on branch ccr-db570e1b-bd0cvj** (probe calibrated like the scope + Adjust page; v13.0 is merged, PR #9). Next: Quest test, then probe phase 2.
+**Status (29 Nov 2026, end of session): v14.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 2: 3-landmark check on the
+atlas knee; v13.0 is merged, PR #9). Next: Quest test of v13.2 + v14.0, then probe phase 3 (1€ filter + tracking-loss freeze).
 Pull request #6 (v11.0) is merged, so v11.0 is on GitHub Pages; v12.0 goes live when a new pull request with this
 branch is merged to main.
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
@@ -10,6 +11,44 @@ Note: this file lives in the repo root (PROGRESS.md), there is no docs/ folder.
 Tip: after an update the Quest Browser may still show the old version (saved copy). Close the tab and reopen; if still
 old: Settings -> Privacy -> Clear browsing data -> ONLY "Cached images and files" (not cookies/site data: calibration
 and registration live there).
+
+## PROBE HOOK — Phase 2 of 6: 3-landmark check on the atlas knee: BUILT (v14.0, 29 Nov 2026)
+**Why:** to check that the drawn probe tip lies where the real hook tip touches the real Sawbones ("what I see = what I
+touch"), and if not, whether the PROBE calibration or the REGISTRATION is to blame.
+**Built** (`js/probecheck.js`, `tools/parts/probemarks.mjs`, `tests/probecheck.test.cjs` new; `js/probemath.js`, `js/menu.js`,
+`js/main.js`, `js/check.js`, `tests/probe.test.mjs` changed)
+- **Probe tab → "Landmark check: 3 spots on the knee…"** (page 'probeCheck'). 3 spots on the ATLAS femur, each facing a
+  different way so the check sees tip errors in all 3 directions: 1 Trochlear groove (faces up), 2 Medial femoral condyle,
+  front-most point (faces you), 3 Lateral wall of the notch, front part (faces the middle). Found offline from the atlas
+  mesh + SDF (`tools/parts/probemarks.mjs`, prints numbers only). The lateral plateau centre was tried: only ~1.7 mm room
+  for a 3 mm probe under the condyle at 90°, so it was dropped.
+- A **yellow ball** marks the current spot on the real knee (drawn on top) and in the scope picture.
+- **Touch:** hook tip on the REAL bone at the ball, hold still, LEFT (probe-hand) trigger: 0.5 s average, refused if the tip
+  moves > 1.5 mm. Optional, first: the SCOPE tip on the same spot, RIGHT trigger. A = result. Skip / tap a row = redo.
+- **Measured per spot:** gap = probe tip to the virtual bone/cartilage surface (atlas SDF: + above, − inside; expect about
+  +0.7 mm = the round end of the hook) and distance to the marked spot. **PASS** = every |gap| ≤ 2 mm and every spot ≤ 5 mm.
+- **Why it failed** (needs the scope touches): scope on the surface but probe not = PROBE calibration; both off the same
+  way (within 1 mm of each other) = REGISTRATION; both off differently = both; on the surface but far from the spot = knee
+  shifted along the bone. Without scope touches it asks for them.
+- **"Apply tip shift":** the tip shift (probe controller frame) that best removes the gaps (probe minus scope gap per spot,
+  or minus 0.7 mm), added to the Adjust page values (settings.probe.adjMM). Only shown when ≥ 0.5 mm; refused > 8 mm.
+- Live line: "Probe tip to surface +x mm · spot y mm". Results saved with the accuracy checks (settings.check.results,
+  kind 'probeMarks', last 50) and listed in the web page box "Accuracy check".
+**Tested (container):** probe.test.mjs (spots on the atlas surface within 0.02 mm, clear of the menisci, normals > 45°
+apart; pass / probe / registration / spot / unknown causes; tip shift recovers a (1.5, −1, 2) mm error exactly; one
+direction only; > 8 mm refused) and probecheck.test.cjs (emulator, both hands driven: all good PASS gaps 0.6–0.7 mm;
+knee moved 3 mm → FAIL "registration"; probe tip off (2, −1.5, 2.5) mm → FAIL "probe", shift found (2.0, −1.9, 2.6),
+applied → PASS; skip, Back, page box, reload) pass. probe, mr, check browser tests and check/calibmath/regmath Node pass.
+Real Quest: NOT yet tested.
+**On the Quest (short)**
+1. Register the knee (Register tab) and calibrate the probe (Probe tab) as usual. Parts tab: Scope view ATLAS.
+2. Probe tab → "Landmark check…" → A. The yellow ball shows spot 1.
+3. Optional: scope tip on the real bone at the ball, RIGHT trigger. Then the hook tip on it, LEFT trigger. Repeat for spots 2, 3.
+4. A = result. Tell me: PASS/FAIL, the gaps, and the cause line. If it says "probe", try "Apply tip shift" and check again.
+**Open problems / notes**
+- The 3 spots are all on the femur (the registration is one rigid fit, the dot check covers the tibia).
+- If ropes run through the notch on the Sawbones, skip spot 3 (2 spots still give a result, but no tip shift).
+- The ball shows where the REGISTRATION puts the spot; touch the real anatomical spot (a few mm away is fine).
 
 ## PROBE HOOK — Phase 1c: probe calibrated exactly like the scope + fine adjust (v13.2, 29 Nov 2026)
 **Why:** the user wanted the same calibration as the scope (steps, angle, drift), with a way to adjust angle and drift.
