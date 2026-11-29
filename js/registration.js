@@ -229,7 +229,7 @@ export class Registrar {
   /** Use a new pose: draw it, save it, and put a new anchor there. */
   accept(T, info) {
     this.T = T;
-    Object.assign(settings.reg, info, { has: true, R: round6(T.R), t: round6(T.t), anchorId: '',
+    Object.assign(settings.reg, info, { has: true, R: round6(T.R), t: round6(T.t), anchorId: '', stamp: Date.now(),
       date: new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) });
     this.status = 'live';
     this.dropAnchor();

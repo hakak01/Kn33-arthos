@@ -34,13 +34,14 @@ Done: 1 skeleton + rod; 2 rod calibration; 3 landmarks + registration; 4 scope v
 - Phase 3 soft tissue that bends (synovium + pouch + fat pad, medial plica, lig. mucosum, fronds; red-out): BUILT v8.0.
 - Phase 4 scope optics (wet looks, tip light fall-off, auto-exposure, haze, particles/bubbles, lens, fringe, noise): BUILT v9.0.
 - Phase 5 desktop tune page + user screenshots (/reference-private, never committed): BUILT v10.0.
-- Phase 6 72 fps (auto speed) + timed 9-landmark diagnostic tour: BUILT v11.0. Next: real Quest test, then step 8 accuracy check.
+- Phase 6 72 fps (auto speed) + timed 9-landmark diagnostic tour: BUILT v11.0.
+- Step 8 accuracy check (dots again vs saved fit, pass/fail, drift, pivot check): BUILT v12.0. Next: real Quest test of v11–v12.
 KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the real Sawbones / silicone menisci).
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
 - js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
-- js/menu.js: headset panel layout, 9 tabs (Calib, Register, Scope, Parts, Menisci, Optics, Tour, Smooth, Manual).
+- js/menu.js: headset panel layout, 10 tabs (Calib, Register, Scope, Parts, Menisci, Optics, Tour, Check, Smooth, Manual).
 - js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor;
   near 0.5 mm, far 150 mm. Stop rule (updateTip): lens pulled back along the shaft to 0.5 mm outside bone/menisci
   (smoothed), joint envelope (soft push), "outside the joint"; debug overlay on the monitor.
@@ -52,6 +53,11 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
 - js/xr.js: enter/exit MR, controllers, laser to panels, hold B/Y to exit, right stick X, left squeeze.  js/panel.js: canvas headset panel.
 - js/rod.js: virtual rod; calibrated tip/axis if present, else ROD_PARAMS sliders (page + headset).
 - js/calibration.js: calibration steps in MR (tip pivot, rod direction spin, wander test), texts, saving.
+- js/check.js (Step 8, tab Check): touch dots again -> error per dot vs the SAVED fit (reg.T), PASS = RMS ≤ limit (3 mm)
+  and no dot > 1.5 × limit; drift = common shift ≥ 2 mm / turn ≥ 2° of all dots, or RMS +1 mm since the first check of
+  the same registration (settings.reg.stamp); check.warning() -> OR monitor corner; "Register from these dots"
+  (reg.solveDots); pivot check (saved tip spread + new pivot fit, "Use new tip"). js/checkmath.js: checkDots, driftTrend,
+  pivotCheck (plain JS). settings.check { limitMM, results last 50 }; page box "Accuracy check" (checkSummary).
 - js/calibmath.js: pure-JS solvers (pivot, axis, 3×3 eigen).  js/oneeuro.js: One Euro filter for the right grip.
 - js/settings.js: localStorage + Export/Import JSON.  js/debug.js: debug text.  tools/glb_summary.py: model summary.
 - label.html + js/label.js: phone label tool, knee_open.glb (-> knee_open_labels.json) or ?scan=knee knee.glb (-> knee_labels.json).
@@ -128,6 +134,9 @@ KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the
   `tests/tour.test.cjs <dir> <url>` (stops on surfaces, warm-up, full tour with the rod driven to each point (0° lens),
   hits, trigger/A, marker, auto speed on the slow emulator, export, reload; writes tour-*.png). Older browser tests switch
   settings.perf.auto off after loading (the emulator's ~10 fps would make Auto speed shrink the picture).
+  Step 8: `node tests/check.test.mjs` (Node: pass/fail, drift by shift / turn, one bad dot is not drift, trend, pivot
+  check, saving); `tests/check.test.cjs <dir> <url>` (Check tab, PASS, knee moved 4 mm -> FAIL + drift + monitor warning,
+  register from these dots, limit, pivot check with the rod slipped 3 mm + Use new tip, page box, reload; check-*.png).
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).

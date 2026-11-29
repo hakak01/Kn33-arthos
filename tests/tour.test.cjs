@@ -57,7 +57,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   console.log(`   surface distance (mm): ${A.d.map(x => x.map(v => v.toFixed(2)).join('/')).join(', ')}`);
   ok(A.d.flat().every(v => v < 1.0), 'every stop point lies on its surface (< 1 mm: cartilage, meniscus, ACL/PCL)');
   ok(A.n1 === A.n0, `shader warm-up (${A.warm} ms): the first scope picture compiles no new shaders (${A.n0} -> ${A.n1})`);
-  ok(A.tabs.length === 9 && A.tabs[6] === 'Tour', `panel has 9 tabs incl. Tour (${A.tabs.join(', ')})`);
+  ok(A.tabs.length === 10 && A.tabs[6] === 'Tour', `panel has 10 tabs incl. Tour (${A.tabs.join(', ')})`);
   ok(A.same, 'panel: draw() with nothing changed does not redraw');
 
   // ---------- MR: calibrated rod, registered knee, rod driver ----------

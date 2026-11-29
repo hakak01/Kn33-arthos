@@ -42,6 +42,7 @@ export function defaults() {
       surfBeforeMM: 0, surfAfterMM: 0, surfN: 0,  // point refine: mean distance of the touched points to the bone, before → after
       surfFemurMM: -1, surfTibiaMM: -1,             // point refine: mean after, femur points / tibia points (-1 = none)
       date: '',
+      stamp: 0,                       // when it was made (ms since 1970): accuracy checks belong to this registration
       anchorId: '',                   // saved Quest anchor at the knee (empty = none)
       relP: [0, 0, 0], relQ: [0, 0, 0, 1], // scan pose relative to that anchor
     },
@@ -120,6 +121,10 @@ export function defaults() {
     // Phase 6: speed (js/perf.js). auto = make the scope picture cheaper when the frame rate drops; level = the step it
     // settled on (0 = full); hz = the frame rate asked from the headset
     perf: { auto: true, level: 0, hz: 72 },
+    // step 8: accuracy check (js/check.js). limitMM = pass limit (RMS of the dot errors). results = saved checks, last 50:
+    // dots { date, time, regStamp, n, rmsMM, meanMM, maxMM, worstDot, pass, limitMM, errMM[7], shiftMM, turnDeg, driftWarn }
+    // or pivot { date, time, savedRmsMM, savedMaxMM, newRmsMM, movedMM, swingDeg, pass }
+    check: { limitMM: 3, results: [] },
   };
 }
 

@@ -284,13 +284,21 @@ menisci, ACL, PCL).
 - Scores: total time, camera (tip) path length in mm, number of tissue hits, tasks missed.
 - Save results with date; export as JSON.
 
-## Step 8 — Accuracy check
+## Step 8 — Accuracy check: BUILT (v12.0), real-headset test pending
 - User touches the landmarks again; the app reports the error in mm against the saved registration.
 - Pass or fail against a set limit (suggest 3 mm). Show a drift warning.
 - Repeat a pivot check on demand.
+- As built (v12.0, js/check.js + js/checkmath.js, panel tab "Check"): trigger = start, then touch dots (0.5 s still,
+  ≤ 1.5 mm, as in Register); each touch vs apply(saved T, scan dot) in mm, shown per dot next to its registration error.
+  A = result. PASS = RMS ≤ limit (default 3 mm; button 1.5/2/2.5/3/4/5) and no dot > 1.5 × limit.
+  Drift = rigid fit predicted -> touched: common shift (mean dot move) ≥ 2 mm or turn ≥ 2° = warning; also RMS grown
+  ≥ 1 mm since the first check of the same registration (settings.reg.stamp). Warning on the OR monitor corner.
+  "Register from these dots" = dots-only Horn fit from the check touches (Registrar.solveDots). Pivot check: swing about
+  a dent; spread of the SAVED tip (good < 1.5, fair < 3 mm) + new pivot fit; real tip ≥ 2 mm from the saved = "rod moved
+  in its clamp"; "Use new tip" saves it. settings.check { limitMM, results (last 50) }; web page box "Accuracy check".
 
 ---
 
 ## Open questions
-- Fiducial limit for step 8: 3 mm OK?
+- Fiducial limit for step 8: 3 mm OK? (built with 3 mm default, changeable on the Check tab)
 - Fat pad and synovium: not in the scan → REALISM PLAN Phase 3.
