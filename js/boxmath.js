@@ -109,3 +109,45 @@ export function depthText(id, f) {
   if (!id || !f) return 'free (not in a hole)';
   return `in ${HOLE_NAMES[id]}, depth ${(f.depth * 100).toFixed(1)} cm (${Math.round(f.depth * 1000)} mm)`;
 }
+
+// ---------- Step 2: the atlas knee in the box ----------
+// Default portal points in the TIBIA frame (mm): [medial, proximal, anterior] from the joint centre J.
+// AL = lateral (negative medial), AM = medial; about 12 mm above the joint line and 32 mm in front of its centre (skin side).
+export const PORTAL_DEFAULT_MM = { al: [-24, 12, 32], am: [24, 12, 32] };
+/** Tibia frame in the scan frame (metres): J = joint centre, e2 = medial, u = proximal (plateau normal), e1 = anterior. */
+export function tibiaFrame(frameM, frameL) {
+  const J = [0, 1, 2].map(i => (frameM.c[i] + frameL.c[i]) / 2);
+  return { J, e2: frameM.e2, u: frameM.u, e1: frameM.e1 };
+}
+/** Scan-frame point of tibia-frame coordinates [medial, proximal, anterior] in mm. */
+export function tibPoint(tib, mm) {
+  return [0, 1, 2].map(i => tib.J[i] + (mm[0] * tib.e2[i] + mm[1] * tib.u[i] + mm[2] * tib.e1[i]) / 1000);
+}
+/**
+ * Where the knee (scan frame) sits in the room. The proximal tibia is fixed to the box frame at 90° flexion: plateau level
+ * (proximal = up), front of the knee toward the user (anterior = -n of the front holes), medial toward AM. The midpoint of the
+ * two portal points sits on the midpoint of the AL and AM holes (a spacing difference is shared). Returns
+ * { R (9, row-major), t (3), errMM: {al, am}, handedOK, text, warn }.
+ */
+export function kneePlacement(frame, tib, portalsMM = PORTAL_DEFAULT_MM) {
+  if (!frame || !tib) return null;
+  const Y = [0, 1, 0], Z = mul(frame.holes.al.n, -1);       // anterior points toward the user
+  let X = cross(Y, Z);                                       // medial (x of the scan) = Y × Z
+  const handedOK = dot(X, frame.x) > 0;                      // right knee: medial must point from AL toward AM
+  X = unit(X);
+  // R = [X Y Z] · [e2 u e1]ᵀ (columns), row-major
+  const Rm = [X, Y, Z], Sm = [tib.e2, tib.u, tib.e1], R = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) R.push(Rm[0][r] * Sm[0][c] + Rm[1][r] * Sm[1][c] + Rm[2][r] * Sm[2][c]);
+  const ap = m => [R[0] * m[0] + R[1] * m[1] + R[2] * m[2], R[3] * m[0] + R[4] * m[1] + R[5] * m[2], R[6] * m[0] + R[7] * m[1] + R[8] * m[2]];
+  const pal = tibPoint(tib, portalsMM.al), pam = tibPoint(tib, portalsMM.am);
+  const midS = mul(add(pal, pam), 0.5), midR = mul(add(frame.holes.al.p, frame.holes.am.p), 0.5);
+  const t = sub(midR, ap(midS));
+  const al = add(ap(pal), t), am = add(ap(pam), t);
+  const errMM = { al: dist(al, frame.holes.al.p) * 1000, am: dist(am, frame.holes.am.p) * 1000 };
+  const worst = Math.max(errMM.al, errMM.am);
+  const warn = !handedOK || worst > 8;
+  const text = !handedOK ? 'Knee NOT placed right: AL and AM are on the wrong sides for a right knee. Calibrate again with AL on the left as seen from the front.'
+    : `Knee in the box (tibia fixed, 90° flexion). Portal points vs holes: AL ${errMM.al.toFixed(1)} mm, AM ${errMM.am.toFixed(1)} mm` +
+      (worst > 8 ? '. WARNING: the box holes are not spaced like the knee portals (box ' + (frame.alAmM * 1000).toFixed(0) + ' mm, knee ' + (dist(pal, pam) * 1000).toFixed(0) + ' mm).' : '.');
+  return { R, t, errMM, handedOK, text, warn, portals: { al, am } };
+}

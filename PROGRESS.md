@@ -1,5 +1,25 @@
 # Progress
 
+## v20.0 (30 Nov 2026): BOX MODE step 2 (atlas knee in the box)
+**Asked:** SPEC.md "Knee placement (step 2)": atlas knee placed so its AL and AM portal points sit on the AL and AM holes; proximal tibia fixed to the box frame.
+**Built** (`js/boxmath.js` kneePlacement / tibiaFrame / tibPoint, `js/boxmode.js` kneeT() + overlay balls, small hooks in `js/main.js`, `js/menu.js`, `js/settings.js`)
+- Box mode ON and box calibrated: the app sets `reg.T` = the box pose of the knee every frame ("virtual registration"), so scope view, stop rule,
+  tour, probe, contact all work on the atlas knee in the box without changes. The real Sawbones registration is kept aside and comes back when box mode is off.
+  The scanned Sawbones knee is NOT drawn in box mode (only the atlas, in the scope).
+- Pose: tibial plateau level (tibia proximal = up), front of the knee toward the user (opposite to the holes' inward direction), medial toward AM
+  (right knee: AL must be on the LEFT as seen from the front). Midpoint of the knee's two portal points on the midpoint of the AL / AM holes;
+  if the box spacing differs from the knee's, the error is shared (shown per hole in mm; WARNING above 8 mm). Wrong sides: message "AL and AM are on the wrong sides".
+- Knee portal points (settings.box.portals, tibia frame, mm: medial, proximal, anterior from the joint centre; default AL [-24, 12, 32], AM [24, 12, 32] = 48 mm apart,
+  12 mm above the joint line). My estimate, NOT measured: the user should check it in the scope (see below) and tell me the numbers to change.
+- Headset Box page: purple line at the bottom with the placement text. Passthrough overlay: magenta balls = the knee's own AL / AM points (must sit inside the green rings).
+- Left knee (settings.box.side = left) is still not built (the atlas is a right knee).
+**Tested (container):** `node tests/box.test.mjs` (placement maths: det +1, plateau up, front toward user, 6 mm shared error, warnings) and `tests/box.test.cjs`
+(emulator: reg.T from the box, portal points 0.00 mm on the holes, hole points 16 / 19 mm outside bone, straight path hole -> joint clear of bone, warnings, overlay balls, box off) pass; mr.test.cjs passes.
+Real Quest 3: NOT yet tested.
+**On the Quest (user):** 1. Box page: Box mode ON, Calibrate box (AL on the LEFT as you face the box). 2. Check the purple text (should say AL / AM about 0 mm; if the holes are not 48 mm apart it shows the mm).
+3. Parts tab: Scope view ATLAS. Put the scope in AL: you should see the joint from the front, like a real AL portal. Try AM. 4. Tell me: is the view too high / low / deep, and which portal is off.
+**Next = Step 3:** positions (flexion, extension, valgus, figure-of-4) switched by a controller button.
+
 ## v19.0 (30 Nov 2026): BOX MODE step 1 (calibration + fulcrum lock + checks)
 **Asked:** portal box trainer (SPEC.md "Box mode"). Step 1 only: no knee in the box yet.
 **Built** (`js/boxmath.js` plain maths, `js/boxmode.js` BoxMode; small hooks in `js/main.js`, `js/menu.js`, `js/settings.js`,

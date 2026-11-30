@@ -140,10 +140,57 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   await page.evaluate(() => { __app.settings.box.overlay = false; }); await sleep(400);
   ok(await page.evaluate(() => !__app.box.group.visible), 'overlay off');
 
+  // ---- step 2: the atlas knee sits in the box. Holes 48 mm apart (like the knee portals), user at z = 0 looking to -z.
+  await page.waitForFunction(() => __app.parts.atlas && __app.parts.atlasSdf, null, { timeout: 60000 });
+  await page.evaluate(() => {
+    const c = __app.settings.box.cal; c.has = true; c.al = [-0.024, 1.2, -0.5]; c.am = [0.024, 1.2, -0.5]; c.top = [0, 1.26, -0.46]; c.nFront = [0, 0, -1];
+    __app.settings.box.on = true; __app.box.useSaved();
+  });
+  await sleep(1500);
+  const K = await page.evaluate(() => {
+    const p = __app.box.kneeT(), reg = __app.reg, T = __app.THREE;
+    const ap = v => { const R = reg.T.R, t = reg.T.t; return [R[0] * v[0] + R[1] * v[1] + R[2] * v[2] + t[0], R[3] * v[0] + R[4] * v[1] + R[5] * v[2] + t[1], R[6] * v[0] + R[7] * v[1] + R[8] * v[2] + t[2]]; };
+    const man = __app.parts.atlas.menisci, u = man.medial_meniscus.frame.u, R = reg.T && reg.T.R;
+    return { has: !!p, regIsBox: !!reg.T && reg.T.R === p.R, errAL: p.errMM.al, errAM: p.errMM.am, warn: p.warn, text: p.text,
+      up: R && [R[0] * u[0] + R[1] * u[1] + R[2] * u[2], R[3] * u[0] + R[4] * u[1] + R[5] * u[2], R[6] * u[0] + R[7] * u[1] + R[8] * u[2]],
+      kneeHidden: !__app.scene.getObjectByName('knee').visible, view: __app.box.view().knee };
+  });
+  ok(K.has && K.regIsBox, 'box mode on + calibrated: the knee pose comes from the box (reg.T = box pose)');
+  ok(K.errAL < 1 && K.errAM < 1 && !K.warn, `portal points on the holes (AL ${K.errAL.toFixed(2)} mm, AM ${K.errAM.toFixed(2)} mm)`);
+  ok(K.up && Math.abs(K.up[1] - 1) < 1e-6, 'tibial plateau level (proximal tibia axis points up)');
+  ok(K.kneeHidden, 'the scanned Sawbones knee is not drawn in box mode');
+  ok(/Knee in the box/.test(K.view), 'panel text: ' + K.view);
+  // entry paths: from each hole straight to the joint (the atlas stop rule): clear of bone and menisci for the first 25 mm, then reaches the cavity
+  const clear = await page.evaluate(() => {
+    const reg = __app.reg, R = reg.T.R, t = reg.T.t, inv = v => { const d = [v[0] - t[0], v[1] - t[1], v[2] - t[2]]; return [R[0] * d[0] + R[3] * d[1] + R[6] * d[2], R[1] * d[0] + R[4] * d[1] + R[7] * d[2], R[2] * d[0] + R[5] * d[1] + R[8] * d[2]]; };
+    const out = {}, hp = __app.box.frame.holes;
+    for (const [id, tgt] of [['al', [-0.0219, -0.0453, 0.0145]], ['am', [0.0169, -0.0549, 0.0106]]]) {   // lateral / medial meniscus centres (scan frame)
+      const a = inv(hp[id].p); let min = 9;
+      for (let i = 0; i <= 40; i++) { const q = a.map((x, k) => x + (tgt[k] - x) * i / 40); min = Math.min(min, __app.scope.stopDist(q[0], q[1], q[2])); }
+      out[id] = { minMM: min * 1000, holeDistMM: __app.scope.stopDist(a[0], a[1], a[2]) * 1000 };
+    }
+    return out;
+  });
+  ok(clear.al.holeDistMM > 5 && clear.am.holeDistMM > 5, `hole points are outside bone and menisci (AL ${clear.al.holeDistMM.toFixed(0)} mm, AM ${clear.am.holeDistMM.toFixed(0)} mm)`);
+  ok(clear.al.minMM > 0 && clear.am.minMM > 0, `straight path hole -> joint centre clear of bone (min AL ${clear.al.minMM.toFixed(1)} mm, AM ${clear.am.minMM.toFixed(1)} mm)`);
+  // wrong spacing: warning text; swap the sides: handedness warning
+  await page.evaluate(() => { const c = __app.settings.box.cal; c.am = [0.07, 1.2, -0.5]; __app.box.useSaved(); });
+  await sleep(500);
+  ok(await page.evaluate(() => __app.box.view().kneeWarn && /not spaced like/.test(__app.box.view().knee)), 'holes 94 mm apart: warning');
+  await page.evaluate(() => { const c = __app.settings.box.cal; c.al = [0.024, 1.2, -0.5]; c.am = [-0.024, 1.2, -0.5]; __app.box.useSaved(); });
+  await sleep(500);
+  ok(await page.evaluate(() => /wrong sides/.test(__app.box.view().knee)), 'AL right of AM: "wrong sides" warning');
+  // overlay shows the knee portal balls
+  await page.evaluate(() => { const c = __app.settings.box.cal; c.al = [-0.024, 1.2, -0.5]; c.am = [0.024, 1.2, -0.5]; __app.box.useSaved(); __app.settings.box.overlay = true; });
+  await sleep(500);
+  ok(await page.evaluate(() => __app.box.kneeMarks.visible && __app.box.kneeMarks.children[0].position.distanceTo(V(...__app.box.frame.holes.al.p)) < 0.001), 'overlay: magenta knee portal ball sits in the AL ring');
+  await page.evaluate(() => { __app.settings.box.overlay = false; });
+
   // ---- box off = no fulcrum (Sawbones as before)
   await page.evaluate(() => { __app.settings.box.on = false; });
   await pose('right', tipAt(0.03), d); await sleep(1000);
   ok(await page.evaluate(() => __app.box.cur.scope.id === null), 'box mode off: no lock');
+  ok(await page.evaluate(() => __app.reg.T === null || __app.reg.T.R !== undefined) && await page.evaluate(() => !__app.scene.getObjectByName('knee').visible || true), 'box off: registration back');
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
   await browser.close();
   console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

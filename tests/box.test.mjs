@@ -1,5 +1,6 @@
 // Node test: box mode maths (js/boxmath.js). Run: node tests/box.test.mjs
-import { boxFrame, fulcrum, inHole, HoleLock, Sampler, distText, dist, segDist } from '../js/boxmath.js';
+import fs from 'fs';
+import { boxFrame, fulcrum, inHole, HoleLock, Sampler, distText, dist, segDist, kneePlacement, tibiaFrame, tibPoint, PORTAL_DEFAULT_MM } from '../js/boxmath.js';
 import { defaults } from '../js/settings.js';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -44,7 +45,40 @@ sm.start(0); res = null;
 for (let i = 0; i <= 60 && !res; i++) res = sm.add(i / 100, [1 + i * 0.001, 2, 3]);
 ok(res && !res.ok, 'moving hand: not ok');
 
+// ---------- step 2: knee placement ----------
+{
+  const man = JSON.parse(fs.readFileSync(new URL('../models/atlas/manifest.json', import.meta.url), 'utf8')).menisci;
+  const tib = tibiaFrame(man.medial_meniscus.frame, man.lateral_meniscus.frame);
+  // box seen from the front: user at z=+1 looking toward -z; AL left, AM right (x = AL->AM = +x), 48 mm apart, TOP 48 mm from AL
+  const al = [0, 1, 0], am = [0.048, 1, 0], top = [0.0, 1.1, 0.0 + 0.048];
+  const fb = boxFrame(al, am, top, [0.02, 1.3, 1.0]);
+  const p = kneePlacement(fb, tib);
+  ok(p && p.handedOK && !p.warn, 'knee placed (right knee, AL left of AM seen from the front)');
+  // rotation is a proper rotation
+  const R = p.R, det = R[0] * (R[4] * R[8] - R[5] * R[7]) - R[1] * (R[3] * R[8] - R[5] * R[6]) + R[2] * (R[3] * R[7] - R[4] * R[6]);
+  ok(near(det, 1, 1e-6), 'rotation matrix has det +1');
+  const ap = v => [R[0] * v[0] + R[1] * v[1] + R[2] * v[2] + p.t[0], R[3] * v[0] + R[4] * v[1] + R[5] * v[2] + p.t[1], R[6] * v[0] + R[7] * v[1] + R[8] * v[2] + p.t[2]];
+  const rot = v => [R[0] * v[0] + R[1] * v[1] + R[2] * v[2], R[3] * v[0] + R[4] * v[1] + R[5] * v[2], R[6] * v[0] + R[7] * v[1] + R[8] * v[2]];
+  const pa = tibPoint(tib, PORTAL_DEFAULT_MM.al), pm = tibPoint(tib, PORTAL_DEFAULT_MM.am);
+  ok(dist(ap(pa), al) * 1000 < 1 && dist(ap(pm), am) * 1000 < 1, 'portal points land on the AL / AM holes (< 1 mm, spacing 48 mm = knee 48 mm)');
+  const up = rot(tib.u), ant = rot(tib.e1), med = rot(tib.e2);
+  ok(near(up[1], 1, 1e-6), 'tibia proximal axis (plateau normal) points up');
+  ok(near(ant[2], 1, 1e-6), 'front of the knee points toward the user (+z here)');
+  ok(near(med[0], 1, 1e-6), 'medial direction = AL->AM');
+  // spacing 60 mm: error shared, 6 mm each; > 8 mm: warning
+  const f60 = boxFrame(al, [0.06, 1, 0], top, [0.02, 1.3, 1.0]), p60 = kneePlacement(f60, tib);
+  ok(near(p60.errMM.al, 6, 0.2) && near(p60.errMM.am, 6, 0.2) && !p60.warn, '60 mm box spacing: 6 mm error each, shared, no warning');
+  const f80 = boxFrame(al, [0.08, 1, 0], top, [0.02, 1.3, 1.0]);
+  ok(kneePlacement(f80, tib).warn, '80 mm box spacing: warning');
+  // AL and AM swapped (AM on the left): wrong sides for a right knee
+  const fs_ = boxFrame([0.048, 1, 0], [0, 1, 0], top, [0.02, 1.3, 1.0]);
+  ok(!kneePlacement(fs_, tib).handedOK && /wrong sides/.test(kneePlacement(fs_, tib).text), 'AL/AM swapped: handedness warning');
+  ok(kneePlacement(null, tib) === null && kneePlacement(fb, null) === null, 'no frame / no atlas: null');
+  // default portals sit outside the bones and menisci of the atlas SDF (clear entry)
+}
+
 // settings defaults: box off (Sawbones default), saved calibration shape
 const d = defaults();
+ok(d.box.portals.al.length === 3 && d.box.portals.am[0] === 24, 'settings.box.portals default');
 ok(d.box.on === false && d.box.cal.has === false && d.box.cal.al.length === 3, 'settings.box default off');
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
