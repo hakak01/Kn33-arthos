@@ -571,6 +571,34 @@ export function makeMenu(ctx) {
     ...debugLines(642, 9),
   );
 
+  // ---------- Box mode page (portal box trainer, js/boxmode.js). Reached from the Manual tab "Box mode…" ----------
+  const bx = ctx.box, bv = () => bx.view(), B = () => S.settings.box;
+  const boxItems = [
+    { type: 'label', x: 24, y: 82, w: 552, h: 40, size: 30, weight: 700, color: () => (bv().warn ? '#ffc04d' : '#ffffff'), label: () => `Box mode ${B().on ? 'ON' : 'off'}: ${bv().title}` },
+    { type: 'button', x: 20, y: 128, w: 275, h: 54, size: 24, weight: 700, label: () => (B().on ? 'Box mode: ON' : 'Box mode: off'), active: () => B().on,
+      onPress: () => { B().on = !B().on; S.changed(); } },
+    { type: 'button', x: 305, y: 128, w: 275, h: 54, size: 22, label: () => `Operated knee: ${B().side === 'right' ? 'R' : 'L'}`,
+      onPress: () => { B().side = B().side === 'right' ? 'left' : 'right'; S.changed(); } },
+    { type: 'button', x: 20, y: 192, w: 275, h: 64, size: 24, weight: 700, label: 'Calibrate box', active: () => ['al', 'am', 'top'].includes(bx.step), onPress: () => bx.startCalibrate() },
+    { type: 'button', x: 305, y: 192, w: 275, h: 64, size: 22, label: () => (B().cal.has ? 'Use saved calibration' : 'No saved calibration'),
+      disabled: () => !B().cal.has, onPress: () => bx.useSaved() },
+    { type: 'label', x: 24, y: 262, w: 552, h: 100, size: 22, lineHeight: 28, wrap: true, color: '#e6eef2', label: () => bv().msg || 'Calibrate: scope tip on AL, AM, then TOP, scope-hand trigger each time. A = cancel.' },
+    { type: 'label', x: 24, y: 366, w: 552, h: 96, size: 21, lineHeight: 28, wrap: true, weight: 700, color: () => (bv().warn ? '#ffc04d' : '#9fe0b0'), label: () => bv().dist },
+    { type: 'label', x: 24, y: 466, w: 552, h: 28, size: 19, color: '#8fa6b2', label: () => bv().saved },
+    { type: 'label', x: 24, y: 504, w: 552, h: 30, size: 22, weight: 700, color: '#35e0ff', label: () => bx.depthLine('scope') },
+    { type: 'label', x: 24, y: 538, w: 552, h: 30, size: 22, weight: 700, color: '#ffa040', label: () => bx.depthLine('probe') },
+    { type: 'label', x: 24, y: 580, w: 552, h: 28, size: 20, color: '#e6eef2', label: 'Re-touch check (scope tip, trigger; target ≤ 2 mm):' },
+    ...['al', 'am', 'top'].map((id, i) => ({ type: 'button', x: 20 + i * 193, y: 612, w: 181, h: 54, size: 24, weight: 700,
+      label: id.toUpperCase(), active: () => bx.step === 'retouch' && bx.retouchId === id, disabled: () => !bx.frame, onPress: () => bx.retouch(id) })),
+    { type: 'label', x: 24, y: 672, w: 552, h: 28, size: 19, color: '#9fe0b0', label: () => bv().results },
+    { type: 'button', x: 20, y: 708, w: 560, h: 54, size: 24, label: () => `Passthrough overlay: ${B().overlay ? 'ON' : 'off'}`, active: () => B().overlay,
+      onPress: () => { B().overlay = !B().overlay; S.changed(); } },
+    { type: 'label', x: 24, y: 770, w: 552, h: 56, size: 18, lineHeight: 24, wrap: true, color: '#8fa6b2',
+      label: 'Depth: compare with the cm marks on the rod (target ≤ 3 mm). Overlay rings, rod lines and wall outlines must sit on the real box and rods.' },
+    { type: 'button', x: 20, y: 840, w: 560, h: 48, size: 20, label: 'Back to the Manual tab', onPress: () => setTab('rod') },
+    ...debugLines(896, 1),
+  ];
+
   // ---------- Manual rod tab (session-1 sliders) ----------
   const rodItems = [
     { type: 'label', x: 24, y: 84, w: 560, h: 30, size: 22, color: '#ffc04d',
@@ -590,10 +618,11 @@ export function makeMenu(ctx) {
   rodItems.push(
     { type: 'button', x: 20, y: 616, w: 180, h: 56, size: 24, label: 'Reset rod', onPress: ctx.resetRod },
     ...toggles(616, 56).map(t => ({ ...t, x: t.x === 20 ? 210 : 400, w: 180 })),
-    ...debugLines(690, 8),
+    { type: 'button', x: 20, y: 680, w: 560, h: 40, size: 20, label: () => `Box mode… (${S.settings.box.on ? 'ON' : 'off'})`, onPress: () => setTab('box') },
+    ...debugLines(730, 6),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], box: [...boxItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal, words: handWords(S.settings) });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

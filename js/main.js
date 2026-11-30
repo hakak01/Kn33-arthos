@@ -40,9 +40,10 @@ import { Contact } from './contact.js';
 import { Dent } from './dent.js';
 import { Triangulation } from './tri.js';
 import { swapHands } from './hands.js';
+import { BoxMode } from './boxmode.js';
 import { effective } from './probemath.js';
 
-const APP_VERSION = 'v18.1 · hand swap keeps each rod calibration';
+const APP_VERSION = 'v19.0 · Box mode step 1 (calibration, fulcrum lock)';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -248,6 +249,7 @@ const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isB
 const scopeQuiet = () => ['scope', 'parts', 'men', 'optics', 'tour'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
 const checkTab = () => menu.tab() === 'check' && !calib.isRecording() && !reg.isBusy();
 xr.onRightTrigger = () => {
+  if (menu.tab() === 'box') { box.trigger(); return; }   // box mode: calibration / re-touch sample
   if (menu.tab() === 'probeCheck') { pcheck.trigger('scope'); return; }   // the scope tip on the same spot
   if (menu.tab() === 'probeTri') { tri.start(); panelDirty = true; return; }   // start the triangulation drill
   if (probeTab()) { if (shaft.active()) shaft.trigger(); return; }   // right trigger = shaft touches only
@@ -256,6 +258,7 @@ xr.onRightTrigger = () => {
   if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); }
 };
 xr.onAButton = () => {
+  if (menu.tab() === 'box') { if (box.step !== 'idle') box.cancel(); return; }
   if (menu.tab() === 'probeCheck') { pcheck.next(); return; }
   if (menu.tab() === 'probeTri') { tri.skip(); panelDirty = true; return; }
   if (probeTab()) { if (shaft.active()) shaft.cancel(); else if (menu.tab() === 'probe') probeCal.next(); return; }
@@ -293,6 +296,7 @@ function updateMounts(dt, t) {
   probe.apply();
   rodTrack.update(xr.right, { emulated: emulated(xr.right), tipLocal: rod.tipLocal(tmpR), filter: S.settings.filter, guard: g, show: true, dt, t });
   probeTrack.update(xr.left, { emulated: emulated(xr.left), tipLocal: probe.tipLocal(tmpL), filter: S.settings.probeFilter, guard: g, show: S.settings.probe.on, dt, t });
+  box.update(t);                    // box mode: rod forced through its hole (does nothing in Sawbones mode)
   rod.setLost(rodTrack.frozen);
   probe.setLost(probeTrack.frozen);
   for (const [tr, role] of [[rodTrack, 'right'], [probeTrack, 'left']]) {
@@ -302,6 +306,12 @@ function updateMounts(dt, t) {
   }
 }
 const tmpR = new THREE.Vector3(), tmpL = new THREE.Vector3();
+// Box mode (portal box trainer, js/boxmode.js): fulcrum lock on the smoothed mounts + calibration. Off = Sawbones as before.
+const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
+  scopeTip: () => { const g = trustedGrip('right'); return g ? rod.tipLocal(new THREE.Vector3()).applyQuaternion(g.quaternion).add(g.position) : null; },
+  headPos: () => camera.getWorldPosition(new THREE.Vector3()).toArray(),
+  frozen: role => (role === 'right' ? rodTrack : probeTrack).frozen,
+  pulse: (role, k, ms) => xr.pulse(role, k, ms), changed: () => { panelDirty = true; } });
 
 /** Put an object in front of the headset (metres: forward, to the left, down), upright and facing me. */
 function placeInFront(obj, fwd, left, down) {
@@ -388,7 +398,7 @@ function updateScopeInfo() {
 // ---------- headset panel (5 tabs, js/menu.js) ----------
 let panelDirty = false;
 const menu = makeMenu({
-  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent, tri,
+  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent, tri, box,
   exit: () => xr.exit(),
   swapHands: () => swapHandsNow(),
   swapBusy: () => calib.isRecording() || reg.isBusy() || tour.state === 'run' || tri.drill.state === 'run',
@@ -551,6 +561,11 @@ function refreshPartsInfo() {
 }
 $('btnPartsRoom').onclick = () => { S.settings.parts.room = !S.settings.parts.room; S.changed(); };
 
+/** Start menu: Sawbones knee (default) or Box mode (portal box trainer). */
+function refreshMode() { $('btnMode').textContent = `Mode: ${S.settings.box.on ? 'Box (portal trainer)' : 'Sawbones knee'}`; }
+$('btnMode').onclick = () => { S.settings.box.on = !S.settings.box.on; S.changed(); refreshMode(); panelDirty = true; };
+refreshMode();
+
 /** Registration summary for the web page. */
 function refreshRegInfo() {
   const r = S.settings.reg;
@@ -598,6 +613,7 @@ renderer.xr.addEventListener('sessionstart', () => {
   grab = null;
   rodTrack.reset(); probeTrack.reset();
   placeFrames = 10;                   // wait until the headset pose is known, then place the panel
+  if (S.settings.box.on) menu.setTab('box');   // box mode: start on the Box page (calibrate / use saved)
   $('btnEnter').hidden = true;
   $('btnExit').hidden = false;
 });
@@ -753,7 +769,7 @@ async function start() {
       speed.addCPU('contact', performance.now() - t2);
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register / Menisci tab
       // (other tabs: 4 times a second with the debug lines; the panel skips the redraw when nothing changed)
-      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri', 'box'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -771,6 +787,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { swapHandsNow, effectiveProbe: effective, THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, contact, dent, tri, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { swapHandsNow, effectiveProbe: effective, THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, box, contact, dent, tri, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };
