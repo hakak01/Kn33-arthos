@@ -195,7 +195,7 @@ compartment, lateral meniscus, popliteus hiatus), counting bone hits.
 1 model + calibration like the scope (BUILT v13.0–v13.2) · 2 3-landmark accuracy check on the atlas knee (BUILT v14.0) ·
 3 1€ filter on the tip + freeze/warning on tracking loss (BUILT v15.0) · 4 tip/shaft collision with the atlas bones, haptic
 pulse, cartilage-scuff count (BUILT v16.0) · 5 hook in the scope view at true scale, meniscus dents and lifts (BUILT v17.0) ·
-6 triangulation metrics panel.
+6 triangulation metrics + drill (BUILT v18.0). Probe plan complete; the shaver comes later.
 
 ### Probe Phase 2 — 3-landmark check: BUILT (v14.0)
 Probe tab -> "Landmark check": touch 3 spots on the atlas femur (trochlear groove, medial condyle front-most point, lateral
@@ -233,6 +233,19 @@ friction 0.3) or LIFT (n0·up < −0.3, from below: R 7 mm, T 30 mm, friction 1,
 backed out 0.3 mm / > 15 mm away / not seen; spring back 0.12 s. js/dent.js: vertex shader patch on the atlas meniscus
 materials (`before` of scopeLook; `_free` attribute from freeOfVertices), Dent.update before scope.render, text() ->
 monitor/panel/debug. settings.contact.dent; Contact page "In scope" + "Dents". Picture only (stop rule/contact unchanged).
+
+### Probe Phase 6 — triangulation metrics + drill: BUILT (v18.0)
+js/trimath.js (plain): inPicture (scope camera frame point -> mm, deg off centre, clock 1–12, why edge/behind/far/close;
+2° inside the round picture, 1–60 mm), lineClear (sphere trace on stopDist, last 1.5 mm skipped), segDist, axisAngle,
+TriStats (active only with both instruments tracked, scope in the joint, probe tip ≤ 25 mm from bone; in view %, finds =
+time until in view + 0.3 s hold, minus the hold; loss = seen then out > 0.5 s; not-seen tip path (jumps > 30 mm ignored);
+touches + blind touches with contact hysteresis), TriDrill (5 DRILL targets: see 3–40 mm -> probe tip in view -> tip within
+reachMM while seen; holds 0.3 s; skip/stop; result). js/tri.js Triangulation: after contact.update; look() = camera frame
+(scope.camera.matrixWorld) + lineClear(stopDist) + softHides (MeshBVH raycast on the js/soft.js meshes as built, hits
+within pushMM of the lens or 2 mm of the probe hook/shaft ignored, last 2 mm skipped); red-out = not seen; marker ball
+(scope layer); monitor lines via scope.tourLines (bottom left, unless the tour runs); hint "Probe ↙ 52°"
+(settings.tri.hint). Page 'probeTri' (Probe tab "Triangulation…"); scope-hand trigger = start, A = skip.
+settings.tri { hint, marker, reachMM, results (last 50) }; page box "Triangulation drill results" + export.
 
 ## Step 1 — Skeleton + rod: DONE (v1.1)
 See PROGRESS.md.

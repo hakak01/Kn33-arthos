@@ -35,7 +35,7 @@ Done: 1 skeleton + rod; 2 rod calibration; 3 landmarks + registration; 4 scope v
 - Phase 4 scope optics (wet looks, tip light fall-off, auto-exposure, haze, particles/bubbles, lens, fringe, noise): BUILT v9.0.
 - Phase 5 desktop tune page + user screenshots (/reference-private, never committed): BUILT v10.0.
 - Phase 6 72 fps (auto speed) + timed 9-landmark diagnostic tour: BUILT v11.0.
-- Step 8 accuracy check (dots again vs saved fit, pass/fail, drift, pivot check): BUILT v12.0. Next: real Quest test of v11–v16.
+- Step 8 accuracy check (dots again vs saved fit, pass/fail, drift, pivot check): BUILT v12.0. Next: real Quest test of v11–v18.
 KEY RULE: what the user sees = what they touch (virtual hard surfaces lie on the real Sawbones / silicone menisci).
 
 ## Second instrument: probe hook (PROBE PLAN, one phase per session; see PROGRESS.md)
@@ -64,7 +64,13 @@ soft.js probe push (uPA/uPB/uPR/uPW, scope.probePoints -> probeScan); js/dentmat
 below; plain) + js/dent.js (meniscus shader patch via scopeLook `before`, `_free` attribute, main.js `dent`, update before
 scope.render; settings.contact.dent; Contact page "In scope" / "Dents"; monitor "Med. meniscus: dent x mm").
 Tests: tests/dent.test.mjs, tests/hook.test.cjs.
-Next: 6 triangulation metrics. Shaver later.
+Phase 6 BUILT v18.0: js/trimath.js (plain: inPicture camera-frame point -> mm/deg/clock, lineClear, segDist, axisAngle,
+TriStats in-view %/finds/losses/not-seen path + touches, TriDrill 5 DRILL targets see -> probe in view -> touch) + js/tri.js
+Triangulation (main.js `tri`, after contact.update; tip seen = in the round picture, 1–60 mm, clear of bone/menisci
+(stopDist) AND soft tissue (MeshBVH ray on the js/soft.js meshes, pushed zones ignored); marker ball on the scope layer;
+monitor lines via scope.tourLines; page 'probeTri' (Probe tab "Triangulation…"), scope-hand trigger = start, A = skip;
+settings.tri { hint, marker, reachMM, results }; page box "Triangulation drill results"). Tests: tests/tri.test.mjs,
+tests/tri.test.cjs. PROBE PLAN COMPLETE. Next: real Quest test of v13–v18. Shaver later.
 "left"/"right" in code are ROLES: xr.left = probe/pointer hand, xr.right = scope hand (settings.hands.swap exchanges them).
 js/probe.js (model, settings.probe, pointsWorld), js/probemath.js (hook geometry, effective), tab "Probe" (11 tabs). Tests: tests/probe.test.mjs, tests/probe.test.cjs.
 
@@ -173,6 +179,9 @@ js/probe.js (model, settings.probe, pointsWorld), js/probemath.js (hook geometry
   `tests/contact.test.cjs <dir> <url>` (tissue, touch + buzz, shaft / drag / scope scuffs, switches, tour; contact-*.png).
   Phase 5: `node tests/dent.test.mjs`, `tests/hook.test.cjs <dir> <url>` (scope ON, 0° lens: hook in the picture, soft push,
   dent, lift, switches, frozen; hook-*.png; the emulator is ~2 fps with the scope on: glitch jumps must be metres).
+  Probe phase 6: `node tests/tri.test.mjs`; `tests/tri.test.cjs <dir> <url>` (scope ON, 0° lens: views planned for the
+  5 drill targets, tip in view, clock position vs the pixels of the hook tip ball, soft tissue / bone hide it, loss, find,
+  not-seen path, hint, full drill, skip, stop, results, reload; tri-*.png; ~5 min).
   Packages: three-0.176.0, three-mesh-bvh-0.9.1, iwer-2.8.0.
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set

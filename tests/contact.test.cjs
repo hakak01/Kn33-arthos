@@ -137,8 +137,8 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 
   // ---------- the panel page ----------
   await page.evaluate(() => __app.menu.setTab('probe'));
-  const opened = await page.evaluate(() => { const b = __app.panel.items.find(x => typeof x.label === 'function' && /^Contact \+ scuffs/.test(x.label())); if (b) b.onPress(); return !!b; });
-  ok(opened && await page.evaluate(() => __app.menu.tab() === 'probeContact'), 'Probe tab: "Contact + scuffs (0)…" opens the page');
+  const opened = await page.evaluate(() => { const b = __app.panel.items.find(x => typeof x.label === 'function' && /^Contact \(\d+\)…/.test(x.label())); if (b) b.onPress(); return !!b; });
+  ok(opened && await page.evaluate(() => __app.menu.tab() === 'probeContact'), 'Probe tab: "Contact (0)…" opens the page');
   ok(await page.evaluate(() => __app.panel.items.find(x => x.y === 14 && x.label === 'Probe').active()), 'the Probe tab stays lit');
   await park();
   let s = await live();
