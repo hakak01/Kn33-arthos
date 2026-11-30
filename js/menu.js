@@ -17,6 +17,7 @@
 //  Smooth:     One Euro filter on/off and its two settings, for the SCOPE or the PROBE (probe phase 3); tracking guard
 //              (freeze + warning when a controller is lost, js/track.js) and its live state; debug lines.
 //  Manual:     the session-1 rod sliders (fallback), debug lines.
+import { handWords } from './hands.js';
 import { Panel } from './panel.js';
 import { ROD_PARAMS, setRodParam } from './rod.js';
 import { calibSummary } from './calibration.js';
@@ -376,7 +377,8 @@ export function makeMenu(ctx) {
   // ---------- Probe tab: calibrated like the scope (tip, shaft direction, wander test) + a fine "Adjust" page ----------
   const pcal = ctx.probeCal, shc = ctx.shaft, pr = () => S.settings.probe, lw = ctx.liveWander;
   const pv = () => (shc.active() ? shc.view() : pcal.view());   // the 2-touch shaft step shows in the same places
-  const roleHand = role => (S.settings.hands.swap ? (role === 'probe' ? 'RIGHT' : 'LEFT') : (role === 'probe' ? 'LEFT' : 'RIGHT'));
+  // texts are written for the normal setup (scope RIGHT, probe LEFT); the panel swaps the words when the hands are swapped
+  const roleHand = role => (role === 'probe' ? 'LEFT' : 'RIGHT');
   const busy = () => pcal.isRecording() || shc.active();
   const probeItems = [
     { type: 'label', x: 24, y: 86, w: 552, h: 46, size: 34, weight: 700, color: '#ffffff', label: () => pv().title },
@@ -392,8 +394,8 @@ export function makeMenu(ctx) {
     { type: 'button', x: 210, y: 684, w: 180, h: 58, size: 23, label: 'Wander test', disabled: busy, onPress: () => pcal.wanderTest() },
     { type: 'button', x: 400, y: 684, w: 180, h: 58, size: 23, weight: 700, label: 'Adjust…', disabled: busy,
       onPress: () => { lw.reset(); setTab('probeAdj'); } },
-    { type: 'button', x: 20, y: 752, w: 180, h: 54, size: 21, label: () => `Probe hand: ${roleHand('probe')}`, disabled: busy,
-      onPress: () => { S.settings.hands.swap = !S.settings.hands.swap; S.changed(); } },
+    { type: 'button', x: 20, y: 752, w: 180, h: 54, size: 21, label: () => `Probe hand: ${roleHand('probe')}`, disabled: () => busy() || ctx.swapBusy(),
+      active: () => S.settings.hands.swap, onPress: ctx.swapHands },
     { type: 'button', x: 210, y: 752, w: 180, h: 54, size: 21, label: () => `Probe: ${pr().on ? 'ON' : 'OFF'}`, active: () => pr().on,
       onPress: () => { pr().on = !pr().on; S.changed(); } },
     { type: 'button', x: 400, y: 752, w: 180, h: 54, size: 19, label: 'No tube: 2 touches', active: () => shc.active(), disabled: () => pcal.isRecording(),
@@ -592,7 +594,7 @@ export function makeMenu(ctx) {
   );
 
   const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()] };
-  const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal });
+  const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal, words: handWords(S.settings) });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };
 }

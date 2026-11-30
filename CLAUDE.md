@@ -72,6 +72,10 @@ monitor lines via scope.tourLines; page 'probeTri' (Probe tab "Triangulation…"
 settings.tri { hint, marker, reachMM, results }; page box "Triangulation drill results"). Tests: tests/tri.test.mjs,
 tests/tri.test.cjs. PROBE PLAN COMPLETE. Next: real Quest test of v13–v18. Shaver later.
 "left"/"right" in code are ROLES: xr.left = probe/pointer hand, xr.right = scope hand (settings.hands.swap exchanges them).
+v18.1 js/hands.js: swapHands() (Probe tab "Probe hand" -> main.js swapHandsNow) parks the scope calib + probe calibration keys
+in settings.hands.other, so each CONTROLLER keeps its rod calibration (first swap copies tip/direction across). Panel TEXTS are
+written for the NORMAL setup (scope RIGHT, probe LEFT, A/X); panel.js `words` = swapWords() exchanges LEFT/RIGHT + A/X while swapped.
+Tests: tests/hands.test.mjs, probe.test.cjs.
 js/probe.js (model, settings.probe, pointsWorld), js/probemath.js (hook geometry, effective), tab "Probe" (11 tabs). Tests: tests/probe.test.mjs, tests/probe.test.cjs.
 
 ## Files

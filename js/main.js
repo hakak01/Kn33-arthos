@@ -39,8 +39,10 @@ import { Checker, checkSummary } from './check.js';
 import { Contact } from './contact.js';
 import { Dent } from './dent.js';
 import { Triangulation } from './tri.js';
+import { swapHands } from './hands.js';
+import { effective } from './probemath.js';
 
-const APP_VERSION = 'v18.0 · triangulation metrics + drill';
+const APP_VERSION = 'v18.1 · hand swap keeps each rod calibration';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -188,7 +190,7 @@ const check = new Checker({
 });
 
 // probe calibration: the SAME steps and code as the scope (tip pivot, shaft direction, wander test), on the probe hand
-const probeHand = () => (S.settings.hands.swap ? 'RIGHT' : 'LEFT');
+const probeHand = () => 'LEFT';   // normal-setup words: the panel swaps them when the hands are swapped (js/hands.js)
 const probeCal = new Calibrator({
   store: () => S.settings.probe, label: 'Probe', hand: probeHand,
   rawGrip: () => trustedGrip('left'),
@@ -388,6 +390,8 @@ let panelDirty = false;
 const menu = makeMenu({
   calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent, tri,
   exit: () => xr.exit(),
+  swapHands: () => swapHandsNow(),
+  swapBusy: () => calib.isRecording() || reg.isBusy() || tour.state === 'run' || tri.drill.state === 'run',
   resetRod: () => resetRod(),
   toggleKnee: () => toggleKneeMR(),
   kneeOn: () => !!(knee && knee.group.visible && renderer.xr.isPresenting),
@@ -516,6 +520,21 @@ function refreshTourInfo() {
 }
 
 function status(text) { $('status').textContent = text; }
+
+/**
+ * Probe tab "Probe hand": scope <-> probe hook between the two controllers, rods and controllers stay where they are.
+ * Each controller keeps its own rod calibration (js/hands.js); the registration stays (it is the knee in the room).
+ */
+function swapHandsNow() {
+  const how = swapHands(S.settings);
+  S.changed();                          // xr.setSwap -> roles follow, rod / probe redraw with their calibrations
+  calib.reset(); probeCal.reset(); check.reset(); pcheck.reset(); liveWander.reset();
+  const sw = S.settings.hands.swap;
+  status(`Scope = ${sw ? 'LEFT' : 'RIGHT'} controller, probe hook = ${sw ? 'RIGHT' : 'LEFT'} controller. ` +
+    (how === 'restored' ? 'Each controller\'s own calibration is back.'
+      : 'First swap: each rod kept its tip and direction from before. Recalibrate both once (Calib tab, Probe tab) for best accuracy.'));
+  panelDirty = true;
+}
 
 /** Inside parts box on the page + the monitor corner line. */
 function refreshPartsInfo() {
@@ -752,6 +771,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, contact, dent, tri, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { swapHandsNow, effectiveProbe: effective, THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, contact, dent, tri, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };
