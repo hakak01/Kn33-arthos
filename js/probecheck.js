@@ -48,7 +48,7 @@ export class ProbeChecker {
     this.parts.group.add(this.roomMark, this.scopeMark);   // scan frame
   }
 
-  hand(who) { return (who === 'probe') === !settings.hands.swap ? 'LEFT' : 'RIGHT'; }
+  hand(who) { return who === 'probe' ? 'LEFT' : 'RIGHT'; }   // normal-setup words: the panel swaps them (js/hands.js)
   isBusy() { return this.phase !== 'ready'; }
   say(t, c = COLORS.info) { this.msg = t; this.msgColor = c; }
 

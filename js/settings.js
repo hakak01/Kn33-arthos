@@ -9,7 +9,7 @@ export const DEFAULT_ROD_LENGTH_M = 0.165; // used when landmarks.txt has no rod
 export const GRIP_TO_FRONT_M = 0.045;
 
 export function defaults() {
-  return {
+  const d = {
     version: 2,
     rod: {
       lengthM: DEFAULT_ROD_LENGTH_M, // rod base -> rod tip
@@ -129,7 +129,9 @@ export function defaults() {
     // second instrument: the arthroscopic probe hook (js/probe.js), tracked by the LEFT controller grip.
     // tipM = hook tip in that grip's frame (pivot calibration). hookDeg = how the hook is turned about the shaft (0 = hook points down).
     // hands.swap = true: scope in the LEFT hand, probe in the RIGHT hand (all "right"/"left" in the code are ROLES, see js/xr.js).
-    hands: { swap: false },
+    // hands.other = the calibrations (scope calib + probe calibration keys) of the OTHER arrangement, parked by js/hands.js
+    // swapHands(): each controller keeps its own rod calibration (filled in below, same shapes as calib / probe).
+    hands: { swap: false, other: null },
     // Same calibration steps as the scope (js/calibration.js): tip pivot, shaft direction (roll in a tube/V-notch, or two
     // touches with the scope tip: js/shaftcal.js), wander test. adjDeg [tilt up, turn right] and adjMM [x, y, z] = fine
     // adjust by hand on top of the calibration (Probe tab "Adjust"); a new tip / direction calibration zeroes them.
@@ -152,6 +154,8 @@ export function defaults() {
     // pathMM, blindTouches, angleDeg, scuffs, reachMM, targets: [{ seeS, triS, touchS, losses, blindMM } | null] }
     tri: { hint: false, marker: true, reachMM: 3, results: [] },
   };
+  d.hands.other = { has: false, calib: JSON.parse(JSON.stringify(d.calib)), probe: JSON.parse(JSON.stringify(d.probe)) };
+  return d;
 }
 
 export const settings = defaults();   // the live settings: every module reads this object

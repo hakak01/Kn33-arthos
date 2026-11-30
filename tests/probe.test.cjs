@@ -194,16 +194,42 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
   ok(await page.evaluate(() => !__app.shaft.active() && __app.menu.tab() === 'probe'), 'A = back');
 
   // ---- hand swap: the probe on the real RIGHT controller, calibrated with ITS trigger
-  await page.evaluate(() => { __app.settings.hands.swap = true; __app.S.changed(); __app.probeCal.recalibrate(); });
+  // (the Probe tab "Probe hand" button: each controller keeps its own rod calibration, js/hands.js)
+  const before = await page.evaluate(() => JSON.stringify([__app.settings.calib.tipM, __app.settings.probe.tipM]));
+  const leftTip = await page.evaluate(() => __app.effectiveProbe(__app.settings.probe).tip);   // incl. its fine adjust
+  await page.evaluate(() => { __app.swapHandsNow(); });
   await sleep(300);
-  ok(await page.evaluate(() => __app.xr.left.source.handedness === 'right' && /RIGHT TRIGGER/.test(__app.probeCal.view().text)), 'swapped: probe = real RIGHT controller, texts say RIGHT');
+  const cp = await page.evaluate(([b, lt]) => { const [c] = JSON.parse(b), S = __app.settings;
+    return S.hands.swap && S.calib.tipM.every((x, i) => Math.abs(x - lt[i]) < 1e-5) && S.probe.tipM.every((x, i) => Math.abs(x - c[i]) < 1e-6); }, [before, leftTip]);
+  ok(cp, 'swap: scope gets the left rod tip, probe gets the right rod tip (same controllers, same rods)');
+  await page.evaluate(() => __app.probeCal.recalibrate());
+  await sleep(300);
+  ok(await page.evaluate(() => __app.xr.left.source.handedness === 'right' && /RIGHT TRIGGER/.test(__app.panel.words(__app.probeCal.view().text))),
+    'swapped: probe = real RIGHT controller, panel texts say RIGHT');
+  ok(await page.evaluate(() => { __app.menu.setTab('probe'); const P = __app.panel;
+    const it = P.items.find(x => typeof x.label === 'function' && /^Probe hand/.test(x.label()));
+    return !!it && P.label(it) === 'Probe hand: RIGHT'; }), 'swapped: panel button shows "Probe hand: RIGHT"');
   const cap2 = [0.5, 0.9, -0.4];
   await motion('right', { type: 'cone', tip: cap2, deg: 25 });
   await press('right', 'trigger'); await sleep(10500); await press('right', 'trigger');
   s = await pc();
   const d3 = await near('probe', cap2);
   ok(s.r.ok && d3 < 1.5, `swapped: probe tip calibrated (RMS ${s.r.rmsMM.toFixed(2)} mm, ${d3.toFixed(2)} mm from the dent)`);
-  await page.evaluate(() => { __app.settings.hands.swap = false; __app.S.changed(); });
+  // the scope now on the real LEFT controller: its trigger drives the scope calibration, texts say LEFT and X
+  await page.evaluate(() => { __app.menu.setTab('cal'); __app.calib.recalibrate(); });
+  await press('left', 'trigger');
+  const sc = await page.evaluate(() => ({ rec: __app.calib.isRecording(), hand: __app.xr.right.source.handedness,
+    txt: __app.panel.words(__app.calib.view().text) }));
+  await press('left', 'trigger'); await page.evaluate(() => { __app.calib.reset(); __app.menu.setTab('probe'); });
+  ok(sc.rec && sc.hand === 'left' && /LEFT TRIGGER/.test(sc.txt), 'swapped: scope = real LEFT controller, its trigger records, text says LEFT TRIGGER');
+  const swappedProbe = await page.evaluate(() => JSON.stringify(__app.settings.probe.tipM));
+  await page.evaluate(() => { __app.swapHandsNow(); });
+  ok(await page.evaluate(b => !__app.settings.hands.swap && JSON.stringify([__app.settings.calib.tipM, __app.settings.probe.tipM]) === b, before),
+    'swap back: both original calibrations exactly back');
+  await page.evaluate(() => { __app.swapHandsNow(); });
+  ok(await page.evaluate(b => __app.settings.hands.swap && JSON.stringify(__app.settings.probe.tipM) === b, swappedProbe),
+    'swap again: the right-controller probe calibration is back');
+  await page.evaluate(() => { __app.swapHandsNow(); });
 
   // ---- reload keeps everything
   const keep = await page.evaluate(() => JSON.stringify([__app.settings.probe.tipM, __app.settings.probe.axis]));

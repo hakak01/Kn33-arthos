@@ -13,9 +13,11 @@ export class Panel {
    *  items: [{type:'button'|'slider'|'label', x,y,w,h (px), label, active(), disabled(), onPress(), value(), onChange(v)}]
    *  label, color and bg may be functions. Labels with wrap:true break into lines (also at '\n').
  *  Buttons with align:'left' are list rows: label on the left, `right` text (colour `rightColor`) on the right.
+   *  words: optional (text) => text shown, applied to every label (hand swap: js/hands.js swapWords)
    */
-  constructor({ width, height, items, pxPerM = 1000, bg = '#16252dee' }) {
+  constructor({ width, height, items, pxPerM = 1000, bg = '#16252dee', words = null }) {
     this.items = items;
+    this.words = words;
     this.bg = bg;
     this.canvas = document.createElement('canvas');
     this.canvas.width = Math.round(width * pxPerM);
@@ -86,11 +88,17 @@ export class Panel {
 
   /** Everything the panel would show now, as one string. */
   key() {
-    const val = v => (typeof v === 'function' ? v() : v);
+    const val = v => (typeof v === 'function' ? v() : v), lab = it => this.label(it);
     const hov = new Set(this.hover.values());
-    return this.items.map(it => [val(it.label), val(it.color), val(it.bg), val(it.right), val(it.rightColor),
+    return this.items.map(it => [lab(it), val(it.color), val(it.bg), val(it.right), val(it.rightColor),
       it.active ? it.active() : 0, it.disabled ? it.disabled() : 0, it.value ? it.value().toFixed(3) : '',
       hov.has(it) ? 'h' : '', this.pressedFlash === it ? 'p' : ''].join('\u0001')).join('\u0002') + this.capture.size;
+  }
+
+  /** The label text as shown (through `words`). */
+  label(it) {
+    const v = typeof it.label === 'function' ? it.label() : it.label;
+    return this.words && typeof v === 'string' ? this.words(v) : v;
   }
 
   draw() {
@@ -100,7 +108,7 @@ export class Panel {
     this.drawCount = (this.drawCount || 0) + 1;
     const c = this.ctx, W = this.canvas.width, H = this.canvas.height;
     const val = v => (typeof v === 'function' ? v() : v);
-    const text = it => val(it.label);
+    const text = it => this.label(it);
     c.clearRect(0, 0, W, H);
     roundRect(c, 0, 0, W, H, 22);
     c.fillStyle = this.bg; c.fill();

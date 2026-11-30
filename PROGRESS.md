@@ -1,8 +1,38 @@
 # Progress
 
+## v18.1 (30 Nov 2026): swap hands without moving the rods
+**Asked:** the rod on the RIGHT controller becomes the probe hook and the rod on the LEFT controller becomes the scope,
+without changing the controllers between hands.
+**Built** (`js/hands.js`, `tests/hands.test.mjs` new; `js/main.js`, `js/menu.js`, `js/panel.js`, `js/probecheck.js`,
+`js/settings.js`, `tests/probe.test.cjs` changed)
+- Probe tab → **"Probe hand: LEFT"** button (it was already there since v13.0). Press it: the scope moves to the LEFT
+  controller and the hook to the RIGHT controller. Press again to go back. The button lights up while swapped.
+- **New: each controller keeps its own rod calibration.** Before, the calibration stayed with the job, so after a swap
+  the right rod's scope tip was used on the left controller (wrong by the difference between the two rods). Now:
+  - FIRST swap: each controller keeps its rod tip and direction under its new job (the left rod's probe calibration
+    becomes the scope calibration; the right rod's scope calibration becomes the probe calibration). Recalibrate both
+    ONCE in the swapped setup (Calib tab = scope on the left, Probe tab = hook on the right) for best accuracy.
+  - After that, swapping back and forth brings each setup's own calibrations back exactly (settings.hands.other,
+    saved in localStorage and in Export JSON). The registration (knee in the room) is not touched.
+- **Panel texts follow the hands.** All texts are written for the normal setup; while swapped the headset panel shows
+  LEFT/RIGHT exchanged and A/X exchanged (the scope-hand A button is X on the left controller; the panel-here button is
+  A on the right). Thumbstick (light post) = the scope hand's thumbstick. Monitor move = the probe hand's grip button.
+- Cannot swap while a calibration records, during registration, a tour or a triangulation drill.
+**Tested (container):** `node tests/hands.test.mjs` (24 checks: copy on first swap, exact restore both ways, fine adjust
+baked in, panel words incl. "A touch of bone" and "Turn (right +)" unchanged); `tests/probe.test.cjs` (swap by the
+button path: scope gets the left rod tip, probe the right rod tip; panel says "Probe hand: RIGHT" and RIGHT TRIGGER for
+the probe; the LEFT trigger records the scope calibration and the text says LEFT TRIGGER; swap back = both calibrations
+exactly back; swap again = the right-controller probe calibration back; reload) all pass. Node probe, calibmath, regmath,
+check, track, contact, tri and browser mr pass. probecheck.test.cjs failed once ("after the tip shift" gap 1.19 mm,
+emulator timing) and passed in 3 reruns.
+Real Quest 3: NOT yet tested.
+**On the Quest:** 1. Probe tab → press "Probe hand: LEFT" (it turns to RIGHT). 2. Calib tab: recalibrate the scope with
+the LEFT trigger, X = next. 3. Probe tab: Recalibrate the probe with the RIGHT trigger. 4. Landmark check (Probe tab)
+should pass. From then on the button swaps both ways with no recalibration.
+
 **Status (29 Nov 2026, end of session): v18.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 6, the LAST probe phase:
 triangulation metrics + a timed 5-target triangulation drill). Pull request #14 (v17.0) is MERGED, so v17.0 is on
-GitHub Pages. v18.0 is on the branch only (no pull request yet): it goes live when it is merged to main.
+GitHub Pages. v18.0 is in pull request #15 (https://github.com/hakak01/Kn33-arthos/pull/15), open: it goes live when merged to main.
 All container tests pass (see the Phase 6 section).
 Next: Quest test of v13.2–v18.0 (probe phases 1–6). Then the shaver (a new plan).
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
