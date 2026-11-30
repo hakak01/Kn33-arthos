@@ -21,6 +21,13 @@
 0.00 mm, depth, handle wobble, leave, scope AL + probe TOP, re-touch, overlay, box off) all pass; mr.test.cjs, hands, probe, track, contact pass.
 Real Quest 3: NOT yet tested.
 **Note:** the git tag `before-box-mode` exists LOCALLY only: pushing tags is blocked (HTTP 403) in this environment.
+**Quest test of v19.0 (30 Nov 2026, user report):** probe depth error 2 mm (OK, target ≤ 3 mm). Scope depth error 1 cm (FAIL).
+Re-touch of AL, AM and TOP all FAILED (> 2 mm; exact mm values and whether it was after a reload: not given yet). Rod feels steady,
+no shake and no lag (One Euro settings fine).
+Ideas, not built yet (waiting for the user's numbers): per-instrument "Set depth zero" button (rod at its 0 cm mark at a hole);
+longer averaging / stricter stillness for hole touches; warn when saved calibration is used after a reload (room may have shifted).
+Ask: re-touch right after calibrating (no reload) to separate hand noise from room shift; scope depth too big or too small; where the mark was read.
+
 **Next = Step 2:** atlas knee placed on the AL / AM holes, tibia fixed to the box frame.
 
 ## v18.1 (30 Nov 2026): swap hands without moving the rods
