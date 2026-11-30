@@ -1,5 +1,28 @@
 # Progress
 
+## v19.0 (30 Nov 2026): BOX MODE step 1 (calibration + fulcrum lock + checks)
+**Asked:** portal box trainer (SPEC.md "Box mode"). Step 1 only: no knee in the box yet.
+**Built** (`js/boxmath.js` plain maths, `js/boxmode.js` BoxMode; small hooks in `js/main.js`, `js/menu.js`, `js/settings.js`,
+`index.html`; tests `tests/box.test.mjs`, `tests/box.test.cjs`)
+- Start menu: web page button **"Mode: Sawbones knee / Box (portal trainer)"** (settings.box.on, default OFF = Sawbones exactly as before).
+  Headset: Manual tab → "Box mode…" opens the Box page (entering MR in box mode opens it directly).
+- **Calibrate box**: scope tip on AL, AM, TOP + scope-hand trigger each (0.5 s average, refused if the tip moves > 3 mm). Frame as in SPEC;
+  front holes face away from the headset, TOP faces down. Saved in settings.box.cal (localStorage). **"Use saved calibration"** button
+  (the room can shift between sessions: do a Re-touch check after loading). AL–AM and AL–TOP shown in cm, warning if they differ > 1 cm.
+- **Fulcrum lock**, BOTH instruments (scope rod and probe both exist): in a hole when the rod line is within 1 cm of the hole and the tip is
+  ≥ 5 mm past the wall; leaves when depth < 5 mm; one instrument per hole; either may use any hole. The smoothed mount is turned about the
+  handle point by the shortest turn so the rod passes exactly through the hole (roll stays with the hand). Handle point H = rod base (pink
+  ball) and L = visible rod length for the scope; probe: base and the shaft end (the bend) — NOT the hook tip.
+- **Smoothing**: the existing One Euro filters (js/track.js, Smooth tab) run before the fulcrum, no new filter. Tune on the Quest.
+- **Checks**: live depth per instrument (cm + mm), Re-touch AL / AM / TOP (trigger, PASS ≤ 2 mm, last results shown, settings.box.results),
+  passthrough overlay toggle (rings on holes, hole axes, virtual rod lines, rough wall outlines sized from the holes, NOT the real box size).
+- Knee side switch (R/L) stored in settings.box.side; not used yet.
+**Tested (container):** `node tests/box.test.mjs` (maths) and `tests/box.test.cjs` (emulator: calibration, saved, lock, rod through hole
+0.00 mm, depth, handle wobble, leave, scope AL + probe TOP, re-touch, overlay, box off) all pass; mr.test.cjs, hands, probe, track, contact pass.
+Real Quest 3: NOT yet tested.
+**Note:** the git tag `before-box-mode` exists LOCALLY only: pushing tags is blocked (HTTP 403) in this environment.
+**Next = Step 2:** atlas knee placed on the AL / AM holes, tibia fixed to the box frame.
+
 ## v18.1 (30 Nov 2026): swap hands without moving the rods
 **Asked:** the rod on the RIGHT controller becomes the probe hook and the rod on the LEFT controller becomes the scope,
 without changing the controllers between hands.

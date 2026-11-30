@@ -358,3 +358,54 @@ menisci, ACL, PCL).
 ## Open questions
 - Fiducial limit for step 8: 3 mm OK? (built with 3 mm default, changeable on the Check tab)
 - Fat pad and synovium: not in the scan → REALISM PLAN Phase 3.
+
+## Box mode (portal box trainer)
+
+Goal: practise triangulation and full diagnostic knee arthroscopy through a fixed cardboard box. The box holes are real portals: they act as pivots (fulcrum) and give portal friction. A virtual knee sits inside the box. Sawbones mode stays as it is.
+
+Physical setup
+- Box taped/clamped to the table. Front wall: AL hole (high, near top edge) and AM hole, spaced like the AL–AM portals on the Sawbones knee.
+- TOP hole: on the top surface near the front edge = AM portal for figure-of-4. Its distance from AL should equal the AL–AM distance (±1 cm).
+- Holes covered with slit rubber. Scope rod on right controller, probe rod on left controller (same rods as Sawbones mode).
+- Knee side: same as Sawbones mode by default; setting to switch right/left.
+
+Calibration
+- Box mode menu → "Calibrate box": touch scope tip to the centre of AL, then AM, then TOP; press trigger for each. Average ~0.5 s of still samples per point.
+- Box frame: origin = AL; x = AL→AM flattened to horizontal; y = world up; z = x × y.
+- Each hole stores its wall's inward direction: front holes = horizontal, perpendicular to AL→AM, pointing away from the user; TOP hole = down.
+- Save calibration in localStorage (wrapped in try/catch). On start offer "Use saved calibration".
+- After calibration show AL–AM and AL–TOP distances in cm; warn if they differ by more than 1 cm.
+
+Fulcrum lock
+- An instrument is "in" a hole when its rod passes within 1 cm of the hole point and its tip is past that wall. One instrument per hole; either instrument may use any hole.
+- While in a hole: H = smoothed rod handle point (controller attach point); L = rod length (handle to tip).
+  d = unit(hole − H); depth = max(0, L − |hole − H|); tip = hole + d × depth.
+  The virtual rod always passes exactly through the hole.
+- Rod roll (rotation around its own axis) still comes from the controller, so the 30° view and light post work as now.
+- Instrument leaves the hole when depth < 0.5 cm.
+- Smoothing: One-Euro filter on controller position and rotation. Tune: steady when hand is still, no visible lag.
+
+Checks (accuracy targets)
+- Live depth readout in cm per instrument (target error ≤ 3 mm against cm marks on the rod).
+- Re-touch check: touching a hole shows distance from its saved point in mm (target ≤ 2 mm).
+- Passthrough overlay (toggle): rings on holes, virtual rod lines, box outline — must sit on the real box and rods.
+
+Knee placement (step 2)
+- Atlas knee from Sawbones mode, placed so its AL and AM portal points sit on the AL and AM holes. Proximal tibia fixed to the box frame.
+
+Positions (step 3) — switched by a free controller button, animated over ~1 s
+1. 90° flexion (default)
+2. Full extension
+3. 20–30° flexion + valgus (medial compartment opens a few mm; tunable)
+4. Figure-of-4: ~90° flexion + varus (lateral compartment opens; tunable). Whole knee turned around the AL portal so its AM portal sits under the TOP hole.
+- Femur and patella move with position; tibia stays fixed to the box (except the figure-of-4 turn).
+
+Contact (step 4)
+- Scope and probe tips cannot pass through bone or cartilage. On contact: short controller vibration, red image edge, count a "cartilage hit". Soft tissue still bends away as in Sawbones mode.
+
+Tasks and scoring (step 5)
+- Drills: image centering, periscoping, triangulation (touch targets with the probe tip as seen in the scope).
+- 14-point diagnostic round; a point counts as seen when centred in view at close range for 1 s.
+- Metrics: time, scope and probe path length, cartilage hits, missed points.
+
+Build order: one step per session. Step 1 = Calibration + Fulcrum lock + Checks.

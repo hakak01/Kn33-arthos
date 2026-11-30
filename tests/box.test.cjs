@@ -1,0 +1,150 @@
+// Browser test (IWER Quest emulator): box mode step 1 — calibration, saved calibration, fulcrum lock, depth, re-touch, overlay.
+// Run: python3 -m http.server 8123 &  node tests/box.test.cjs <dir with pkgs/...> http://localhost:8123/index.html
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
+const S = process.argv[2], PAGE = process.argv[3];
+const IWER = fs.readFileSync(path.join(S, 'pkgs/iwer-2.8.0/package/build/iwer.min.js'), 'utf8');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fails = 0;
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 900, height: 700 } });
+  await ctx.route('https://cdn.jsdelivr.net/npm/**', r => {
+    const m = new URL(r.request().url()).pathname.match(/^\/npm\/([^@]+)@([^/]+)\/(.*)$/);
+    const dir = m && path.join(S, 'pkgs', `${m[1]}-${m[2]}`, 'package');
+    if (!dir || !fs.existsSync(dir)) return r.continue();
+    r.fulfill({ path: path.join(dir, m[3]), contentType: 'application/javascript' });
+  });
+  await ctx.addInitScript(IWER + `;window.__dev = new IWER.XRDevice(IWER.metaQuest3); __dev.installRuntime({ forceInstall: true });`);
+  const page = await ctx.newPage(); const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/ERR_TUNNEL_CONNECTION_FAILED/.test(m.text())) errors.push(m.text()); });
+  await page.goto(PAGE);
+  await page.waitForFunction(() => window.__app && __app.settings, null, { timeout: 60000 });
+  await page.evaluate(() => { __app.settings.scope.on = false; __app.settings.perf.auto = false; __app.S.changed(); });
+  await page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 60000 });
+  ok(await page.evaluate(() => __app.settings.box.on === false && /Sawbones/.test(document.getElementById('btnMode').textContent)), 'default = Sawbones mode, box off');
+  await page.click('#btnMode');
+  ok(await page.evaluate(() => __app.settings.box.on === true && /Box/.test(document.getElementById('btnMode').textContent)), 'start menu button switches to Box mode');
+  await page.click('#btnEnter');
+  await page.waitForFunction(() => __app.renderer.xr.isPresenting && __app.xr.right && __app.xr.left, null, { timeout: 20000 });
+  ok(await page.evaluate(() => __app.menu.tab() === 'box'), 'entering MR in box mode opens the Box page');
+
+  // helpers in the page: put the GRIP at a world pose (the emulator's grip is offset from the controller pose: measured once)
+  await page.evaluate(() => {
+    const T = __app.THREE, V = (...a) => new T.Vector3(...a);
+    window.V = V; window.__tgt = {};
+    for (const h of ['left', 'right']) { const c0 = __dev.controllers[h]; c0.position.set(0, 0, 0); c0.quaternion.set(0, 0, 0, 1); }
+  });
+  await sleep(500);
+  await page.evaluate(() => {
+    const T = __app.THREE; window.__G = {};   // grip pose of each hand when its controller is at the origin
+    for (const h of ['left', 'right']) { const g = __app.xr[h].grip; __G[h] = { p: g.position.clone(), q: g.quaternion.clone() }; }
+    const loop = () => {
+      for (const hand of ['left', 'right']) {
+        const t = __tgt[hand]; if (!t) continue;
+        const G = __G[hand], qc = t.q.clone().multiply(G.q.clone().invert());
+        const pc = t.p.clone().sub(G.p.clone().applyQuaternion(qc));
+        const c = __dev.controllers[hand]; c.position.set(pc.x, pc.y, pc.z); c.quaternion.set(qc.x, qc.y, qc.z, qc.w);
+      }
+      requestAnimationFrame(loop);
+    };
+    loop();
+    // grip pose that puts instrument point `name` ('tip' or handle) so the rod points along dir with its TIP at tipW
+    window.__rodPose = (hand, tipW, dirW, lenAlong) => {
+      const m = hand === 'right' ? __app.box.c.rod : null;
+      const g = __app.box._geo(hand === 'right' ? 'scope' : 'probe');
+      const q = new T.Quaternion().setFromUnitVectors(g.dir, V(...dirW).normalize());
+      const tipL = g.H.clone().addScaledVector(g.dir, g.L);           // the "tip" the fulcrum uses (grip frame)
+      const p = V(...tipW).sub(tipL.applyQuaternion(q));
+      __tgt[hand] = { p, q };
+      return g.L;
+    };
+  });
+  const pose = (hand, tip, dir) => page.evaluate(([h, t, d]) => __rodPose(h, t, d), [hand, tip, dir]);
+  const press = async (hand, btn) => {
+    await page.evaluate(([h, b]) => __dev.controllers[h].updateButtonValue(b, 1), [hand, btn]); await sleep(150);
+    await page.evaluate(([h, b]) => __dev.controllers[h].updateButtonValue(b, 0), [hand, btn]); await sleep(150);
+  };
+
+  // ---- calibration: scope tip on AL, AM, TOP (user at z = 0 looking to -z: the front wall is at z = -0.5)
+  const AL = [-0.04, 1.2, -0.5], AM = [0.04, 1.12, -0.5], TOP = [0.0, 1.25, -0.4];
+  await page.evaluate(() => __app.box.startCalibrate());
+  for (const p of [AL, AM, TOP]) {
+    await pose('right', p, [0, -0.2, -1]); await sleep(900);
+    await press('right', 'trigger'); await sleep(1500);
+  }
+  const f = await page.evaluate(() => __app.box.frame && { n: __app.box.frame.holes.al.n, warn: __app.box.frame.warn, am: __app.box.frame.alAmM, top: __app.box.frame.alTopM, step: __app.box.step, al: __app.box.frame.holes.al.p });
+  ok(f && f.step === 'idle', 'three touches build the box frame');
+  ok(f && Math.abs(f.n[2] + 1) < 1e-6 && Math.abs(f.n[1]) < 1e-6, 'front inward = horizontal, away from the user (-z)');
+  ok(f && !f.warn, `distances ok (AL–AM ${(f.am * 100).toFixed(1)} cm, AL–TOP ${(f.top * 100).toFixed(1)} cm)`);
+  const dAL = f ? Math.hypot(f.al[0] - AL[0], f.al[1] - AL[1], f.al[2] - AL[2]) * 1000 : 99;
+  ok(dAL < 6, `AL saved near the touched point (${dAL.toFixed(1)} mm; the emulator adds a little offset)`);
+  ok(await page.evaluate(() => JSON.parse(localStorage.getItem('knee-mr-settings-v1')).box.cal.has === true), 'calibration saved in localStorage');
+  await page.evaluate(() => { __app.box.frame = null; __app.box.useSaved(); });
+  ok(await page.evaluate(() => !!__app.box.frame), '"Use saved calibration" brings it back');
+
+  // ---- fulcrum lock: scope tip 3 cm past the AL wall, rod slanted
+  const hole = await page.evaluate(() => __app.box.frame.holes.al.p), d = [0.12, -0.08, -1], dn = Math.hypot(...d);
+  const tipAt = depthM => hole.map((x, i) => x + d[i] / dn * depthM);
+  const L = await pose('right', tipAt(0.03), d); await sleep(1500);
+  const r = await page.evaluate(() => { const c = __app.box.cur.scope; return { id: c.id, depth: c.f && c.f.depth }; });
+  ok(r.id === 'al', 'rod into AL: locked');
+  const thru = await page.evaluate(() => {
+    const g = __app.box._geo('scope'), m = __app.rodMount; m.updateMatrixWorld(true);
+    const H = g.H.clone().applyMatrix4(m.matrixWorld), dir = g.dir.clone().applyQuaternion(m.quaternion);
+    const h = __app.box.frame.holes.al.p, v = V(...h).sub(H), along = v.dot(dir);
+    return { off: v.clone().addScaledVector(dir, -along).length() * 1000, tip: H.clone().addScaledVector(dir, g.L).toArray(), depthCm: (g.L - v.length()) * 100 };
+  });
+  ok(thru.off < 0.5, `drawn rod passes through the hole (${thru.off.toFixed(2)} mm off)`);
+  ok(Math.abs(thru.depthCm - r.depth * 100) < 0.2 && r.depth > 0.01, `depth readout ${(r.depth * 100).toFixed(1)} cm`);
+  ok(await page.evaluate(() => /in AL, depth/.test(__app.box.depthLine('scope'))), 'depth text: ' + await page.evaluate(() => __app.box.depthLine('scope')));
+  // the hand wobbles sideways 6 cm at the handle, tip stays: the rod still goes through the hole
+  await page.evaluate(([t, d]) => {
+    const T = __app.THREE; const q = __tgt.right.q.clone();
+    __tgt.right = { p: __tgt.right.p.clone().add(V(0.03, 0.02, 0)), q: q.premultiply(new T.Quaternion().setFromAxisAngle(V(0, 1, 0), 0.05)) };
+  }, [0, 0]);
+  await sleep(1200);
+  ok(await page.evaluate(() => {
+    const g = __app.box._geo('scope'), m = __app.rodMount; m.updateMatrixWorld(true);
+    const H = g.H.clone().applyMatrix4(m.matrixWorld), dir = g.dir.clone().applyQuaternion(m.quaternion), v = V(...__app.box.frame.holes.al.p).sub(H);
+    return __app.box.cur.scope.id === 'al' && v.clone().addScaledVector(dir, -v.dot(dir)).length() < 0.0005;
+  }), 'handle moved: rod still through the hole, still locked');
+  // pull out: depth 2 mm
+  await pose('right', tipAt(0.002), d); await sleep(1500);
+  ok(await page.evaluate(() => __app.box.cur.scope.id === null), 'depth < 0.5 cm: leaves the hole');
+  ok(await page.evaluate(() => __app.rodMount.visible), 'rod still drawn');
+
+  // ---- both instruments, one hole each: scope in AL, probe in TOP; probe cannot take AL
+  const topP = await page.evaluate(() => __app.box.frame.holes.top.p);
+  await pose('right', tipAt(0.03), d);
+  await pose('left', topP.map((x, i) => x + [0.01, -1, 0.02][i] * 0.04 / 1.0), [0.01, -1, 0.02]);
+  await sleep(1800);
+  const both = await page.evaluate(() => ({ s: __app.box.cur.scope.id, p: __app.box.cur.probe.id, t: __app.box.depthLine('probe') }));
+  ok(both.s === 'al' && both.p === 'top', `scope in AL, probe in TOP (${both.t})`);
+
+  // ---- re-touch check
+  await page.evaluate(() => __app.box.retouch('am'));
+  await pose('left', [5, 5, 5], [0, -1, 0]);   // probe away
+  const am = await page.evaluate(() => __app.box.frame.holes.am.p);
+  await pose('right', am.map((x, i) => x + [0.001, 0, 0.0005][i]), [0, -0.2, -1]); await sleep(900);
+  await press('right', 'trigger'); await sleep(1500);
+  const rt = await page.evaluate(() => __app.settings.box.results.slice(-1)[0]);
+  ok(rt && rt.hole === 'am' && rt.mm < 3.5, `re-touch AM: ${rt && rt.mm} mm (${rt && rt.pass ? 'PASS' : 'FAIL'})`);
+
+  // ---- overlay toggle
+  await page.evaluate(() => { __app.settings.box.overlay = true; });
+  await sleep(500);
+  ok(await page.evaluate(() => __app.box.group.visible && __app.box.group.children.length >= 8), 'overlay: rings, wall outlines, rod lines drawn');
+  await page.evaluate(() => { __app.settings.box.overlay = false; }); await sleep(400);
+  ok(await page.evaluate(() => !__app.box.group.visible), 'overlay off');
+
+  // ---- box off = no fulcrum (Sawbones as before)
+  await page.evaluate(() => { __app.settings.box.on = false; });
+  await pose('right', tipAt(0.03), d); await sleep(1000);
+  ok(await page.evaluate(() => __app.box.cur.scope.id === null), 'box mode off: no lock');
+  ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
+  await browser.close();
+  console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

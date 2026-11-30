@@ -153,6 +153,10 @@ export function defaults() {
     // drill target. results = saved drills, last 50: { date, timeS, done, skipped, triMeanS, viewPct, losses, blindMM,
     // pathMM, blindTouches, angleDeg, scuffs, reachMM, targets: [{ seeS, triS, touchS, losses, blindMM } | null] }
     tri: { hint: false, marker: true, reachMM: 3, results: [] },
+    // BOX MODE (js/boxmode.js, SPEC "Box mode"): on = portal box trainer instead of the Sawbones knee (default off).
+    // cal = touched hole centres in the room (m) + front inward direction; results = re-touch checks, last 20.
+    box: { on: false, side: 'right', overlay: false,
+      cal: { has: false, date: '', al: [0, 0, 0], am: [0, 0, 0], top: [0, 0, 0], nFront: [0, 0, -1] }, results: [] },
   };
   d.hands.other = { has: false, calib: JSON.parse(JSON.stringify(d.calib)), probe: JSON.parse(JSON.stringify(d.probe)) };
   return d;
