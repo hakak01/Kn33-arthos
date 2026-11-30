@@ -2,7 +2,7 @@
 
 **Status (29 Nov 2026, end of session): v18.0 BUILT on branch ccr-db570e1b-bd0cvj** (probe phase 6, the LAST probe phase:
 triangulation metrics + a timed 5-target triangulation drill). Pull request #14 (v17.0) is MERGED, so v17.0 is on
-GitHub Pages. v18.0 is on the branch only (no pull request yet): it goes live when it is merged to main.
+GitHub Pages. v18.0 is in pull request #15 (https://github.com/hakak01/Kn33-arthos/pull/15), open: it goes live when merged to main.
 All container tests pass (see the Phase 6 section).
 Next: Quest test of v13.2–v18.0 (probe phases 1–6). Then the shaver (a new plan).
 Sessions 1–5a done; Phase 1 stop rule (v6.0), Phase 2 atlas knee + meniscus trace (v7.0), Phase 3 soft tissue (v8.0),
