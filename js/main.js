@@ -41,9 +41,10 @@ import { Dent } from './dent.js';
 import { Triangulation } from './tri.js';
 import { swapHands } from './hands.js';
 import { BoxMode } from './boxmode.js';
+import { tibiaFrame } from './boxmath.js';
 import { effective } from './probemath.js';
 
-const APP_VERSION = 'v19.0 · Box mode step 1 (calibration, fulcrum lock)';
+const APP_VERSION = 'v20.1 · Box mode: atlas knee visible in the room';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -310,6 +311,8 @@ const tmpR = new THREE.Vector3(), tmpL = new THREE.Vector3();
 const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
   scopeTip: () => { const g = trustedGrip('right'); return g ? rod.tipLocal(new THREE.Vector3()).applyQuaternion(g.quaternion).add(g.position) : null; },
   headPos: () => camera.getWorldPosition(new THREE.Vector3()).toArray(),
+  // atlas tibia frame (joint centre, medial, proximal, anterior) from the atlas manifest, once loaded
+  tibia: () => { const m = parts.atlas && parts.atlas.menisci; return m && m.medial_meniscus && m.lateral_meniscus ? tibiaFrame(m.medial_meniscus.frame, m.lateral_meniscus.frame) : null; },
   frozen: role => (role === 'right' ? rodTrack : probeTrack).frozen,
   pulse: (role, k, ms) => xr.pulse(role, k, ms), changed: () => { panelDirty = true; } });
 
@@ -436,11 +439,28 @@ function toggleKneeMR() {
   applyKnee();
 }
 
+/** Box mode step 2: while box mode is on, reg.T = the knee pose from the box (scan frame -> room), so the scope view, stop rule,
+ *  tour and probe all use it as if the knee were registered. The Sawbones registration is kept and comes back when box mode is off. */
+let regStash, boxT = null;
+function boxKnee() {
+  if (S.settings.box.on) {
+    if (reg.T !== boxT) regStash = reg.T;                 // remember the real registration (or the anchor's pose)
+    const p = box.kneeT();
+    boxT = p ? { R: p.R, t: p.t } : null;
+    reg.T = boxT;
+    if (parts.forceRoom !== !!boxT) { parts.forceRoom = !!boxT; parts.apply(); }   // atlas knee visible in the room while it is placed
+  } else if (boxT !== null || regStash !== undefined) {
+    if (reg.T === boxT || reg.T === null) reg.T = regStash || null;
+    boxT = null; regStash = undefined;
+    if (parts.forceRoom) { parts.forceRoom = false; parts.apply(); }
+  }
+}
+
 /** Show the knee in MR as set: registered (locked to the real knee) or floating. */
 function applyKnee() {
   if (!knee || !renderer.xr.isPresenting) return;
   const look = S.settings.kneeLook;
-  knee.group.visible = look !== 'off' && (!!reg.T || kneeFloat);
+  knee.group.visible = !S.settings.box.on && look !== 'off' && (!!reg.T || kneeFloat);   // box mode: the scanned Sawbones is not drawn
   setKneeLook(knee, look === 'solid' ? 'solid' : 'see');
   panelDirty = true;
 }
@@ -745,8 +765,9 @@ async function start() {
       if (scope.turnPost(xr.rightStickX, dt)) S.changed(); // right thumbstick X = light post (saved when let go)
       calib.update(time / 1000);      // records the raw grip while a calibration step runs
       reg.update(time / 1000, renderer.xr.getFrame(), renderer.xr.getReferenceSpace()); // dots, surface, anchor
+      boxKnee();                      // box mode: the atlas knee sits in the box (replaces the registration while box mode is on)
       if (reg.T) { kneeToRoom(knee, reg.T); kneeFloat = false; } // locked to the real knee
-      if (knee.group.visible !== (S.settings.kneeLook !== 'off' && (!!reg.T || kneeFloat))) applyKnee();
+      if (knee.group.visible !== (!S.settings.box.on && S.settings.kneeLook !== 'off' && (!!reg.T || kneeFloat))) applyKnee();
       check.update(time / 1000);      // accuracy check: dot touches, pivot swing (step 8)
       pcheck.update(time / 1000, menu.tab() === 'probeCheck');   // probe landmark check: spot ball, touches
       updateTouchMarks();

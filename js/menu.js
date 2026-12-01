@@ -593,8 +593,7 @@ export function makeMenu(ctx) {
     { type: 'label', x: 24, y: 672, w: 552, h: 28, size: 19, color: '#9fe0b0', label: () => bv().results },
     { type: 'button', x: 20, y: 708, w: 560, h: 54, size: 24, label: () => `Passthrough overlay: ${B().overlay ? 'ON' : 'off'}`, active: () => B().overlay,
       onPress: () => { B().overlay = !B().overlay; S.changed(); } },
-    { type: 'label', x: 24, y: 770, w: 552, h: 56, size: 18, lineHeight: 24, wrap: true, color: '#8fa6b2',
-      label: 'Depth: compare with the cm marks on the rod (target ≤ 3 mm). Overlay rings, rod lines and wall outlines must sit on the real box and rods.' },
+    { type: 'label', x: 24, y: 770, w: 552, h: 64, size: 18, lineHeight: 22, wrap: true, weight: 700, color: () => (bv().kneeWarn ? '#ffc04d' : '#e6a0f0'), label: () => bv().knee },
     { type: 'button', x: 20, y: 840, w: 560, h: 48, size: 20, label: 'Back to the Manual tab', onPress: () => setTab('rod') },
     ...debugLines(896, 1),
   ];

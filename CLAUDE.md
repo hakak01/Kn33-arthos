@@ -78,10 +78,10 @@ written for the NORMAL setup (scope RIGHT, probe LEFT, A/X); panel.js `words` = 
 Tests: tests/hands.test.mjs, probe.test.cjs.
 js/probe.js (model, settings.probe, pointsWorld), js/probemath.js (hook geometry, effective), tab "Probe" (11 tabs). Tests: tests/probe.test.mjs, tests/probe.test.cjs.
 
-## Box mode (SPEC.md "Box mode", one step per session): step 1 BUILT v19.0
+## Box mode (SPEC.md "Box mode", one step per session): steps 1-2 BUILT (v19.0, v20.0)
 js/boxmath.js (plain: boxFrame, fulcrum, HoleLock, Sampler) + js/boxmode.js (BoxMode: calibration, fulcrum on the smoothed mounts
 after js/track.js, depth, re-touch, overlay; main.js `box`, headset page 'box' via Manual tab "Box mode…"; settings.box { on, side,
-overlay, cal, results }). Sawbones mode untouched when settings.box.on is false. Tests: tests/box.test.mjs, tests/box.test.cjs. Next: step 2 (knee in the box).
+overlay, cal, results }). Sawbones mode untouched when settings.box.on is false. Tests: tests/box.test.mjs, tests/box.test.cjs. Step 2 BUILT v20.0: kneeT() (boxmath kneePlacement: tibia fixed, portal points on AL/AM; main.js boxKnee() sets reg.T = box pose while box mode is on, Sawbones registration stashed; settings.box.portals). Next: step 3 (positions).
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.

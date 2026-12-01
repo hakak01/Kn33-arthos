@@ -156,7 +156,9 @@ export function defaults() {
     // BOX MODE (js/boxmode.js, SPEC "Box mode"): on = portal box trainer instead of the Sawbones knee (default off).
     // cal = touched hole centres in the room (m) + front inward direction; results = re-touch checks, last 20.
     box: { on: false, side: 'right', overlay: false,
-      cal: { has: false, date: '', al: [0, 0, 0], am: [0, 0, 0], top: [0, 0, 0], nFront: [0, 0, -1] }, results: [] },
+      cal: { has: false, date: '', al: [0, 0, 0], am: [0, 0, 0], top: [0, 0, 0], nFront: [0, 0, -1] }, results: [],
+      // step 2: knee portal points in the tibia frame (mm: medial, proximal, anterior from the joint centre)
+      portals: { al: [-24, 12, 32], am: [24, 12, 32] } },
   };
   d.hands.other = { has: false, calib: JSON.parse(JSON.stringify(d.calib)), probe: JSON.parse(JSON.stringify(d.probe)) };
   return d;

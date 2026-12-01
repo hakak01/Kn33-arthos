@@ -1,10 +1,11 @@
 // Box mode (portal box trainer), step 1: box calibration, fulcrum lock, checks, passthrough overlay.
+// Step 2: kneeT() = where the atlas knee sits in the box (tibia fixed, portal points on the AL / AM holes).
 // Sawbones mode is untouched: nothing here runs unless settings.box.on is true (only the overlay hides itself).
 // The instruments are the SAME rods as in Sawbones mode (js/rod.js scope, js/probe.js probe), already smoothed by the One Euro
 // filter in js/track.js. This module only bends the mount pose afterwards so the rod passes through the hole it is in.
 import * as THREE from 'three';
 import * as S from './settings.js';
-import { boxFrame, distText, HoleLock, Sampler, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M } from './boxmath.js';
+import { kneePlacement, boxFrame, distText, HoleLock, Sampler, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M } from './boxmath.js';
 
 const RETOUCH_LIMIT_MM = 2;    // target: re-touch of a hole within 2 mm of its saved point
 const STEPS = ['al', 'am', 'top'];
@@ -26,12 +27,28 @@ export class BoxMode {
     this.group = new THREE.Group(); this.group.visible = false; this.group.name = 'box overlay';
     ctx.scene.add(this.group);
     this.rings = {}; this.rodLines = {};
+    // magenta balls = the knee's own AL / AM portal points (they should sit in the hole rings)
+    this.kneeMarks = new THREE.Group();
+    for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.004, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff40d0, depthTest: false })); m.renderOrder = 11; this.kneeMarks.add(m); }
+    this.group.add(this.kneeMarks);
     this.built = '';
   }
 
   get on() { return !!S.settings.box.on; }
   get saved() { return S.settings.box.cal; }
   isBusy() { return this.sampler.active; }
+
+  // ---------- step 2: knee in the box ----------
+  /** Knee pose { R, t } (scan frame -> room, as reg.T) or null: box mode off, box not calibrated, or no atlas yet. Cached per frame. */
+  kneeT() {
+    if (!this.on || !this.frame) return null;
+    const tib = this.c.tibia && this.c.tibia();
+    if (!tib) return null;
+    const key = JSON.stringify([this.frame.origin, this.frame.holes.al.n, this.frame.holes.am.p, tib.J, S.settings.box.portals]);
+    if (key !== this._pk) { this._pk = key; this._place = kneePlacement(this.frame, tib, S.settings.box.portals); }
+    return this._place;
+  }
+  kneeText() { const p = this.kneeT(); return p ? p.text : (this.on ? (this.frame ? 'Knee: atlas not loaded yet.' : 'Calibrate the box and the knee is placed on the AL and AM holes.') : ''); }
 
   // ---------- calibration ----------
   startCalibrate() { this.pts = {}; this.step = 'al'; this.sampler.reset(); this.msg = 'Touch the scope tip to the centre of the AL hole, hold still, press the trigger.'; this.c.changed(); }
@@ -144,6 +161,9 @@ export class BoxMode {
     if (!show) return;
     const f = this.frame, key = JSON.stringify([f.origin, f.holes.al.n, f.holes.am.p, f.holes.top.p]);
     if (key !== this.built) this._build(f, key);
+    const kp = this.kneeT();
+    this.kneeMarks.visible = !!kp;
+    if (kp) { this.kneeMarks.children[0].position.fromArray(kp.portals.al); this.kneeMarks.children[1].position.fromArray(kp.portals.am); }
     for (const id of HOLE_IDS) this.rings[id].material.color.setHex(this.cur.scope.id === id ? COL.scope : this.cur.probe.id === id ? COL.probe : 0x6bff6b);
     for (const name of ['scope', 'probe']) {
       const mount = name === 'scope' ? this.c.rodMount : this.c.probeMount, ln = this.rodLines[name], c = this.cur[name];
@@ -160,7 +180,7 @@ export class BoxMode {
 
   _build(f, key) {
     this.built = key;
-    while (this.group.children.length) { const o = this.group.children.pop(); o.geometry && o.geometry.dispose(); }
+    while (this.group.children.length > 1) { const o = this.group.children.pop(); o.geometry && o.geometry.dispose(); }   // child 0 = kneeMarks
     const mat = (c, o = 1) => new THREE.LineBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: o });
     const V = a => new THREE.Vector3(...a), up = new THREE.Vector3(0, 0, 1);
     for (const id of HOLE_IDS) {
@@ -193,7 +213,7 @@ export class BoxMode {
     const title = this.step === 'idle' ? (f ? 'Box calibrated' : 'Box not calibrated') :
       this.step === 'retouch' ? `Re-touch ${HOLE_NAMES[this.retouchId]}` : `Calibrating: touch ${HOLE_NAMES[this.step]}`;
     const results = S.settings.box.results.slice(-3).map(r => `${HOLE_NAMES[r.hole]} ${r.mm} mm ${r.pass ? 'ok' : 'FAIL'}`).join(' · ');
-    return { title, msg: this.msg, dist: distText(f), saved: c.has ? `Saved: ${c.date}` : 'No saved calibration', results: results ? `Last re-touch: ${results}` : '', warn: !!(f && f.warn) };
+    return { title, msg: this.msg, dist: distText(f), saved: c.has ? `Saved: ${c.date}` : 'No saved calibration', results: results ? `Last re-touch: ${results}` : '', warn: !!(f && f.warn), knee: this.kneeText(), kneeWarn: !!(this.kneeT() && this.kneeT().warn) };
   }
 }
 
