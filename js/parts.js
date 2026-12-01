@@ -277,7 +277,7 @@ export class Parts {
   /** Read settings.parts: which parts show, in the scope and/or the room view, patella offset. */
   apply() {
     const s = settings.parts, atlasOn = this.atlasOn();
-    const mask = on => (on ? ((s.useInScope ? 1 << SCOPE_LAYER : 0) | (s.room ? 1 : 0)) : 0);   // layer 0 = room view
+    const mask = on => (on ? ((s.useInScope ? 1 << SCOPE_LAYER : 0) | (s.room || this.forceRoom ? 1 : 0)) : 0);   // layer 0 = room view (forceRoom: box mode shows the atlas knee in the room)
     for (const [key, mesh] of Object.entries(this.meshes)) {
       const on = s.show[key] !== false && !(atlasOn && this.replaced(key));
       mesh.material = s.photo ? mesh.userData.looks.photo : mesh.userData.looks.colour;

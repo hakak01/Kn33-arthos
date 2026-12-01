@@ -44,7 +44,7 @@ import { BoxMode } from './boxmode.js';
 import { tibiaFrame } from './boxmath.js';
 import { effective } from './probemath.js';
 
-const APP_VERSION = 'v20.0 · Box mode step 2 (atlas knee in the box)';
+const APP_VERSION = 'v20.1 · Box mode: atlas knee visible in the room';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -448,9 +448,11 @@ function boxKnee() {
     const p = box.kneeT();
     boxT = p ? { R: p.R, t: p.t } : null;
     reg.T = boxT;
+    if (parts.forceRoom !== !!boxT) { parts.forceRoom = !!boxT; parts.apply(); }   // atlas knee visible in the room while it is placed
   } else if (boxT !== null || regStash !== undefined) {
     if (reg.T === boxT || reg.T === null) reg.T = regStash || null;
     boxT = null; regStash = undefined;
+    if (parts.forceRoom) { parts.forceRoom = false; parts.apply(); }
   }
 }
 

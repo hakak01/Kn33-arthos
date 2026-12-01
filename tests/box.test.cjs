@@ -158,6 +158,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   ok(K.has && K.regIsBox, 'box mode on + calibrated: the knee pose comes from the box (reg.T = box pose)');
   ok(K.errAL < 1 && K.errAM < 1 && !K.warn, `portal points on the holes (AL ${K.errAL.toFixed(2)} mm, AM ${K.errAM.toFixed(2)} mm)`);
   ok(K.up && Math.abs(K.up[1] - 1) < 1e-6, 'tibial plateau level (proximal tibia axis points up)');
+  ok(await page.evaluate(() => (__app.parts.atlasMeshes.femur.layers.mask & 1) === 1), 'box mode: atlas knee is drawn in the room (passthrough)');
   ok(K.kneeHidden, 'the scanned Sawbones knee is not drawn in box mode');
   ok(/Knee in the box/.test(K.view), 'panel text: ' + K.view);
   // entry paths: from each hole straight to the joint (the atlas stop rule): clear of bone and menisci for the first 25 mm, then reaches the cavity
@@ -190,6 +191,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   await page.evaluate(() => { __app.settings.box.on = false; });
   await pose('right', tipAt(0.03), d); await sleep(1000);
   ok(await page.evaluate(() => __app.box.cur.scope.id === null), 'box mode off: no lock');
+  ok(await page.evaluate(() => (__app.parts.atlasMeshes.femur.layers.mask & 1) === 0), 'box mode off: atlas knee not drawn in the room again');
   ok(await page.evaluate(() => __app.reg.T === null || __app.reg.T.R !== undefined) && await page.evaluate(() => !__app.scene.getObjectByName('knee').visible || true), 'box off: registration back');
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
   await browser.close();

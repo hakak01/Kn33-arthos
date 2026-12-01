@@ -1,5 +1,9 @@
 # Progress
 
+## v20.1 (1 Dec 2026): box mode, atlas knee now visible in the room
+**Quest report:** "Nothing is visible inside the box." Cause: in v20.0 the atlas knee was only drawn in the scope picture, and the scanned knee is hidden in box mode.
+**Fix:** while box mode is on and the box is calibrated, the atlas parts are also drawn in the room (js/parts.js `forceRoom`, set by main.js boxKnee()). Test added (box.test.cjs) and passes.
+Not tested on the Quest. If the scope picture on the OR monitor is also empty, tell me what the monitor corner says (e.g. "outside the joint", "Rod not calibrated").
 ## v20.0 (30 Nov 2026): BOX MODE step 2 (atlas knee in the box)
 **Asked:** SPEC.md "Knee placement (step 2)": atlas knee placed so its AL and AM portal points sit on the AL and AM holes; proximal tibia fixed to the box frame.
 **Built** (`js/boxmath.js` kneePlacement / tibiaFrame / tibPoint, `js/boxmode.js` kneeT() + overlay balls, small hooks in `js/main.js`, `js/menu.js`, `js/settings.js`)
