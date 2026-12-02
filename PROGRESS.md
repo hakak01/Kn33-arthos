@@ -1,5 +1,51 @@
 # Progress
 
+## Status (2 Dec 2026)
+- v20.0 – v21.0 (box mode) are on branch ccr-e47382a1-dn62io (pull request #19, NOT merged yet, so GitHub Pages still serves v19.0).
+  The user must press "Merge pull request" on GitHub.
+- Then: real Quest test of v21.0 (steps below), then step 3 (knee positions).
+## v21.0 (2 Dec 2026): box mode, SWING calibration (rod through the hole)
+**Asked:** new box calibration from the review idea: find each hole by putting the rod through it and swinging the handle.
+**Built** (`js/boxmath.js` linePivot / swingGrade / LineSampler / SWING, `js/boxmode.js` method, _swung, _gotPoint, toggleMethod;
+`js/main.js` ctx scopeLine = raw rod line from the unsmoothed grip; `js/menu.js` Box page; settings.box.method, settings.box.cal.method)
+- Box page row 2: **Calibrate box · Method: SWING / touch · Use saved**. SWING is the default; touch = the old way (tip on the hole centre).
+- Swing: for AL, then AM, then TOP: push the scope through the hole (tip 2–5 cm inside), scope-hand trigger, swing the handle in a small
+  circle for 3 s (live text: seconds + swing degrees). Each frame gives one rod line; the hole = the point closest to all lines (least squares,
+  3×3 eigen solve from js/calibmath.js). Refused with the reason: swing < 5°, lines do not meet within 2 mm RMS (box or rod slipped),
+  turning point not between handle and tip (tip < 5 mm inside), < 15 lines (tracking lost). A = cancel.
+- Why better: finds the real fulcrum; an error in the scope TIP LENGTH does not change the hole point (only the rod line is used).
+  The rod DIRECTION calibration still matters. NOTE (correction of the review): the wall angle is NOT measured; the front inward direction
+  is still horizontal and perpendicular to AL->AM (SPEC), TOP = down.
+- Hole check (the AL / AM / TOP buttons) uses the same method; results store `method`. Saved line shows "swing" / "touch".
+**Tested (container):** `node tests/box.test.mjs` (cone and one-plane swings exact, 0.5 mm hand noise -> 0.19 mm, rod 10 mm too long -> same
+point, too small / slipping / tip not inside / no swing refused, sampler) and `tests/box.test.cjs` (the emulated rod swung 8° through each hole:
+holes found 0.00 mm, hole check AM at another angle/depth PASS, 2° swing refused, A cancels; the touch part now sets method 'touch') pass;
+mr.test.cjs passes. The emulator runs ~2 fps with the knee drawn, so the test records 10 s instead of 3 s (Quest 72 fps: ~200 lines in 3 s).
+**On the Quest (user):** 1. Box page: Method shows SWING. 2. Calibrate box: for each hole push the scope in 2–5 cm, trigger, swing ~1 circle
+per second for 3 s. 3. If refused, read the reason. 4. Hole check AL, AM, TOP (same swing): tell me the mm. 5. Exit MR, enter again
+(anchor), hole check again. 6. Scope depth vs the cm marks again (still depends on the tip length: table-edge test from v20.2).
+
+## v20.2 (2 Dec 2026): box mode review fixes
+**Asked:** review the whole box trainer code, then fix what was found. Findings and fixes:
+1. **Saved box moved after restarting MR** (likely cause of the failed re-touch on the Quest): the holes were saved as plain room positions,
+   but the Quest room origin changes each MR session. **Fixed:** after "Calibrate box" a Quest anchor is made at AL (like the Sawbones
+   registration); the holes are stored in its frame (settings.box.cal anchorId / relHas / rel). Next MR session the box comes back by the
+   anchor (message "Saved box found by its Quest anchor"; Box page line "Quest anchor: found / looking / NOT found / no Quest anchor (old save)").
+   Room positions from the last session are no longer used by themselves on entering MR; "Use saved calibration" still loads them, with a warning.
+   The new calibration is saved at once (S.save), not after the 300 ms timer.
+2. **Scope depth 1 cm off (Quest):** NOT a box maths error. Depth = (tip - handle) - (hole - handle), so only the scope TIP along the rod
+   (calibration) or the hole point can make it. The same tip error also makes re-touch fail when the rod angle differs (10 mm tip error × 15° ≈ 2.6 mm).
+   User check on the Quest: overlay ON, touch the real scope tip to a table edge: does the blue line end on the real tip? If not, redo the Calib tab.
+3. **On/off buzzing at the hole:** "in" and "out" were both 5 mm. Now in = tip 8 mm past the wall, out = depth < 3 mm (boxmath PAST_WALL_M, LEAVE_DEPTH_M).
+4. **Knee L button** now says "Knee: L (not built)"; overlay button says "walls = rough guess".
+5. **Sawbones registration safety:** main.js unBoxReg() gives reg.update the real (Sawbones) pose every frame, so a new Sawbones anchor
+   made while box mode is on can never save the box pose. boxKnee() then puts the box pose back.
+**Tested (container):** `node tests/box.test.mjs` (new: in/out gap, anchor frame maths) and `tests/box.test.cjs` (new: anchor made and saved,
+exit + re-enter MR -> box back by the anchor 0.00 mm, registration never sees the box pose) all pass; mr.test.cjs, hands, probe, check, track pass.
+**On the Quest (user):** 1. Box mode ON, Calibrate box. 2. Line under the distances: "Quest anchor: saved". 3. Exit MR, enter again: message
+"Saved box found by its Quest anchor". 4. Re-touch AL, AM, TOP: tell me the mm. 5. Table-edge tip test above (item 2) and the scope depth again.
+**Idea for the next box session:** find each hole by pushing the rod through it and swinging the handle ~3 s (point closest to all rod lines,
+like the pivot calibration in js/calibmath.js): more exact than touching by eye, not affected by tip length errors, and gives each wall's real angle.
 ## v20.1 (1 Dec 2026): box mode, atlas knee now visible in the room
 **Quest report:** "Nothing is visible inside the box." Cause: in v20.0 the atlas knee was only drawn in the scope picture, and the scanned knee is hidden in box mode.
 **Fix:** while box mode is on and the box is calibrated, the atlas parts are also drawn in the room (js/parts.js `forceRoom`, set by main.js boxKnee()). Test added (box.test.cjs) and passes.

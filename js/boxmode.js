@@ -1,24 +1,28 @@
 // Box mode (portal box trainer), step 1: box calibration, fulcrum lock, checks, passthrough overlay.
+// v21.0: swing calibration (default): rod through the hole, handle swung 3 s -> hole = point closest to all rod lines.
 // Step 2: kneeT() = where the atlas knee sits in the box (tibia fixed, portal points on the AL / AM holes).
 // Sawbones mode is untouched: nothing here runs unless settings.box.on is true (only the overlay hides itself).
 // The instruments are the SAME rods as in Sawbones mode (js/rod.js scope, js/probe.js probe), already smoothed by the One Euro
 // filter in js/track.js. This module only bends the mount pose afterwards so the rod passes through the hole it is in.
 import * as THREE from 'three';
 import * as S from './settings.js';
-import { kneePlacement, boxFrame, distText, HoleLock, Sampler, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M } from './boxmath.js';
+import { kneePlacement, boxFrame, distText, HoleLock, Sampler, LineSampler, linePivot, swingGrade, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M,
+  toAnchor, fromAnchor, dirToAnchor, dirFromAnchor } from './boxmath.js';
 
 const RETOUCH_LIMIT_MM = 2;    // target: re-touch of a hole within 2 mm of its saved point
 const STEPS = ['al', 'am', 'top'];
 const COL = { scope: 0x35e0ff, probe: 0xffa040 };
 
 export class BoxMode {
-  /** ctx: { scene, rod, probe, rodMount, probeMount, scopeTip(), headPos(), frozen(role), pulse(role,k,ms), changed() } */
+  /** ctx: { scene, rod, probe, rodMount, probeMount, scopeTip(), scopeLine() -> { a, d, L } (raw grip), headPos(), frozen(role), pulse(role,k,ms), changed() } */
   constructor(ctx) {
     this.c = ctx;
     this.frame = null;                   // active box frame (after calibration or "Use saved calibration")
     this.step = 'idle';                  // 'idle' | 'al' | 'am' | 'top' (calibrating) | 'retouch'
     this.retouchId = null;
     this.sampler = new Sampler(0.5, 0.003);
+    this.swing = new LineSampler();       // swing method: rod lines for 3 s
+    this._progT = 0;
     this.pts = {};                       // touched centres during a calibration
     this.msg = ''; this.t = 0;
     this.lock = { scope: new HoleLock(), probe: new HoleLock() };
@@ -32,11 +36,17 @@ export class BoxMode {
     for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.004, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff40d0, depthTest: false })); m.renderOrder = 11; this.kneeMarks.add(m); }
     this.group.add(this.kneeMarks);
     this.built = '';
+    // v20.2 Quest anchor at AL: the saved box stays on the real box in the next MR session (room positions alone move)
+    this.session = null; this.anchor = null; this.wantAnchor = false; this.needRel = false;
+    this.anchorFrame = false;            // true = this.frame comes from the anchor
+    this.anchorState = '';               // '' | 'looking' | 'found' | 'missing' | 'new'
   }
 
   get on() { return !!S.settings.box.on; }
   get saved() { return S.settings.box.cal; }
-  isBusy() { return this.sampler.active; }
+  isBusy() { return this.sampler.active || this.swing.active; }
+  /** 'swing' (default: rod through the hole, swing the handle) or 'touch' (tip on the hole centre). */
+  get method() { return S.settings.box.method === 'touch' ? 'touch' : 'swing'; }
 
   // ---------- step 2: knee in the box ----------
   /** Knee pose { R, t } (scan frame -> room, as reg.T) or null: box mode off, box not calibrated, or no atlas yet. Cached per frame. */
@@ -51,14 +61,31 @@ export class BoxMode {
   kneeText() { const p = this.kneeT(); return p ? p.text : (this.on ? (this.frame ? 'Knee: atlas not loaded yet.' : 'Calibrate the box and the knee is placed on the AL and AM holes.') : ''); }
 
   // ---------- calibration ----------
-  startCalibrate() { this.pts = {}; this.step = 'al'; this.sampler.reset(); this.msg = 'Touch the scope tip to the centre of the AL hole, hold still, press the trigger.'; this.c.changed(); }
-  cancel() { this.step = 'idle'; this.retouchId = null; this.sampler.reset(); this.msg = 'Cancelled.'; this.c.changed(); }
+  /** What to do for one hole, in the chosen method. */
+  _ask(id) {
+    const H = HOLE_NAMES[id];
+    return this.method === 'swing'
+      ? `${H}: push the scope through the ${H} hole (tip 2–5 cm inside the box), press the trigger, then swing the handle in a small circle for 3 s.`
+      : `Touch the scope tip to the centre of the ${H} hole, hold still, press the trigger.`;
+  }
+  startCalibrate() { this.pts = {}; this.step = 'al'; this.sampler.reset(); this.swing.reset(); this.msg = this._ask('al'); this.c.changed(); }
+  cancel() { this.step = 'idle'; this.retouchId = null; this.sampler.reset(); this.swing.reset(); this.msg = 'Cancelled.'; this.c.changed(); }
+  /** Box page button: swing <-> touch (not while a hole is being recorded). */
+  toggleMethod() {
+    if (this.isBusy()) return;
+    S.settings.box.method = this.method === 'swing' ? 'touch' : 'swing'; S.changed();
+    if (this.step !== 'idle') this.msg = this._ask(this.step === 'retouch' ? this.retouchId : this.step);
+    this.c.changed();
+  }
 
   useSaved() {
     const c = this.saved;
     if (!c.has) return;
-    this.frame = this._frameOf(c.al, c.am, c.top, c.nFront);
-    this.msg = 'Saved calibration loaded. Touch each hole once to check it ("Re-touch").'; this.c.changed();
+    if (this.anchorFrame && this.anchor && this.frame) { this.msg = 'The saved box is already placed by its Quest anchor. Re-touch a hole to check it.'; this.c.changed(); return; }
+    this.frame = this._frameOf(c.al, c.am, c.top, c.nFront); this.anchorFrame = false;
+    this.msg = (this.anchorState === 'looking' ? 'Saved box loaded; its Quest anchor is still being looked for (it will move the box when found). '
+      : 'Saved box loaded WITHOUT a Quest anchor: the room may have shifted since. ') + 'Re-touch each hole; if FAIL, calibrate again.';
+    this.c.changed();
   }
   _frameOf(al, am, top, nFront) {
     // eye chosen so "away from the user" gives the stored front direction
@@ -68,39 +95,121 @@ export class BoxMode {
 
   retouch(id) {
     if (!this.frame) { this.msg = 'Calibrate the box first.'; this.c.changed(); return; }
-    this.step = 'retouch'; this.retouchId = id; this.sampler.reset();
-    this.msg = `Touch the scope tip to the centre of ${HOLE_NAMES[id]}, hold still, press the trigger.`; this.c.changed();
+    this.step = 'retouch'; this.retouchId = id; this.sampler.reset(); this.swing.reset();
+    this.msg = this._ask(id); this.c.changed();
   }
 
   /** Right (scope hand) trigger on the Box page. */
   trigger() {
-    if (this.step === 'idle' || this.sampler.active) return;
+    if (this.step === 'idle' || this.isBusy()) return;
     if (!this.c.scopeTip()) { this.msg = 'Scope not tracked.'; this.c.changed(); return; }
-    this.sampler.start(this.t);
-    this.msg = 'Hold still…'; this.c.changed();
+    if (this.method === 'swing') { this.swing.start(this.t); this._progT = 0; this.msg = 'Swing the handle in a small circle… (3 s)'; }
+    else { this.sampler.start(this.t); this.msg = 'Hold still…'; }
+    this.c.changed();
   }
 
   _sampled(r) {
     this.c.pulse('right', r.ok ? 0.5 : 0.2, r.ok ? 40 : 90);
     if (!r.ok) { this.msg = `Moved ${r.spreadMM.toFixed(1)} mm while sampling (limit 3 mm). Hold still and press the trigger again.`; return; }
+    this._gotPoint(r.mean, '');
+  }
+
+  /** Swing finished: hole point from the rod lines, or the reason it failed. */
+  _swung(lines, L) {
+    const r = linePivot(lines), g = swingGrade(r, L);
+    this.lastSwing = r;
+    this.c.pulse('right', g.ok ? 0.5 : 0.2, g.ok ? 40 : 90);
+    if (!g.ok) { this.msg = g.text; return; }
+    this._gotPoint(r.p, ` (${g.text})`);
+  }
+
+  /** A hole point was measured (touch or swing): hole check, or the next calibration step. note = swing quality text. */
+  _gotPoint(p, note) {
     if (this.step === 'retouch') {
-      const h = this.frame.holes[this.retouchId], mm = dist(r.mean, h.p) * 1000, pass = mm <= RETOUCH_LIMIT_MM;
-      this.msg = `${HOLE_NAMES[this.retouchId]}: ${mm.toFixed(1)} mm from the saved point (target ≤ ${RETOUCH_LIMIT_MM} mm) — ${pass ? 'PASS' : 'FAIL: recalibrate'}`;
-      const b = S.settings.box; b.results.push({ date: new Date().toISOString().slice(0, 16), hole: this.retouchId, mm: +mm.toFixed(2), pass });
+      const h = this.frame.holes[this.retouchId], mm = dist(p, h.p) * 1000, pass = mm <= RETOUCH_LIMIT_MM;
+      this.msg = `${HOLE_NAMES[this.retouchId]}: ${mm.toFixed(1)} mm from the saved point (target ≤ ${RETOUCH_LIMIT_MM} mm) — ${pass ? 'PASS' : 'FAIL: recalibrate'}${note}`;
+      const b = S.settings.box; b.results.push({ date: new Date().toISOString().slice(0, 16), hole: this.retouchId, mm: +mm.toFixed(2), pass, method: this.method });
       if (b.results.length > 20) b.results.splice(0, b.results.length - 20);
       this.step = 'idle'; this.retouchId = null; S.changed(); return;
     }
-    this.pts[this.step] = r.mean;
+    this.pts[this.step] = [...p];
     const i = STEPS.indexOf(this.step);
-    if (i < 2) { this.step = STEPS[i + 1]; this.msg = `${HOLE_NAMES[STEPS[i]]} saved. Now touch the centre of ${HOLE_NAMES[this.step]}, hold still, trigger.`; return; }
+    if (i < 2) { this.step = STEPS[i + 1]; this.msg = `${HOLE_NAMES[STEPS[i]]} saved${note}. Now ${this._ask(this.step)}`; return; }
     // all three touched: build the frame, save it
     const eye = this.c.headPos();
     const f = boxFrame(this.pts.al, this.pts.am, this.pts.top, eye);
     this.frame = f; this.step = 'idle';
     const c = S.settings.box.cal;
     c.has = true; c.al = [...this.pts.al]; c.am = [...this.pts.am]; c.top = [...this.pts.top]; c.nFront = [...f.holes.al.n];
-    c.date = new Date().toISOString().slice(0, 16); S.changed();
-    this.msg = 'Box calibrated and saved.';
+    c.date = new Date().toISOString().slice(0, 16); c.method = this.method;
+    this.newAnchor(); S.changed(); S.save();   // save now: a new calibration must not be lost if the browser closes
+    this.msg = `Box calibrated and saved (${this.method} method)${note}.`;
+  }
+
+  // ---------- Quest anchor at AL (v20.2) ----------
+  sessionStart(session) {
+    this.session = session; this.anchor = null; this.wantAnchor = false; this.needRel = false;
+    // room positions from an earlier session are NOT valid now: the box comes back by its anchor, or by "Use saved calibration"
+    this.frame = null; this.anchorFrame = false; this.lock.scope.reset(); this.lock.probe.reset();
+    const c = this.saved;
+    this.anchorState = '';
+    if (c.has && c.anchorId && c.relHas && session && session.restorePersistentAnchor) {
+      this.anchorState = 'looking';
+      session.restorePersistentAnchor(c.anchorId).then(a => {
+        if (this.session !== session) return;
+        this.anchor = a; this.anchorState = 'found'; this.c.changed();
+      }).catch(e => {
+        console.warn('box anchor not restored', e); this.anchorState = 'missing';
+        this.msg = 'Saved box anchor not found. Calibrate the box again (or "Use saved calibration", then Re-touch).'; this.c.changed();
+      });
+    }
+  }
+  sessionEnd() { this.session = null; this.anchor = null; this.wantAnchor = false; this.needRel = false; this.anchorFrame = false; }
+
+  /** Forget the old anchor (also the saved one) and, if make, ask for a new one at AL. Called after a new calibration. */
+  newAnchor(make = true) {
+    const c = this.saved, old = c.anchorId;
+    if (this.anchor) { try { this.anchor.delete(); } catch (e) { /* already gone */ } }
+    if (old && this.session && this.session.deletePersistentAnchor) this.session.deletePersistentAnchor(old).catch(() => {});
+    this.anchor = null; this.anchorFrame = false; this.needRel = false;
+    c.anchorId = ''; c.relHas = false;
+    this.wantAnchor = make && !!this.session; this.anchorState = this.wantAnchor ? 'new' : '';
+  }
+
+  /** Every frame in MR (with the XR frame): create the anchor after a calibration, then keep the box on it. */
+  updateAnchor(frame, refSpace) {
+    if (!frame || !refSpace) return;
+    const c = this.saved;
+    if (this.wantAnchor && c.has && frame.createAnchor && typeof XRRigidTransform !== 'undefined') {
+      this.wantAnchor = false;
+      const session = this.session;
+      frame.createAnchor(new XRRigidTransform({ x: c.al[0], y: c.al[1], z: c.al[2] }, { x: 0, y: 0, z: 0, w: 1 }), refSpace).then(a => {
+        if (this.session !== session) { try { a.delete(); } catch (e) { /* gone */ } return; }
+        this.anchor = a; this.needRel = true;
+        if (a.requestPersistentHandle) a.requestPersistentHandle().then(id => { c.anchorId = id; S.changed(); this.c.changed(); }).catch(e => console.warn('box anchor not saved', e));
+      }).catch(e => console.warn('box anchor not created', e));
+    }
+    if (!this.anchor) return;
+    let pose = null;
+    try { pose = frame.getPose(this.anchor.anchorSpace, refSpace); } catch (e) { pose = null; }
+    if (!pose) return;                     // anchor not tracked this frame: keep the box where it is
+    const M = Array.from(pose.transform.matrix), r6 = a => a.map(v => Math.round(v * 1e6) / 1e6);
+    if (this.needRel) {                    // first sight of a new anchor: store the holes in its frame
+      c.rel.al = r6(toAnchor(M, c.al)); c.rel.am = r6(toAnchor(M, c.am)); c.rel.top = r6(toAnchor(M, c.top)); c.rel.nFront = r6(dirToAnchor(M, c.nFront));
+      c.relHas = true; this.needRel = false; this.anchorFrame = true; this.anchorState = 'found';
+      S.changed(); this.c.changed(); return;
+    }
+    if (!c.relHas) return;
+    const al = fromAnchor(M, c.rel.al), am = fromAnchor(M, c.rel.am), top = fromAnchor(M, c.rel.top);
+    // the Quest refines its room map: follow the anchor, but rebuild the frame only when it moved more than 0.2 mm
+    if (this.anchorFrame && this.frame && dist(al, this.frame.holes.al.p) < 2e-4 && dist(am, this.frame.holes.am.p) < 2e-4 && dist(top, this.frame.holes.top.p) < 2e-4) return;
+    const first = !this.anchorFrame;
+    this.frame = this._frameOf(al, am, top, dirFromAnchor(M, c.rel.nFront)); this.anchorFrame = true; this.anchorState = 'found';
+    if (first) { this.msg = 'Saved box found by its Quest anchor. Re-touch a hole to check it.'; this.c.changed(); }
+  }
+  anchorText() {
+    return { looking: 'Quest anchor: looking…', found: 'Quest anchor: found', missing: 'Quest anchor: NOT found',
+      new: this.saved.relHas ? 'Quest anchor: saved' : 'Quest anchor: being made…' }[this.anchorState] || (this.saved.has ? 'no Quest anchor (old save)' : '');
   }
 
   // ---------- fulcrum lock ----------
@@ -148,6 +257,20 @@ export class BoxMode {
       const tip = this.c.scopeTip();
       if (!tip) { this.sampler.reset(); this.msg = 'Scope tracking lost. Try again.'; this.c.changed(); }
       else { const r = this.sampler.add(t, tip.toArray()); if (r) { this._sampled(r); this.c.changed(); } }
+    }
+    if (this.swing.active) {                      // swing method: one raw rod line per frame
+      const ln = this.c.scopeLine();
+      if (!ln) { this.swing.reset(); this.msg = 'Scope tracking lost. Press the trigger and swing again.'; this.c.changed(); }
+      else {
+        const lines = this.swing.add(t, ln.a, ln.d);
+        if (lines) { this._swung(lines, ln.L); this.c.changed(); }
+        else if (t - this._progT > 0.25) {        // live progress: time and swing so far
+          this._progT = t;
+          const r = this.swing.lines.length > 5 ? linePivot(this.swing.lines) : null;
+          this.msg = `Swinging… ${this.swing.elapsed(t).toFixed(1)} of ${this.swing.sec} s · swing ${r ? r.spreadDeg.toFixed(0) : 0}° (need 5° or more)`;
+          this.c.changed();
+        }
+      }
     }
     this._fulcrum('scope', this.c.rodMount, 'right', 'probe');
     this._fulcrum('probe', this.c.probeMount, 'left', 'scope');
@@ -213,7 +336,7 @@ export class BoxMode {
     const title = this.step === 'idle' ? (f ? 'Box calibrated' : 'Box not calibrated') :
       this.step === 'retouch' ? `Re-touch ${HOLE_NAMES[this.retouchId]}` : `Calibrating: touch ${HOLE_NAMES[this.step]}`;
     const results = S.settings.box.results.slice(-3).map(r => `${HOLE_NAMES[r.hole]} ${r.mm} mm ${r.pass ? 'ok' : 'FAIL'}`).join(' · ');
-    return { title, msg: this.msg, dist: distText(f), saved: c.has ? `Saved: ${c.date}` : 'No saved calibration', results: results ? `Last re-touch: ${results}` : '', warn: !!(f && f.warn), knee: this.kneeText(), kneeWarn: !!(this.kneeT() && this.kneeT().warn) };
+    return { title, msg: this.msg, dist: distText(f), saved: c.has ? `Saved: ${c.date.replace('T', ' ')}${c.method ? ' · ' + c.method : ''} · ${this.anchorText()}` : 'No saved calibration', results: results ? `Last hole check: ${results}` : '', warn: !!(f && f.warn), knee: this.kneeText(), kneeWarn: !!(this.kneeT() && this.kneeT().warn) };
   }
 }
 

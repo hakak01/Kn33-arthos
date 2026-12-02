@@ -44,7 +44,7 @@ import { BoxMode } from './boxmode.js';
 import { tibiaFrame } from './boxmath.js';
 import { effective } from './probemath.js';
 
-const APP_VERSION = 'v20.1 · Box mode: atlas knee visible in the room';
+const APP_VERSION = 'v21.0 · Box mode: swing calibration (rod through the hole)';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -310,6 +310,14 @@ const tmpR = new THREE.Vector3(), tmpL = new THREE.Vector3();
 // Box mode (portal box trainer, js/boxmode.js): fulcrum lock on the smoothed mounts + calibration. Off = Sawbones as before.
 const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
   scopeTip: () => { const g = trustedGrip('right'); return g ? rod.tipLocal(new THREE.Vector3()).applyQuaternion(g.quaternion).add(g.position) : null; },
+  // swing calibration: the raw rod line (handle point a, unit direction d to the tip, length L) from the unsmoothed grip
+  scopeLine: () => {
+    const g = trustedGrip('right'); if (!g) return null;
+    rod.apply();
+    const a = rod.aim.position.clone().applyQuaternion(g.quaternion).add(g.position);
+    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(rod.aim.quaternion).applyQuaternion(g.quaternion).normalize();
+    return { a: a.toArray(), d: d.toArray(), L: rod.shaft.scale.z };
+  },
   headPos: () => camera.getWorldPosition(new THREE.Vector3()).toArray(),
   // atlas tibia frame (joint centre, medial, proximal, anterior) from the atlas manifest, once loaded
   tibia: () => { const m = parts.atlas && parts.atlas.menisci; return m && m.medial_meniscus && m.lateral_meniscus ? tibiaFrame(m.medial_meniscus.frame, m.lateral_meniscus.frame) : null; },
@@ -442,6 +450,8 @@ function toggleKneeMR() {
 /** Box mode step 2: while box mode is on, reg.T = the knee pose from the box (scan frame -> room), so the scope view, stop rule,
  *  tour and probe all use it as if the knee were registered. The Sawbones registration is kept and comes back when box mode is off. */
 let regStash, boxT = null;
+/** Before reg.update: put the real (Sawbones) pose back, so a new Sawbones anchor never saves the box pose. boxKnee() sets it again. */
+function unBoxReg() { if (boxT && reg.T === boxT) reg.T = regStash || null; }
 function boxKnee() {
   if (S.settings.box.on) {
     if (reg.T !== boxT) regStash = reg.T;                 // remember the real registration (or the anchor's pose)
@@ -625,6 +635,7 @@ renderer.xr.addEventListener('sessionstart', () => {
   scene.background = null;            // passthrough: the real room shows behind
   controls.enabled = false;
   reg.sessionStart(renderer.xr.getSession());
+  box.sessionStart(renderer.xr.getSession());     // box mode: the saved box comes back by its Quest anchor
   speed.sessionStart(renderer.xr.getSession());   // asks for 72 Hz, restarts the fps meter
   kneeFloat = false;
   applyKnee();
@@ -648,6 +659,7 @@ renderer.xr.addEventListener('sessionend', () => {
   if (probeCal.isRecording()) probeCal.stop();
   if (calib.isRecording()) calib.stop();
   reg.sessionEnd();
+  box.sessionEnd();
   check.reset(); pcheck.reset();
   speed.sessionEnd();
   updateTouchMarks();
@@ -764,7 +776,9 @@ async function start() {
       shaft.update();                 // probe shaft touches (scope tip in the probe grip frame)
       if (scope.turnPost(xr.rightStickX, dt)) S.changed(); // right thumbstick X = light post (saved when let go)
       calib.update(time / 1000);      // records the raw grip while a calibration step runs
+      unBoxReg();                     // box mode: give the registration its own (Sawbones) pose while it updates
       reg.update(time / 1000, renderer.xr.getFrame(), renderer.xr.getReferenceSpace()); // dots, surface, anchor
+      box.updateAnchor(renderer.xr.getFrame(), renderer.xr.getReferenceSpace());       // box mode: saved box on its Quest anchor
       boxKnee();                      // box mode: the atlas knee sits in the box (replaces the registration while box mode is on)
       if (reg.T) { kneeToRoom(knee, reg.T); kneeFloat = false; } // locked to the real knee
       if (knee.group.visible !== (!S.settings.box.on && S.settings.kneeLook !== 'off' && (!!reg.T || kneeFloat))) applyKnee();

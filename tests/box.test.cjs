@@ -62,6 +62,23 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
       return g.L;
     };
   });
+  // v21.0 swing driver: the scope tip `inside` m past the hole, rod swung in a cone of `deg` about `base`, one circle per 1.5 s
+  await page.evaluate(() => {
+    const T = __app.THREE;
+    window.__swingAt = (hole, inside, deg, base) => { window.__sw = hole && { hole: new T.Vector3(...hole), inside, th: deg * Math.PI / 180, b: new T.Vector3(...base).normalize(), t0: performance.now() }; };
+    const loop = () => {
+      const s = window.__sw;
+      if (s) {
+        const a = (performance.now() - s.t0) / 1500 * 2 * Math.PI;
+        const u = new T.Vector3(0, 1, 0).cross(s.b); if (u.lengthSq() < 1e-6) u.set(1, 0, 0); u.normalize();
+        const v = s.b.clone().cross(u);
+        const d = s.b.clone().multiplyScalar(Math.cos(s.th)).addScaledVector(u, Math.sin(s.th) * Math.cos(a)).addScaledVector(v, Math.sin(s.th) * Math.sin(a));
+        __rodPose('right', s.hole.clone().addScaledVector(d, s.inside).toArray(), d.toArray());
+      }
+      requestAnimationFrame(loop);
+    };
+    loop();
+  });
   const pose = (hand, tip, dir) => page.evaluate(([h, t, d]) => __rodPose(h, t, d), [hand, tip, dir]);
   const press = async (hand, btn) => {
     await page.evaluate(([h, b]) => __dev.controllers[h].updateButtonValue(b, 1), [hand, btn]); await sleep(150);
@@ -70,7 +87,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
 
   // ---- calibration: scope tip on AL, AM, TOP (user at z = 0 looking to -z: the front wall is at z = -0.5)
   const AL = [-0.04, 1.2, -0.5], AM = [0.04, 1.12, -0.5], TOP = [0.0, 1.25, -0.4];
-  await page.evaluate(() => __app.box.startCalibrate());
+  await page.evaluate(() => { __app.settings.box.method = 'touch'; __app.box.startCalibrate(); });   // this part tests the touch method
   for (const p of [AL, AM, TOP]) {
     await pose('right', p, [0, -0.2, -1]); await sleep(900);
     await press('right', 'trigger'); await sleep(1500);
@@ -84,6 +101,20 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   ok(await page.evaluate(() => JSON.parse(localStorage.getItem('knee-mr-settings-v1')).box.cal.has === true), 'calibration saved in localStorage');
   await page.evaluate(() => { __app.box.frame = null; __app.box.useSaved(); });
   ok(await page.evaluate(() => !!__app.box.frame), '"Use saved calibration" brings it back');
+
+  // ---- v20.2 Quest anchor: made at AL after the calibration; in the next MR session the box comes back by it
+  await page.waitForFunction(() => __app.settings.box.cal.relHas && __app.settings.box.cal.anchorId, null, { timeout: 10000 }).catch(() => {});
+  const an = await page.evaluate(() => ({ st: __app.box.anchorState, rel: __app.settings.box.cal.relHas, id: !!__app.settings.box.cal.anchorId, txt: __app.box.view().saved }));
+  ok(an.rel && an.id && an.st === 'found', `Quest anchor made at AL and saved (${an.txt})`);
+  await page.evaluate(() => __app.xr.exit());
+  await page.waitForFunction(() => !__app.renderer.xr.isPresenting, null, { timeout: 10000 });
+  await page.click('#btnEnter');
+  await page.waitForFunction(() => __app.renderer.xr.isPresenting && __app.xr.right && __app.xr.left, null, { timeout: 20000 });
+  await page.waitForFunction(() => __app.box.frame && __app.box.anchorFrame, null, { timeout: 15000 }).catch(() => {});
+  const back = await page.evaluate(() => { const f = __app.box.frame, c = __app.settings.box.cal;
+    return f && { mm: Math.max(...['al', 'am', 'top'].map(id => Math.hypot(...f.holes[id].p.map((x, i) => x - c[id][i])))) * 1000, msg: __app.box.msg, st: __app.box.anchorState }; });
+  ok(back && back.mm < 1 && back.st === 'found', `new MR session: box back by its Quest anchor (${back ? back.mm.toFixed(2) : '-'} mm; "${back && back.msg}")`);
+  await sleep(500);
 
   // ---- fulcrum lock: scope tip 3 cm past the AL wall, rod slanted
   const hole = await page.evaluate(() => __app.box.frame.holes.al.p), d = [0.12, -0.08, -1], dn = Math.hypot(...d);
@@ -113,7 +144,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   }), 'handle moved: rod still through the hole, still locked');
   // pull out: depth 2 mm
   await pose('right', tipAt(0.002), d); await sleep(1500);
-  ok(await page.evaluate(() => __app.box.cur.scope.id === null), 'depth < 0.5 cm: leaves the hole');
+  ok(await page.evaluate(() => __app.box.cur.scope.id === null), 'depth 2 mm (< 3 mm): leaves the hole');
   ok(await page.evaluate(() => __app.rodMount.visible), 'rod still drawn');
 
   // ---- both instruments, one hole each: scope in AL, probe in TOP; probe cannot take AL
@@ -143,6 +174,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   // ---- step 2: the atlas knee sits in the box. Holes 48 mm apart (like the knee portals), user at z = 0 looking to -z.
   await page.waitForFunction(() => __app.parts.atlas && __app.parts.atlasSdf, null, { timeout: 60000 });
   await page.evaluate(() => {
+    __app.box.newAnchor(false);   // the test edits the saved holes by hand: drop the anchor so it does not move them back
     const c = __app.settings.box.cal; c.has = true; c.al = [-0.024, 1.2, -0.5]; c.am = [0.024, 1.2, -0.5]; c.top = [0, 1.26, -0.46]; c.nFront = [0, 0, -1];
     __app.settings.box.on = true; __app.box.useSaved();
   });
@@ -161,6 +193,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   ok(await page.evaluate(() => (__app.parts.atlasMeshes.femur.layers.mask & 1) === 1), 'box mode: atlas knee is drawn in the room (passthrough)');
   ok(K.kneeHidden, 'the scanned Sawbones knee is not drawn in box mode');
   ok(/Knee in the box/.test(K.view), 'panel text: ' + K.view);
+  // v20.2: while the registration updates (it may save a Sawbones anchor) it sees its own pose, never the box pose
+  const seen = await page.evaluate(async () => {
+    const reg = __app.reg, orig = reg.update; let n = 0, boxSeen = 0;
+    reg.update = function (...a) { n++; const p = __app.box.kneeT(); if (reg.T && p && reg.T.R === p.R) boxSeen++; return orig.apply(this, a); };
+    await new Promise(r => setTimeout(r, 1500)); reg.update = orig; return { n, boxSeen };
+  });
+  ok(seen.n > 0 && seen.boxSeen === 0, `registration never updates with the box pose (${seen.n} frames)`);
+  await page.evaluate(() => { __app.settings.box.side = 'left'; __app.settings.box.overlay = true; __app.menu.setTab('box'); });
+  await sleep(800);
+  await page.evaluate(() => __app.panel.draw && __app.panel.draw());
+  const shot = await page.evaluate(() => { const c = __app.panel.canvas || (__app.panel.mesh.material.map && __app.panel.mesh.material.map.image); return c && c.toDataURL ? c.toDataURL('image/png') : null; });
+  if (shot) fs.writeFileSync(path.join(S, 'box-page.png'), Buffer.from(shot.split(',')[1], 'base64'));
+  await page.evaluate(() => { __app.settings.box.side = 'right'; __app.settings.box.overlay = false; });
   // entry paths: from each hole straight to the joint (the atlas stop rule): clear of bone and menisci for the first 25 mm, then reaches the cavity
   const clear = await page.evaluate(() => {
     const reg = __app.reg, R = reg.T.R, t = reg.T.t, inv = v => { const d = [v[0] - t[0], v[1] - t[1], v[2] - t[2]]; return [R[0] * d[0] + R[3] * d[1] + R[6] * d[2], R[1] * d[0] + R[4] * d[1] + R[7] * d[2], R[2] * d[0] + R[5] * d[1] + R[8] * d[2]]; };
@@ -186,6 +231,47 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   await sleep(500);
   ok(await page.evaluate(() => __app.box.kneeMarks.visible && __app.box.kneeMarks.children[0].position.distanceTo(V(...__app.box.frame.holes.al.p)) < 0.001), 'overlay: magenta knee portal ball sits in the AL ring');
   await page.evaluate(() => { __app.settings.box.overlay = false; });
+
+  // ---- v21.0 swing calibration: scope through each hole, handle swung 8° for 3 s -> holes found from the rod lines
+  const SW = { al: [-0.024, 1.2, -0.5], am: [0.024, 1.2, -0.5], top: [0, 1.26, -0.46] }, SD = { al: [0, -0.2, -1], am: [0.1, -0.2, -1], top: [0, -1, -0.3] };
+  // the emulator draws ~2 fps here (Quest: 72): record 10 s instead of 3 s so each swing has 15+ rod lines, like the Quest has 200+
+  await page.evaluate(() => { __app.box.swing.sec = 10; });
+  await page.evaluate(() => { __app.settings.box.method = 'touch'; __app.box.toggleMethod(); __app.box.startCalibrate(); });
+  ok(await page.evaluate(() => __app.box.method === 'swing' && /swing the handle/.test(__app.box.msg)), 'Method button -> SWING; instruction: ' + await page.evaluate(() => __app.box.msg));
+  let midMsg = '';
+  for (const id of ['al', 'am', 'top']) {
+    await page.evaluate(([h, b]) => __swingAt(h, 0.03, 8, b), [SW[id], SD[id]]); await sleep(800);
+    await press('right', 'trigger'); await sleep(4000);
+    if (id === 'al') midMsg = await page.evaluate(() => __app.box.msg);
+    await page.waitForFunction(() => !__app.box.isBusy(), null, { timeout: 15000 }); await sleep(200);
+  }
+  await page.evaluate(() => __swingAt(null));
+  ok(/Swinging… .* swing \d+°/.test(midMsg), 'live progress while swinging: ' + midMsg);
+  const sw = await page.evaluate(SWp => { const f = __app.box.frame, b = __app.box;
+    return { step: b.step, msg: b.msg, err: f && ['al', 'am', 'top'].map(id => Math.hypot(...f.holes[id].p.map((x, i) => x - SWp[id][i])) * 1000), method: __app.settings.box.cal.method,
+      n: f && f.holes.al.n, last: b.lastSwing && { rms: b.lastSwing.rmsMM, deg: b.lastSwing.spreadDeg } }; }, SW);
+  ok(sw.step === 'idle' && sw.err && Math.max(...sw.err) < 1.5, `swing: holes found (AL ${sw.err && sw.err[0].toFixed(2)}, AM ${sw.err && sw.err[1].toFixed(2)}, TOP ${sw.err && sw.err[2].toFixed(2)} mm) — ${sw.msg}`);
+  ok(sw.method === 'swing' && sw.last && sw.last.deg > 5 && sw.last.rms < 1, `saved as swing; last swing ${sw.last && sw.last.deg.toFixed(1)}°, lines meet ${sw.last && sw.last.rms.toFixed(2)} mm`);
+  ok(sw.n && Math.abs(sw.n[2] + 1) < 1e-6, 'front inward still horizontal, away from the user');
+  // hole check by swing: AM again -> PASS
+  await page.evaluate(() => __app.box.retouch('am'));
+  await page.evaluate(([h, b]) => __swingAt(h, 0.04, 10, b), [SW.am, [-0.1, -0.1, -1]]); await sleep(800);
+  await press('right', 'trigger'); await sleep(1500);
+  await page.waitForFunction(() => !__app.box.isBusy(), null, { timeout: 15000 });
+  const chk = await page.evaluate(() => ({ msg: __app.box.msg, r: __app.settings.box.results.slice(-1)[0] }));
+  ok(chk.r && chk.r.hole === 'am' && chk.r.pass && chk.r.method === 'swing' && /PASS/.test(chk.msg), 'hole check by swing (different angle and depth): ' + chk.msg);
+  // too small swing (2°): refused with the reason
+  await page.evaluate(() => __app.box.retouch('al'));
+  await page.evaluate(([h, b]) => __swingAt(h, 0.03, 2, b), [SW.al, SD.al]); await sleep(800);
+  await press('right', 'trigger'); await sleep(1500);
+  await page.waitForFunction(() => !__app.box.isBusy(), null, { timeout: 15000 });
+  ok(await page.evaluate(() => /too small/.test(__app.box.msg) && __app.box.step === 'retouch'), 'swing 2°: refused, "too small" (' + await page.evaluate(() => __app.box.msg) + ')');
+  await page.evaluate(() => __swingAt(null));
+  await sleep(300); await page.evaluate(() => __app.panel.draw && __app.panel.draw());
+  const shot2 = await page.evaluate(() => { const c = __app.panel.canvas || (__app.panel.mesh.material.map && __app.panel.mesh.material.map.image); return c && c.toDataURL ? c.toDataURL('image/png') : null; });
+  if (shot2) fs.writeFileSync(path.join(S, 'box-swing.png'), Buffer.from(shot2.split(',')[1], 'base64'));
+  await press('right', 'a-button');   // A = cancel the check
+  ok(await page.evaluate(() => __app.box.step === 'idle'), 'A cancels the hole check');
 
   // ---- box off = no fulcrum (Sawbones as before)
   await page.evaluate(() => { __app.settings.box.on = false; });

@@ -371,6 +371,7 @@ Physical setup
 
 Calibration
 - Box mode menu → "Calibrate box": touch scope tip to the centre of AL, then AM, then TOP; press trigger for each. Average ~0.5 s of still samples per point.
+- v21.0 default = SWING method: scope pushed through each hole, trigger, handle swung in a small circle for 3 s; hole = point closest to all rod lines (needs swing ≥ 5°, lines meet ≤ 2 mm). Touch method kept as an option.
 - Box frame: origin = AL; x = AL→AM flattened to horizontal; y = world up; z = x × y.
 - Each hole stores its wall's inward direction: front holes = horizontal, perpendicular to AL→AM, pointing away from the user; TOP hole = down.
 - Save calibration in localStorage (wrapped in try/catch). On start offer "Use saved calibration".
