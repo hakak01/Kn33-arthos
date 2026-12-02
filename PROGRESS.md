@@ -1,9 +1,8 @@
 # Progress
 
 ## Status (2 Dec 2026)
-- v20.0 – v21.0 (box mode) are on branch ccr-e47382a1-dn62io (pull request #19, NOT merged yet, so GitHub Pages still serves v19.0).
-  The user must press "Merge pull request" on GitHub.
-- Then: real Quest test of v21.0 (steps below), then step 3 (knee positions).
+- v21.0 is on main (pull request #20 merged 2 Dec 2026; #19 had brought v20.0–v20.1). GitHub Pages serves it after its build (a few minutes).
+- Next: real Quest test of v21.0 (steps below), then step 3 (knee positions).
 ## v21.0 (2 Dec 2026): box mode, SWING calibration (rod through the hole)
 **Asked:** new box calibration from the review idea: find each hole by putting the rod through it and swinging the handle.
 **Built** (`js/boxmath.js` linePivot / swingGrade / LineSampler / SWING, `js/boxmode.js` method, _swung, _gotPoint, toggleMethod;
