@@ -1,5 +1,6 @@
 // Box mode maths (plain JS, no three.js, so Node tests can import it). Metres, room frame (y up).
 // Points and directions are [x, y, z] arrays.
+import { eigSym3 } from './calibmath.js';
 export const HOLE_IDS = ['al', 'am', 'top'];
 export const HOLE_NAMES = { al: 'AL', am: 'AM', top: 'TOP' };
 export const IN_RADIUS_M = 0.01;    // rod must pass this close to the hole point
@@ -116,6 +117,61 @@ export class Sampler {
     const spread = Math.max(...this.pts.map(q => dist(q, mean)));
     this.reset();
     return { ok: spread <= this.max, mean, spreadMM: spread * 1000 };
+  }
+}
+
+// ---------- v21.0 swing calibration: the hole = the point the rod turns about ----------
+// The scope is pushed through the hole and the handle swung in a small circle for 3 s. Every frame gives one rod line
+// (a = handle point, d = unit direction handle -> tip, raw grip). The hole point = the point closest to ALL lines (least squares).
+// Better than touching the centre by eye: it finds the real fulcrum, and an error in the tip LENGTH does not change it.
+export const SWING = { seconds: 3, minLines: 15, minSwingDeg: 5, maxRmsMM: 2, minInsideM: 0.005 };
+
+/** Point closest to all lines. Returns { p, rmsMM, maxMM, spreadDeg (rms swing about the mean direction), dir, along } or null. */
+export function linePivot(lines) {
+  const n = lines.length;
+  if (n < 2) return null;
+  const A = [0, 0, 0, 0, 0, 0, 0, 0, 0], b = [0, 0, 0];
+  let md = [0, 0, 0];
+  for (const { a, d } of lines) {
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      const P = (i === j ? 1 : 0) - d[i] * d[j];      // projection across the line
+      A[i * 3 + j] += P / n; b[i] += P * a[j] / n;
+    }
+    md = add(md, d);
+  }
+  const e = eigSym3(A);                               // eigenvalues 0..1; the smallest ≈ mean sin² of the swing angle
+  if (e[0].value < 1e-6) return null;                 // all lines parallel: no swing at all
+  let p = [0, 0, 0];
+  for (const { value, vector } of e) p = add(p, mul(vector, dot(vector, b) / value));
+  const res = lines.map(({ a, d }) => { const v = sub(p, a); return len(sub(v, mul(d, dot(v, d)))); });
+  const dir = unit(md), along = lines.reduce((s, { a, d }) => s + dot(sub(p, a), d), 0) / n;
+  return { p, dir, along, rmsMM: Math.sqrt(res.reduce((s, r) => s + r * r, 0) / n) * 1000, maxMM: Math.max(...res) * 1000,
+    spreadDeg: Math.asin(Math.min(1, Math.sqrt(e[0].value))) * 180 / Math.PI };
+}
+
+/** Is a swing result good? L = rod length handle -> tip (m). { ok, text } (text = the reason, or a short summary when ok). */
+export function swingGrade(r, L) {
+  if (!r) return { ok: false, text: 'Too few rod positions recorded (tracking lost?). Press the trigger and swing again.' };
+  if (r.spreadDeg < SWING.minSwingDeg) return { ok: false, text: `Swing too small (${r.spreadDeg.toFixed(1)}°, need ${SWING.minSwingDeg}° or more). Swing the handle in a wider circle and press the trigger again.` };
+  if (r.rmsMM > SWING.maxRmsMM) return { ok: false, text: `The rod lines do not meet at one point (${r.rmsMM.toFixed(1)} mm, limit ${SWING.maxRmsMM} mm). Did the box or the rod in its clamp move? Try again.` };
+  const inside = L - r.along;
+  if (r.along <= 0 || inside < SWING.minInsideM) return { ok: false, text: `The turning point is not between the handle and the tip (tip ${Math.round(inside * 1000)} mm past it). Push the tip at least 1 cm into the box and try again.` };
+  return { ok: true, text: `lines meet within ${r.rmsMM.toFixed(1)} mm, swing ${r.spreadDeg.toFixed(0)}°, tip ${Math.round(inside * 1000)} mm inside` };
+}
+
+/** Records rod lines for SWING.seconds. add() returns null while recording, then the list of lines. */
+export class LineSampler {
+  constructor(seconds = SWING.seconds) { this.sec = seconds; this.reset(); }
+  reset() { this.t0 = null; this.lines = []; }
+  get active() { return this.t0 !== null; }
+  start(t) { this.t0 = t; this.lines = []; }
+  elapsed(t) { return this.t0 === null ? 0 : t - this.t0; }
+  add(t, a, d) {
+    if (this.t0 === null) return null;
+    if (this.lines.length < 2000) this.lines.push({ a: [...a], d: unit(d) });
+    if (t - this.t0 < this.sec) return null;
+    const out = this.lines; this.reset();
+    return out.length >= SWING.minLines ? out : [];
   }
 }
 

@@ -44,7 +44,7 @@ import { BoxMode } from './boxmode.js';
 import { tibiaFrame } from './boxmath.js';
 import { effective } from './probemath.js';
 
-const APP_VERSION = 'v20.2 · Box mode: Quest anchor for the saved box, steadier hole lock';
+const APP_VERSION = 'v21.0 · Box mode: swing calibration (rod through the hole)';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -310,6 +310,14 @@ const tmpR = new THREE.Vector3(), tmpL = new THREE.Vector3();
 // Box mode (portal box trainer, js/boxmode.js): fulcrum lock on the smoothed mounts + calibration. Off = Sawbones as before.
 const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
   scopeTip: () => { const g = trustedGrip('right'); return g ? rod.tipLocal(new THREE.Vector3()).applyQuaternion(g.quaternion).add(g.position) : null; },
+  // swing calibration: the raw rod line (handle point a, unit direction d to the tip, length L) from the unsmoothed grip
+  scopeLine: () => {
+    const g = trustedGrip('right'); if (!g) return null;
+    rod.apply();
+    const a = rod.aim.position.clone().applyQuaternion(g.quaternion).add(g.position);
+    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(rod.aim.quaternion).applyQuaternion(g.quaternion).normalize();
+    return { a: a.toArray(), d: d.toArray(), L: rod.shaft.scale.z };
+  },
   headPos: () => camera.getWorldPosition(new THREE.Vector3()).toArray(),
   // atlas tibia frame (joint centre, medial, proximal, anterior) from the atlas manifest, once loaded
   tibia: () => { const m = parts.atlas && parts.atlas.menisci; return m && m.medial_meniscus && m.lateral_meniscus ? tibiaFrame(m.medial_meniscus.frame, m.lateral_meniscus.frame) : null; },

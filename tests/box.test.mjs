@@ -1,7 +1,7 @@
 // Node test: box mode maths (js/boxmath.js). Run: node tests/box.test.mjs
 import fs from 'fs';
 import { boxFrame, fulcrum, inHole, HoleLock, Sampler, distText, dist, segDist, kneePlacement, tibiaFrame, tibPoint, PORTAL_DEFAULT_MM,
-  toAnchor, fromAnchor, dirToAnchor, dirFromAnchor } from '../js/boxmath.js';
+  toAnchor, fromAnchor, dirToAnchor, dirFromAnchor, linePivot, swingGrade, LineSampler, SWING } from '../js/boxmath.js';
 import { defaults } from '../js/settings.js';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -59,6 +59,37 @@ ok(l3.step(Hs, dir, dH + 0.002, f, () => false).id === null, 'depth 2 mm: out');
   ok(near(fromAnchor(M2, q)[0] - p[0], 0.05), 'new session, anchor 5 cm away: the saved hole follows it');
 }
 
+// v21.0 swing calibration: rod lines through a hole point; the hole = point closest to all lines
+{
+  const P = [0.02, 1.1, -0.5], L = 0.30, inside = 0.03;           // rod 30 cm, tip 3 cm past the hole
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  const cone = (deg, noiseM = 0, n = 40, planar = false) => Array.from({ length: n }, (_, k) => {
+    const a = 2 * Math.PI * k / n, th = deg * Math.PI / 180;
+    const d0 = planar ? [Math.sin(th * Math.cos(a)), 0, -Math.cos(th * Math.cos(a))] : [Math.sin(th) * Math.cos(a), Math.sin(th) * Math.sin(a), -Math.cos(th)];
+    const H = [0, 1, 2].map(i => P[i] - d0[i] * (L - inside) + rnd() * 2 * noiseM);   // handle point
+    return { a: H, d: d0 };
+  });
+  let r = linePivot(cone(10));
+  ok(r && dist(r.p, P) < 1e-9 && near(r.spreadDeg, 10, 0.01) && r.rmsMM < 1e-6, `cone swing 10°: hole found exactly, swing ${r.spreadDeg.toFixed(1)}°`);
+  ok(near(L - r.along, inside, 1e-9) && swingGrade(r, L).ok, 'tip 30 mm inside: grade ok (' + swingGrade(r, L).text + ')');
+  r = linePivot(cone(8, 0.0005));
+  ok(dist(r.p, P) * 1000 < 0.5 && r.rmsMM < 1, `hand noise 0.5 mm: hole within ${(dist(r.p, P) * 1000).toFixed(2)} mm, lines meet ${r.rmsMM.toFixed(2)} mm`);
+  r = linePivot(cone(8, 0, 40, true));
+  ok(r && dist(r.p, P) < 1e-6, 'side-to-side swing only (one plane): hole still found');
+  // tip length error: the hole does not move (only the rod LINE is used)
+  const long = cone(8).map(({ a, d }) => ({ a: a.map((x, i) => x - d[i] * 0.01), d }));   // handle point 10 mm further back
+  ok(dist(linePivot(long).p, P) < 1e-9, 'rod 10 mm longer than calibrated: hole point unchanged');
+  ok(!swingGrade(linePivot(cone(3)), L).ok && /too small/.test(swingGrade(linePivot(cone(3)), L).text), 'swing 3°: too small');
+  ok(!swingGrade(linePivot(cone(8, 0.006)), L).ok && /do not meet/.test(swingGrade(linePivot(cone(8, 0.006)), L).text), 'box/rod slipping (6 mm): lines do not meet');
+  ok(!swingGrade(linePivot(cone(8)), L - 0.028).ok, 'tip only 2 mm past the turning point: rejected');
+  ok(linePivot(cone(0)) === null && !swingGrade(null, L).ok, 'no swing at all: no result');
+  const ls = new LineSampler(); ls.start(0); let out = null;
+  for (let i = 0; i <= 40 && !out; i++) out = ls.add(i * 0.1, [0, 1, 0], [0, 0, -2]);
+  ok(out && out.length === 31 && near(out[0].d[2], -1), `line sampler: ${SWING.seconds} s recorded (31 lines), directions made unit`);
+  ls.start(0); out = null; for (let i = 0; i <= 3 && !out; i++) out = ls.add(i * 1.0, [0, 1, 0], [0, 0, -1]);
+  ok(Array.isArray(out) && out.length === 0, 'too few lines in 3 s (slow tracking): empty -> "too few"');
+}
+
 // sampler: still hand averages; shaky hand fails
 const sm = new Sampler(0.5, 0.003); sm.start(0); let res = null;
 for (let i = 0; i <= 60 && !res; i++) res = sm.add(i / 100, [1 + (i % 2) * 0.0005, 2, 3]);
@@ -102,5 +133,6 @@ ok(res && !res.ok, 'moving hand: not ok');
 // settings defaults: box off (Sawbones default), saved calibration shape
 const d = defaults();
 ok(d.box.portals.al.length === 3 && d.box.portals.am[0] === 24, 'settings.box.portals default');
+ok(d.box.method === 'swing', 'settings.box.method default: swing');
 ok(d.box.on === false && d.box.cal.has === false && d.box.cal.al.length === 3, 'settings.box default off');
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);
