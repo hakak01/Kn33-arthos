@@ -33,7 +33,7 @@ lateral opens, whole knee turned about AL so AM is under TOP); free controller b
 figure-of-4 4 mm, patella tendon + gap, part move, box turn) and `tests/pose.test.cjs` (real atlas in the emulator: scan 85.8°,
 extension −0.9° both sides in contact, stop rule at the moved femoral cartilage 0.02 mm, soft tissue follows, tour target follows,
 tibia / knee in the box unmoved, valgus 3.99 mm and slider 6 mm, figure-of-4 4.00 mm + AM portal on the AL–TOP line 0.00 mm,
-left thumbstick, back to 90° exact, saved after reload, box off) pass; box.test.cjs and mr.test.cjs: re-run after the soft tissue fix (results in the next commit).
+left thumbstick, back to 90° exact, saved after reload, box off) pass; after the soft tissue fix pose.test.cjs, box.test.cjs and mr.test.cjs all pass again.
 Scope pictures checked by eye (0° lens, emulator): 90° trochlea; extension trochlea, extension PCL view (PCL band in front of the
 condyles), valgus medial wall — clean (one small strip at the edge of the valgus view). Synovium inside bone after a move: 0 %.
 **Limits (simple model):** no screw-home rotation, no femoral roll-back other than the condyle shape, menisci do not move, the patella
