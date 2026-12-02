@@ -1,9 +1,30 @@
 # Progress
 
 ## Status (2 Dec 2026)
-- v20.0 + v20.1 (box mode step 2, atlas knee visible in the room) are on branch ccr-e47382a1-dn62io. Pull request #19 is open; it is NOT merged yet,
-  so GitHub Pages still serves v19.0 (this is why the Quest showed nothing). The user must press "Merge pull request" on GitHub.
-- Then: real Quest test of v20.1 (steps in the v20.0 entry below), then step 3 (knee positions).
+- v20.0, v20.1 and v20.2 (box mode fixes after a code review) are on branch ccr-e47382a1-dn62io (pull request #19, NOT merged yet,
+  so GitHub Pages still serves v19.0). The user must press "Merge pull request" on GitHub.
+- Then: real Quest test of v20.2 (steps in the v20.2 entry below), then the box calibration "rod through the hole" (idea below), then step 3 (knee positions).
+## v20.2 (2 Dec 2026): box mode review fixes
+**Asked:** review the whole box trainer code, then fix what was found. Findings and fixes:
+1. **Saved box moved after restarting MR** (likely cause of the failed re-touch on the Quest): the holes were saved as plain room positions,
+   but the Quest room origin changes each MR session. **Fixed:** after "Calibrate box" a Quest anchor is made at AL (like the Sawbones
+   registration); the holes are stored in its frame (settings.box.cal anchorId / relHas / rel). Next MR session the box comes back by the
+   anchor (message "Saved box found by its Quest anchor"; Box page line "Quest anchor: found / looking / NOT found / no Quest anchor (old save)").
+   Room positions from the last session are no longer used by themselves on entering MR; "Use saved calibration" still loads them, with a warning.
+   The new calibration is saved at once (S.save), not after the 300 ms timer.
+2. **Scope depth 1 cm off (Quest):** NOT a box maths error. Depth = (tip - handle) - (hole - handle), so only the scope TIP along the rod
+   (calibration) or the hole point can make it. The same tip error also makes re-touch fail when the rod angle differs (10 mm tip error × 15° ≈ 2.6 mm).
+   User check on the Quest: overlay ON, touch the real scope tip to a table edge: does the blue line end on the real tip? If not, redo the Calib tab.
+3. **On/off buzzing at the hole:** "in" and "out" were both 5 mm. Now in = tip 8 mm past the wall, out = depth < 3 mm (boxmath PAST_WALL_M, LEAVE_DEPTH_M).
+4. **Knee L button** now says "Knee: L (not built)"; overlay button says "walls = rough guess".
+5. **Sawbones registration safety:** main.js unBoxReg() gives reg.update the real (Sawbones) pose every frame, so a new Sawbones anchor
+   made while box mode is on can never save the box pose. boxKnee() then puts the box pose back.
+**Tested (container):** `node tests/box.test.mjs` (new: in/out gap, anchor frame maths) and `tests/box.test.cjs` (new: anchor made and saved,
+exit + re-enter MR -> box back by the anchor 0.00 mm, registration never sees the box pose) all pass; mr.test.cjs, hands, probe, check, track pass.
+**On the Quest (user):** 1. Box mode ON, Calibrate box. 2. Line under the distances: "Quest anchor: saved". 3. Exit MR, enter again: message
+"Saved box found by its Quest anchor". 4. Re-touch AL, AM, TOP: tell me the mm. 5. Table-edge tip test above (item 2) and the scope depth again.
+**Idea for the next box session:** find each hole by pushing the rod through it and swinging the handle ~3 s (point closest to all rod lines,
+like the pivot calibration in js/calibmath.js): more exact than touching by eye, not affected by tip length errors, and gives each wall's real angle.
 ## v20.1 (1 Dec 2026): box mode, atlas knee now visible in the room
 **Quest report:** "Nothing is visible inside the box." Cause: in v20.0 the atlas knee was only drawn in the scope picture, and the scanned knee is hidden in box mode.
 **Fix:** while box mode is on and the box is calibrated, the atlas parts are also drawn in the room (js/parts.js `forceRoom`, set by main.js boxKnee()). Test added (box.test.cjs) and passes.

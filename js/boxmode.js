@@ -5,7 +5,8 @@
 // filter in js/track.js. This module only bends the mount pose afterwards so the rod passes through the hole it is in.
 import * as THREE from 'three';
 import * as S from './settings.js';
-import { kneePlacement, boxFrame, distText, HoleLock, Sampler, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M } from './boxmath.js';
+import { kneePlacement, boxFrame, distText, HoleLock, Sampler, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M,
+  toAnchor, fromAnchor, dirToAnchor, dirFromAnchor } from './boxmath.js';
 
 const RETOUCH_LIMIT_MM = 2;    // target: re-touch of a hole within 2 mm of its saved point
 const STEPS = ['al', 'am', 'top'];
@@ -32,6 +33,10 @@ export class BoxMode {
     for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.004, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff40d0, depthTest: false })); m.renderOrder = 11; this.kneeMarks.add(m); }
     this.group.add(this.kneeMarks);
     this.built = '';
+    // v20.2 Quest anchor at AL: the saved box stays on the real box in the next MR session (room positions alone move)
+    this.session = null; this.anchor = null; this.wantAnchor = false; this.needRel = false;
+    this.anchorFrame = false;            // true = this.frame comes from the anchor
+    this.anchorState = '';               // '' | 'looking' | 'found' | 'missing' | 'new'
   }
 
   get on() { return !!S.settings.box.on; }
@@ -57,8 +62,11 @@ export class BoxMode {
   useSaved() {
     const c = this.saved;
     if (!c.has) return;
-    this.frame = this._frameOf(c.al, c.am, c.top, c.nFront);
-    this.msg = 'Saved calibration loaded. Touch each hole once to check it ("Re-touch").'; this.c.changed();
+    if (this.anchorFrame && this.anchor && this.frame) { this.msg = 'The saved box is already placed by its Quest anchor. Re-touch a hole to check it.'; this.c.changed(); return; }
+    this.frame = this._frameOf(c.al, c.am, c.top, c.nFront); this.anchorFrame = false;
+    this.msg = (this.anchorState === 'looking' ? 'Saved box loaded; its Quest anchor is still being looked for (it will move the box when found). '
+      : 'Saved box loaded WITHOUT a Quest anchor: the room may have shifted since. ') + 'Re-touch each hole; if FAIL, calibrate again.';
+    this.c.changed();
   }
   _frameOf(al, am, top, nFront) {
     // eye chosen so "away from the user" gives the stored front direction
@@ -99,8 +107,75 @@ export class BoxMode {
     this.frame = f; this.step = 'idle';
     const c = S.settings.box.cal;
     c.has = true; c.al = [...this.pts.al]; c.am = [...this.pts.am]; c.top = [...this.pts.top]; c.nFront = [...f.holes.al.n];
-    c.date = new Date().toISOString().slice(0, 16); S.changed();
+    c.date = new Date().toISOString().slice(0, 16);
+    this.newAnchor(); S.changed(); S.save();   // save now: a new calibration must not be lost if the browser closes
     this.msg = 'Box calibrated and saved.';
+  }
+
+  // ---------- Quest anchor at AL (v20.2) ----------
+  sessionStart(session) {
+    this.session = session; this.anchor = null; this.wantAnchor = false; this.needRel = false;
+    // room positions from an earlier session are NOT valid now: the box comes back by its anchor, or by "Use saved calibration"
+    this.frame = null; this.anchorFrame = false; this.lock.scope.reset(); this.lock.probe.reset();
+    const c = this.saved;
+    this.anchorState = '';
+    if (c.has && c.anchorId && c.relHas && session && session.restorePersistentAnchor) {
+      this.anchorState = 'looking';
+      session.restorePersistentAnchor(c.anchorId).then(a => {
+        if (this.session !== session) return;
+        this.anchor = a; this.anchorState = 'found'; this.c.changed();
+      }).catch(e => {
+        console.warn('box anchor not restored', e); this.anchorState = 'missing';
+        this.msg = 'Saved box anchor not found. Calibrate the box again (or "Use saved calibration", then Re-touch).'; this.c.changed();
+      });
+    }
+  }
+  sessionEnd() { this.session = null; this.anchor = null; this.wantAnchor = false; this.needRel = false; this.anchorFrame = false; }
+
+  /** Forget the old anchor (also the saved one) and, if make, ask for a new one at AL. Called after a new calibration. */
+  newAnchor(make = true) {
+    const c = this.saved, old = c.anchorId;
+    if (this.anchor) { try { this.anchor.delete(); } catch (e) { /* already gone */ } }
+    if (old && this.session && this.session.deletePersistentAnchor) this.session.deletePersistentAnchor(old).catch(() => {});
+    this.anchor = null; this.anchorFrame = false; this.needRel = false;
+    c.anchorId = ''; c.relHas = false;
+    this.wantAnchor = make && !!this.session; this.anchorState = this.wantAnchor ? 'new' : '';
+  }
+
+  /** Every frame in MR (with the XR frame): create the anchor after a calibration, then keep the box on it. */
+  updateAnchor(frame, refSpace) {
+    if (!frame || !refSpace) return;
+    const c = this.saved;
+    if (this.wantAnchor && c.has && frame.createAnchor && typeof XRRigidTransform !== 'undefined') {
+      this.wantAnchor = false;
+      const session = this.session;
+      frame.createAnchor(new XRRigidTransform({ x: c.al[0], y: c.al[1], z: c.al[2] }, { x: 0, y: 0, z: 0, w: 1 }), refSpace).then(a => {
+        if (this.session !== session) { try { a.delete(); } catch (e) { /* gone */ } return; }
+        this.anchor = a; this.needRel = true;
+        if (a.requestPersistentHandle) a.requestPersistentHandle().then(id => { c.anchorId = id; S.changed(); this.c.changed(); }).catch(e => console.warn('box anchor not saved', e));
+      }).catch(e => console.warn('box anchor not created', e));
+    }
+    if (!this.anchor) return;
+    let pose = null;
+    try { pose = frame.getPose(this.anchor.anchorSpace, refSpace); } catch (e) { pose = null; }
+    if (!pose) return;                     // anchor not tracked this frame: keep the box where it is
+    const M = Array.from(pose.transform.matrix), r6 = a => a.map(v => Math.round(v * 1e6) / 1e6);
+    if (this.needRel) {                    // first sight of a new anchor: store the holes in its frame
+      c.rel.al = r6(toAnchor(M, c.al)); c.rel.am = r6(toAnchor(M, c.am)); c.rel.top = r6(toAnchor(M, c.top)); c.rel.nFront = r6(dirToAnchor(M, c.nFront));
+      c.relHas = true; this.needRel = false; this.anchorFrame = true; this.anchorState = 'found';
+      S.changed(); this.c.changed(); return;
+    }
+    if (!c.relHas) return;
+    const al = fromAnchor(M, c.rel.al), am = fromAnchor(M, c.rel.am), top = fromAnchor(M, c.rel.top);
+    // the Quest refines its room map: follow the anchor, but rebuild the frame only when it moved more than 0.2 mm
+    if (this.anchorFrame && this.frame && dist(al, this.frame.holes.al.p) < 2e-4 && dist(am, this.frame.holes.am.p) < 2e-4 && dist(top, this.frame.holes.top.p) < 2e-4) return;
+    const first = !this.anchorFrame;
+    this.frame = this._frameOf(al, am, top, dirFromAnchor(M, c.rel.nFront)); this.anchorFrame = true; this.anchorState = 'found';
+    if (first) { this.msg = 'Saved box found by its Quest anchor. Re-touch a hole to check it.'; this.c.changed(); }
+  }
+  anchorText() {
+    return { looking: 'Quest anchor: looking…', found: 'Quest anchor: found (box follows the room)', missing: 'Quest anchor: NOT found',
+      new: this.saved.relHas ? 'Quest anchor: saved' : 'Quest anchor: being made…' }[this.anchorState] || (this.saved.has ? 'no Quest anchor (old save)' : '');
   }
 
   // ---------- fulcrum lock ----------
@@ -213,7 +288,7 @@ export class BoxMode {
     const title = this.step === 'idle' ? (f ? 'Box calibrated' : 'Box not calibrated') :
       this.step === 'retouch' ? `Re-touch ${HOLE_NAMES[this.retouchId]}` : `Calibrating: touch ${HOLE_NAMES[this.step]}`;
     const results = S.settings.box.results.slice(-3).map(r => `${HOLE_NAMES[r.hole]} ${r.mm} mm ${r.pass ? 'ok' : 'FAIL'}`).join(' · ');
-    return { title, msg: this.msg, dist: distText(f), saved: c.has ? `Saved: ${c.date}` : 'No saved calibration', results: results ? `Last re-touch: ${results}` : '', warn: !!(f && f.warn), knee: this.kneeText(), kneeWarn: !!(this.kneeT() && this.kneeT().warn) };
+    return { title, msg: this.msg, dist: distText(f), saved: c.has ? `Saved: ${c.date} · ${this.anchorText()}` : 'No saved calibration', results: results ? `Last re-touch: ${results}` : '', warn: !!(f && f.warn), knee: this.kneeText(), kneeWarn: !!(this.kneeT() && this.kneeT().warn) };
   }
 }
 

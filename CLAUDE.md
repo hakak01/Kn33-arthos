@@ -81,7 +81,7 @@ js/probe.js (model, settings.probe, pointsWorld), js/probemath.js (hook geometry
 ## Box mode (SPEC.md "Box mode", one step per session): steps 1-2 BUILT (v19.0, v20.0)
 js/boxmath.js (plain: boxFrame, fulcrum, HoleLock, Sampler) + js/boxmode.js (BoxMode: calibration, fulcrum on the smoothed mounts
 after js/track.js, depth, re-touch, overlay; main.js `box`, headset page 'box' via Manual tab "Box mode…"; settings.box { on, side,
-overlay, cal, results }). Sawbones mode untouched when settings.box.on is false. Tests: tests/box.test.mjs, tests/box.test.cjs. Step 2 BUILT v20.0: kneeT() (boxmath kneePlacement: tibia fixed, portal points on AL/AM; main.js boxKnee() sets reg.T = box pose while box mode is on, Sawbones registration stashed; settings.box.portals). Next: step 3 (positions).
+overlay, cal, results }). Sawbones mode untouched when settings.box.on is false. Tests: tests/box.test.mjs, tests/box.test.cjs. Step 2 BUILT v20.0: kneeT() (boxmath kneePlacement: tibia fixed, portal points on AL/AM; main.js boxKnee() sets reg.T = box pose while box mode is on, Sawbones registration stashed; settings.box.portals). v20.2: Quest anchor at AL for the saved box (settings.box.cal anchorId/relHas/rel, box.sessionStart/updateAnchor), lock in at 8 mm / out < 3 mm, main.js unBoxReg(). Next: hole calibration by rod-through-hole swing, then step 3 (positions).
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.

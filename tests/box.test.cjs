@@ -85,6 +85,20 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   await page.evaluate(() => { __app.box.frame = null; __app.box.useSaved(); });
   ok(await page.evaluate(() => !!__app.box.frame), '"Use saved calibration" brings it back');
 
+  // ---- v20.2 Quest anchor: made at AL after the calibration; in the next MR session the box comes back by it
+  await page.waitForFunction(() => __app.settings.box.cal.relHas && __app.settings.box.cal.anchorId, null, { timeout: 10000 }).catch(() => {});
+  const an = await page.evaluate(() => ({ st: __app.box.anchorState, rel: __app.settings.box.cal.relHas, id: !!__app.settings.box.cal.anchorId, txt: __app.box.view().saved }));
+  ok(an.rel && an.id && an.st === 'found', `Quest anchor made at AL and saved (${an.txt})`);
+  await page.evaluate(() => __app.xr.exit());
+  await page.waitForFunction(() => !__app.renderer.xr.isPresenting, null, { timeout: 10000 });
+  await page.click('#btnEnter');
+  await page.waitForFunction(() => __app.renderer.xr.isPresenting && __app.xr.right && __app.xr.left, null, { timeout: 20000 });
+  await page.waitForFunction(() => __app.box.frame && __app.box.anchorFrame, null, { timeout: 15000 }).catch(() => {});
+  const back = await page.evaluate(() => { const f = __app.box.frame, c = __app.settings.box.cal;
+    return f && { mm: Math.max(...['al', 'am', 'top'].map(id => Math.hypot(...f.holes[id].p.map((x, i) => x - c[id][i])))) * 1000, msg: __app.box.msg, st: __app.box.anchorState }; });
+  ok(back && back.mm < 1 && back.st === 'found', `new MR session: box back by its Quest anchor (${back ? back.mm.toFixed(2) : '-'} mm; "${back && back.msg}")`);
+  await sleep(500);
+
   // ---- fulcrum lock: scope tip 3 cm past the AL wall, rod slanted
   const hole = await page.evaluate(() => __app.box.frame.holes.al.p), d = [0.12, -0.08, -1], dn = Math.hypot(...d);
   const tipAt = depthM => hole.map((x, i) => x + d[i] / dn * depthM);
@@ -113,7 +127,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   }), 'handle moved: rod still through the hole, still locked');
   // pull out: depth 2 mm
   await pose('right', tipAt(0.002), d); await sleep(1500);
-  ok(await page.evaluate(() => __app.box.cur.scope.id === null), 'depth < 0.5 cm: leaves the hole');
+  ok(await page.evaluate(() => __app.box.cur.scope.id === null), 'depth 2 mm (< 3 mm): leaves the hole');
   ok(await page.evaluate(() => __app.rodMount.visible), 'rod still drawn');
 
   // ---- both instruments, one hole each: scope in AL, probe in TOP; probe cannot take AL
@@ -143,6 +157,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   // ---- step 2: the atlas knee sits in the box. Holes 48 mm apart (like the knee portals), user at z = 0 looking to -z.
   await page.waitForFunction(() => __app.parts.atlas && __app.parts.atlasSdf, null, { timeout: 60000 });
   await page.evaluate(() => {
+    __app.box.newAnchor(false);   // the test edits the saved holes by hand: drop the anchor so it does not move them back
     const c = __app.settings.box.cal; c.has = true; c.al = [-0.024, 1.2, -0.5]; c.am = [0.024, 1.2, -0.5]; c.top = [0, 1.26, -0.46]; c.nFront = [0, 0, -1];
     __app.settings.box.on = true; __app.box.useSaved();
   });
@@ -161,6 +176,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   ok(await page.evaluate(() => (__app.parts.atlasMeshes.femur.layers.mask & 1) === 1), 'box mode: atlas knee is drawn in the room (passthrough)');
   ok(K.kneeHidden, 'the scanned Sawbones knee is not drawn in box mode');
   ok(/Knee in the box/.test(K.view), 'panel text: ' + K.view);
+  // v20.2: while the registration updates (it may save a Sawbones anchor) it sees its own pose, never the box pose
+  const seen = await page.evaluate(async () => {
+    const reg = __app.reg, orig = reg.update; let n = 0, boxSeen = 0;
+    reg.update = function (...a) { n++; const p = __app.box.kneeT(); if (reg.T && p && reg.T.R === p.R) boxSeen++; return orig.apply(this, a); };
+    await new Promise(r => setTimeout(r, 1500)); reg.update = orig; return { n, boxSeen };
+  });
+  ok(seen.n > 0 && seen.boxSeen === 0, `registration never updates with the box pose (${seen.n} frames)`);
+  await page.evaluate(() => { __app.settings.box.side = 'left'; __app.settings.box.overlay = true; __app.menu.setTab('box'); });
+  await sleep(800);
+  await page.evaluate(() => __app.panel.draw && __app.panel.draw());
+  const shot = await page.evaluate(() => { const c = __app.panel.canvas || (__app.panel.mesh.material.map && __app.panel.mesh.material.map.image); return c && c.toDataURL ? c.toDataURL('image/png') : null; });
+  if (shot) fs.writeFileSync(path.join(S, 'box-page.png'), Buffer.from(shot.split(',')[1], 'base64'));
+  await page.evaluate(() => { __app.settings.box.side = 'right'; __app.settings.box.overlay = false; });
   // entry paths: from each hole straight to the joint (the atlas stop rule): clear of bone and menisci for the first 25 mm, then reaches the cavity
   const clear = await page.evaluate(() => {
     const reg = __app.reg, R = reg.T.R, t = reg.T.t, inv = v => { const d = [v[0] - t[0], v[1] - t[1], v[2] - t[2]]; return [R[0] * d[0] + R[3] * d[1] + R[6] * d[2], R[1] * d[0] + R[4] * d[1] + R[7] * d[2], R[2] * d[0] + R[5] * d[1] + R[8] * d[2]]; };

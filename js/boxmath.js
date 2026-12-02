@@ -3,8 +3,8 @@
 export const HOLE_IDS = ['al', 'am', 'top'];
 export const HOLE_NAMES = { al: 'AL', am: 'AM', top: 'TOP' };
 export const IN_RADIUS_M = 0.01;    // rod must pass this close to the hole point
-export const PAST_WALL_M = 0.005;   // ... and its tip must be this far past the wall (enter)
-export const LEAVE_DEPTH_M = 0.005; // instrument leaves the hole when depth < 0.5 cm
+export const PAST_WALL_M = 0.008;   // ... and its tip must be this far past the wall (enter at 8 mm)
+export const LEAVE_DEPTH_M = 0.003; // instrument leaves the hole when depth < 3 mm (gap 3-8 mm: no on/off buzzing from hand tremor)
 export const WARN_DIFF_M = 0.01;    // AL–AM and AL–TOP should be within 1 cm of each other
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -35,6 +35,21 @@ export function boxFrame(al, am, top, eye = null) {
     warn: Math.abs(alAm - alTop) > WARN_DIFF_M,
   };
 }
+
+// ---------- Quest anchor (v20.2): the saved box follows the real room across MR sessions ----------
+// M = the anchor pose as a 4×4 column-major matrix (XRRigidTransform.matrix). Points/directions into and out of the anchor frame.
+/** Room point -> anchor frame (rigid inverse: Rᵀ (p − t)). */
+export function toAnchor(M, p) {
+  const d = [p[0] - M[12], p[1] - M[13], p[2] - M[14]];
+  return [0, 1, 2].map(c => M[c * 4] * d[0] + M[c * 4 + 1] * d[1] + M[c * 4 + 2] * d[2]);
+}
+/** Anchor-frame point -> room (R p + t). */
+export function fromAnchor(M, p) {
+  return [0, 1, 2].map(r => M[r] * p[0] + M[4 + r] * p[1] + M[8 + r] * p[2] + M[12 + r]);
+}
+/** Directions: rotation only. */
+export const dirToAnchor = (M, v) => toAnchor(M, [v[0] + M[12], v[1] + M[13], v[2] + M[14]]);
+export const dirFromAnchor = (M, v) => fromAnchor(M, v).map((x, i) => x - M[12 + i]);
 
 /** Text for the distances (cm, 1 decimal), with the 1 cm warning. */
 export function distText(f) {
