@@ -1,5 +1,9 @@
 # Progress
 
+## Status (2 Dec 2026)
+- v20.0 + v20.1 (box mode step 2, atlas knee visible in the room) are on branch ccr-e47382a1-dn62io. Pull request #19 is open; it is NOT merged yet,
+  so GitHub Pages still serves v19.0 (this is why the Quest showed nothing). The user must press "Merge pull request" on GitHub.
+- Then: real Quest test of v20.1 (steps in the v20.0 entry below), then step 3 (knee positions).
 ## v20.1 (1 Dec 2026): box mode, atlas knee now visible in the room
 **Quest report:** "Nothing is visible inside the box." Cause: in v20.0 the atlas knee was only drawn in the scope picture, and the scanned knee is hidden in box mode.
 **Fix:** while box mode is on and the box is calibrated, the atlas parts are also drawn in the room (js/parts.js `forceRoom`, set by main.js boxKnee()). Test added (box.test.cjs) and passes.
