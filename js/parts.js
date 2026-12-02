@@ -331,8 +331,9 @@ export class Parts {
 
   // ---------- box mode step 3: knee positions (js/kneepose.js, maths js/posemath.js) ----------
   /** Put the femur (F) and patella (P) in a position: column-major 4×4 arrays (scan frame), or null = as scanned.
-   *  pivot = the flexion axis point (tissue between the bones turns part way about it). */
-  setPose(F, P, pivot = null) {
+   *  pivot = the flexion axis point (tissue between the bones turns part way about it). settle = also push tissue that ended
+   *  inside bone back out (~80 ms: only when the knee has arrived, not on every frame of the move). */
+  setPose(F, P, pivot = null, settle = true) {
     this.posed = !!F;
     if (pivot) this.pivot = pivot;
     this.table = F ? partialTable(F, this.pivot) : null;
@@ -345,7 +346,7 @@ export class Parts {
       if (a) { a.matrix.copy(this.femMat); a.matrixWorldNeedsUpdate = true; }
     }
     this.placePatella();
-    this.deform(F);
+    this.deform(F, settle);
   }
 
   /** How much a scan point (as built) follows the femur: 0 tibia … 1 femur (js/posemath.js femurWeight). */
@@ -358,19 +359,21 @@ export class Parts {
    *  way about the flexion axis (js/posemath.js partialPose); cruciates and ligamentum mucosum are straight bands from the
    *  tibial end (stays) to the femoral end (moves); the scanned patellar tendon is a band from the tibia to the moved
    *  patella. F = femur matrix (array) or null = back to as built. Only when the position changes. */
-  deform(F) {
+  deform(F, settle = true) {
     const S = this.soft.meshes, A = this.atlasMeshes;
     const targets = [[S.synovium, 'smooth'], [S.medial_plica, 'raw'], [S.lig_mucosum, 'line'], [S.fronds, 'pieces'],
       [A.acl, 'line'], [A.pcl, 'line'], [this.meshes.patellar_tendon, 'tendon']].filter(t => t[0]);
     const P = this.patPose.elements;
     for (const [mesh, mode] of targets) {
-      const g = mesh.geometry, pos = g.attributes.position;
+      const g = mesh.geometry;
       let d = mesh.userData.follow;
       if (!d) {
         if (!F) continue;                                  // never moved: nothing to put back
-        d = mesh.userData.follow = { base: pos.array.slice(), w: this.followWeights(g, mode), line: mode === 'line' || mode === 'tendon', pat: mode === 'tendon' };
+        // soft.glb stores positions INTERLEAVED with its other vertex data: make them a plain x,y,z array first
+        if (g.attributes.position.isInterleavedBufferAttribute) g.setAttribute('position', g.attributes.position.clone());
+        d = mesh.userData.follow = { base: g.attributes.position.array.slice(), w: this.followWeights(g, mode), line: mode === 'line' || mode === 'tendon', pat: mode === 'tendon' };
       }
-      const a = pos.array, b = d.base, w = d.w, tab = this.table, n = tab ? tab.length - 1 : 0, M = d.pat ? P : F;
+      const pos = g.attributes.position, a = pos.array, b = d.base, w = d.w, tab = this.table, n = tab ? tab.length - 1 : 0, M = d.pat ? P : F;
       if (!tab) a.set(b);
       else if (d.line) for (let i = 0; i < w.length; i++) {   // straight blend between the place that stays and the moved place
         const k = w[i], x = b[3 * i], y = b[3 * i + 1], z = b[3 * i + 2];
@@ -381,12 +384,35 @@ export class Parts {
         const T = tab[Math.round(w[i] * n)], x = b[3 * i], y = b[3 * i + 1], z = b[3 * i + 2];
         a[3 * i] = T[0] * x + T[4] * y + T[8] * z + T[12]; a[3 * i + 1] = T[1] * x + T[5] * y + T[9] * z + T[13]; a[3 * i + 2] = T[2] * x + T[6] * y + T[10] * z + T[14];
       }
+      if (tab && settle && mode !== 'line' && mode !== 'tendon') this.outOfBone(a);   // lining / fronds caught by the turning femur: back out
       pos.needsUpdate = true;
       g.computeVertexNormals();
       if (g.boundsTree) g.boundsTree.refit();              // js/tri.js line-of-sight rays use it
       if (mode !== 'tendon' && mode !== 'raw') g.computeBoundingSphere();
       const lig = mesh.material && mesh.material.userData.lig;
       if (lig) { const { c, ax } = mainAxis(g); lig.uLigC.value.copy(c); lig.uLigAx.value.copy(ax); }
+    }
+  }
+
+  /** Signed distance (m) to the moved bones: tibia, femur (femInv), patella (patInv). Needs the split bone fields. */
+  boneDist(x, y, z) {
+    const B = this.boneSdf.fields, f = this.femInv.elements, m = this.patInv.elements, Pf = this.atlasSdf && this.atlasSdf.fields.patella;
+    let d = Math.min(B.tibia.dist(x, y, z), B.femur.dist(f[0] * x + f[4] * y + f[8] * z + f[12], f[1] * x + f[5] * y + f[9] * z + f[13], f[2] * x + f[6] * y + f[10] * z + f[14]));
+    if (Pf) d = Math.min(d, Pf.dist(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]));
+    return d;
+  }
+  /** Moved tissue vertices (flat x,y,z array) that ended inside bone go back out to 0.3 mm outside it (gradient steps). */
+  outOfBone(a) {
+    const GAP = 0.0003, h = 0.0005;
+    for (let i = 0; i < a.length; i += 3) {
+      for (let it = 0; it < 3; it++) {
+        const x = a[i], y = a[i + 1], z = a[i + 2], d = this.boneDist(x, y, z);
+        if (d >= GAP) break;
+        let gx = this.boneDist(x + h, y, z) - this.boneDist(x - h, y, z), gy = this.boneDist(x, y + h, z) - this.boneDist(x, y - h, z), gz = this.boneDist(x, y, z + h) - this.boneDist(x, y, z - h);
+        const L = Math.hypot(gx, gy, gz);
+        if (!(L > 0)) break;
+        const k = (GAP - d) / L; a[i] += gx * k; a[i + 1] += gy * k; a[i + 2] += gz * k;
+      }
     }
   }
 

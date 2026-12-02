@@ -80,7 +80,7 @@ export class KneePose {
     const r = solvePose(m, prm, { fast, prevPhi: this.phi });
     this.phi = r.phi === undefined ? null : r.phi;
     this.res = r;
-    this.parts.setPose(r.F, r.P, m.axis.p);
+    this.parts.setPose(r.F, r.P, m.axis.p, !fast);   // push tissue out of bone only when the knee has arrived
   }
 
   /** Text for the panel: position, flexion, compartment gaps. */
