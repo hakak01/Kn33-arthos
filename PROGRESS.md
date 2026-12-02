@@ -13,8 +13,13 @@ lateral opens, whole knee turned about AL so AM is under TOP); free controller b
   the scan is at ~86° flexion = the "90°" position (exactly as scanned, nothing moves). Femur turns about the axis, then slides along
   the tibial axis to sit on tibia + menisci with the scan's gap; then tilts (about the closed side's contact) so (medial − lateral gap)
   = the scan's + the opening (0 = balanced, + valgus, − varus). Patella: keeps the patellar tendon length (inferior pole -> tibial
-  tubercle) and its gap on the femur. Tissue between the bones (synovium, fat pad, plica, ACL, PCL) turns PART of the way about the
-  axis (weight from its distances to the two bones), so the capsule bends around the knee.
+  tubercle) and its gap on the femur. Tissue between the bones follows part way (`js/parts.js` deform / followWeights):
+  synovium (+ fat pad) and plica turn part of the way about the flexion axis (synovium weights smoothed over the sheet, so it bends
+  instead of folding), fronds move as whole pieces, ACL / PCL / ligamentum mucosum are straight bands from the tibial to the femoral
+  end, the scanned patellar tendon a band from the tibia to the moved patella. When the knee arrives, tissue that ended inside bone
+  is pushed back out (0.3 mm) — not during the 1 s move (it costs ~80 ms).
+  Bug found and fixed on the way: soft.glb stores positions interleaved with its other vertex data; they are made a plain array
+  before moving (writing them as x,y,z scrambled the tissue).
 - `js/kneepose.js`: positions, 1 s smooth animation (quick solve while moving, full at the end), saved in settings.box.pose
   { id, valgusMM 4, varusMM 4, valgusFlexDeg 25 }. Box page -> **"Knee position…"** page: 4 buttons, status line (flexion, which side
   open, mm), sliders (valgus opening 0–8 mm, valgus flexion 20–30°, figure-of-4 opening 0–8 mm). **Left thumbstick press = next
@@ -28,7 +33,9 @@ lateral opens, whole knee turned about AL so AM is under TOP); free controller b
 figure-of-4 4 mm, patella tendon + gap, part move, box turn) and `tests/pose.test.cjs` (real atlas in the emulator: scan 85.8°,
 extension −0.9° both sides in contact, stop rule at the moved femoral cartilage 0.02 mm, soft tissue follows, tour target follows,
 tibia / knee in the box unmoved, valgus 3.99 mm and slider 6 mm, figure-of-4 4.00 mm + AM portal on the AL–TOP line 0.00 mm,
-left thumbstick, back to 90° exact, saved after reload, box off) pass. Older tests: see below.
+left thumbstick, back to 90° exact, saved after reload, box off) pass; box.test.cjs and mr.test.cjs: re-run after the soft tissue fix (results in the next commit).
+Scope pictures checked by eye (0° lens, emulator): 90° trochlea; extension trochlea, extension PCL view (PCL band in front of the
+condyles), valgus medial wall — clean (one small strip at the edge of the valgus view). Synovium inside bone after a move: 0 %.
 **Limits (simple model):** no screw-home rotation, no femoral roll-back other than the condyle shape, menisci do not move, the patella
 tendon length comes from the atlas (65 mm, measured pole to tubercle). Tune on the Quest.
 **On the Quest (user):** 1. Box page -> "Knee position…". 2. Try each position (or press the left thumbstick): the knee moves in
