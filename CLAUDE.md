@@ -81,7 +81,20 @@ js/probe.js (model, settings.probe, pointsWorld), js/probemath.js (hook geometry
 ## Box mode (SPEC.md "Box mode", one step per session): steps 1-2 BUILT (v19.0, v20.0)
 js/boxmath.js (plain: boxFrame, fulcrum, HoleLock, Sampler) + js/boxmode.js (BoxMode: calibration, fulcrum on the smoothed mounts
 after js/track.js, depth, re-touch, overlay; main.js `box`, headset page 'box' via Manual tab "Box mode…"; settings.box { on, side,
-overlay, cal, results }). Sawbones mode untouched when settings.box.on is false. Tests: tests/box.test.mjs, tests/box.test.cjs. Step 2 BUILT v20.0: kneeT() (boxmath kneePlacement: tibia fixed, portal points on AL/AM; main.js boxKnee() sets reg.T = box pose while box mode is on, Sawbones registration stashed; settings.box.portals). v20.2: Quest anchor at AL for the saved box (settings.box.cal anchorId/relHas/rel, box.sessionStart/updateAnchor), lock in at 8 mm / out < 3 mm, main.js unBoxReg(). v21.0 SWING calibration (default; settings.box.method swing/touch): scope through the hole + 3 s handle swing, hole = boxmath linePivot of the raw rod lines (main.js ctx scopeLine), swingGrade, LineSampler; same for the hole check. Next: step 3 (positions).
+overlay, cal, results }). Sawbones mode untouched when settings.box.on is false. Tests: tests/box.test.mjs, tests/box.test.cjs. Step 2 BUILT v20.0: kneeT() (boxmath kneePlacement: tibia fixed, portal points on AL/AM; main.js boxKnee() sets reg.T = box pose while box mode is on, Sawbones registration stashed; settings.box.portals). v20.2: Quest anchor at AL for the saved box (settings.box.cal anchorId/relHas/rel, box.sessionStart/updateAnchor), lock in at 8 mm / out < 3 mm, main.js unBoxReg(). v21.0 SWING calibration (default; settings.box.method swing/touch): scope through the hole + 3 s handle swing, hole = boxmath linePivot of the raw rod lines (main.js ctx scopeLine), swingGrade, LineSampler; same for the hole check.
+Step 3 BUILT v22.0 (knee positions): js/posemath.js (plain: buildPoseModel = flexion axis from circles on the posterior
+condyles (±3 mm sagittal slice), femur shaft -> restFlex (scan ~86°), contact samples + rest gaps vs tibia + menisci, patella
+tendon (tubercle T, pole P0); solvePose = turn about the axis, settle along tibia u, balance/valgus/varus tilt about the closed
+side's contact (open = medial − lateral gap vs the scan), patella: tendon length + trochlea gap (secant on radial shift,
+root nearest 0.7 × knee turn); partialPose/partialTable = part turn about the axis for tissue between the bones) +
+js/kneepose.js KneePose (main.js `kneePose`, update before boxKnee; 1 s animation, fast solve while moving; settings.box.pose
+{ id flex90|ext|valgus|fig4, valgusMM, varusMM, valgusFlexDeg }; left thumbstick press = next (xr.onLeftStick); page 'boxPos'
+"Knee position…" on the Box page). js/parts.js setPose(F, P, pivot): femMat/femInv (atlas femur + femoral cartilage),
+patPose (atlas patella = patPose × sliders), deform() soft tissue + ACL/PCL by femurW weights through partialTable,
+restPoint() (cavity/fat fields), followPoint() (tour, drill, probe spots), boneFields() = models/atlas/bone_sdf.bin
+(tools/parts/bonesdf.mjs: femur + tibia fields apart). scope.hardDist uses the split fields ONLY while posed (Sawbones
+mode unchanged). boxmath turnPlacement: figure-of-4 turns the whole knee about its AL portal (AM portal toward TOP).
+Tests: tests/pose.test.mjs, tests/pose.test.cjs. Next: step 4 (contact) per SPEC.
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.

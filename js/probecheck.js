@@ -69,8 +69,8 @@ export class ProbeChecker {
     this.say('');
   }
 
-  /** Spot i in the scan frame (metres). Bone spots: they do not move with the patella or meniscus warps. */
-  spot(i) { return PROBE_MARKS[i].p.map(x => x / 1000); }
+  /** Spot i in the scan frame (metres). Femur spots: they move with the femur in a box knee position (else stay). */
+  spot(i) { return this.parts.followPoint(PROBE_MARKS[i].p.map(x => x / 1000), 'femur'); }
 
   nextOpen(after = -1) {
     const n = PROBE_MARKS.length, open = i => !this.touch[i].probe && !this.skipped.has(i);
@@ -198,7 +198,7 @@ export class ProbeChecker {
       // surface normal at the touch (scan -> room -> probe grip frame) for the tip shift
       // Far off the surface (> 1.5 mm) the nearest bone may be ANOTHER wall (e.g. in the notch): take the normal at the
       // marked spot instead (0.5 mm above its own surface), so the tip shift sees the intended surface.
-      const m = PROBE_MARKS[i].n, at = Math.abs(gapMM) > 1.5 ? sp.map((x, k) => x + m[k] * 0.0005) : scan;
+      const m = new THREE.Vector3(...PROBE_MARKS[i].n).transformDirection(this.parts.femMat).toArray(), at = Math.abs(gapMM) > 1.5 ? sp.map((x, k) => x + m[k] * 0.0005) : scan;
       let n = gradient(f, at);
       if (!n.some(x => x)) n = m;
       const toRoom = M.clone().invert(), q = S[S.length >> 1].q;

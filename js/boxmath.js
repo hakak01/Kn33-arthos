@@ -222,3 +222,29 @@ export function kneePlacement(frame, tib, portalsMM = PORTAL_DEFAULT_MM) {
       (worst > 8 ? '. WARNING: the box holes are not spaced like the knee portals (box ' + (frame.alAmM * 1000).toFixed(0) + ' mm, knee ' + (dist(pal, pam) * 1000).toFixed(0) + ' mm).' : '.');
   return { R, t, errMM, handedOK, text, warn, portals: { al, am } };
 }
+
+// ---------- Step 3: figure-of-4 turn of the whole knee ----------
+/**
+ * Figure-of-4: the whole knee turns about its AL portal point so its AM portal goes toward the TOP hole (the shortest
+ * turn; medial side up). b = 0..1 (part of the turn, for the 1 s animation). place = kneePlacement() result.
+ * Returns a new placement { ...place, R, t, portals, turnDeg, topErrMM (AM portal to the TOP hole) }, or place when b = 0.
+ */
+export function turnPlacement(place, frame, b) {
+  if (!place || !frame || !(b > 1e-6)) return place;
+  const p = place.portals.al, a = unit(sub(place.portals.am, p)), c = unit(sub(frame.holes.top.p, p));
+  const ax = cross(a, c), s = len(ax);
+  if (s < 1e-9) return place;
+  const k = mul(ax, 1 / s), ang = Math.atan2(s, dot(a, c)) * Math.min(1, b);
+  const co = Math.cos(ang), si = Math.sin(ang), C = 1 - co, [x, y, z] = k;
+  const Q = [co + x * x * C, x * y * C - z * si, x * z * C + y * si,          // row-major rotation (Rodrigues)
+    y * x * C + z * si, co + y * y * C, y * z * C - x * si,
+    z * x * C - y * si, z * y * C + x * si, co + z * z * C];
+  const rot = v => [Q[0] * v[0] + Q[1] * v[1] + Q[2] * v[2], Q[3] * v[0] + Q[4] * v[1] + Q[5] * v[2], Q[6] * v[0] + Q[7] * v[1] + Q[8] * v[2]];
+  const about = v => add(rot(sub(v, p)), p);
+  const R = [];
+  for (let r = 0; r < 3; r++) for (let cc = 0; cc < 3; cc++) R.push(Q[r * 3] * place.R[cc] + Q[r * 3 + 1] * place.R[3 + cc] + Q[r * 3 + 2] * place.R[6 + cc]);
+  const am = about(place.portals.am);
+  return { ...place, R, t: about(place.t), portals: { al: about(place.portals.al), am }, turnDeg: ang * 180 / Math.PI,
+    topErrMM: segDist(frame.holes.top.p, p, add(p, mul(sub(am, p), 10))) * 1000 };
+}
+

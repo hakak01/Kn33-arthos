@@ -216,10 +216,17 @@ export class Scope {
     return out;
   }
 
-  /** Signed distance (m) to bone: femur, tibia, patella (its field follows the patella sliders). Scan frame. */
+  /** Signed distance (m) to bone: femur, tibia, patella (its field follows the patella sliders). Scan frame.
+   *  While the femur is moved (box mode knee positions) the split bone fields are used and the femur's follows it
+   *  (parts.femInv); otherwise the joint SDF's 'bones' field exactly as before (its box also marks "outside the joint"). */
   hardDist = (x, y, z) => {
-    const F = this.parts.sdf.fields, m = this.parts.patInv.elements;
-    const d = F.bones ? F.bones.dist(x, y, z) : Infinity;
+    const P = this.parts, F = P.sdf.fields, B = P.posed ? P.boneFields() : null, m = P.patInv.elements;
+    let d;
+    if (B) {
+      const f = P.femInv.elements;
+      d = Math.min(B.tibia.dist(x, y, z), B.femur.dist(f[0] * x + f[4] * y + f[8] * z + f[12], f[1] * x + f[5] * y + f[9] * z + f[13],
+        f[2] * x + f[6] * y + f[10] * z + f[14]));
+    } else d = F.bones ? F.bones.dist(x, y, z) : Infinity;
     return F.patella ? Math.min(d, F.patella.dist(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13],
       m[2] * x + m[6] * y + m[10] * z + m[14])) : d;
   };
@@ -235,7 +242,8 @@ export class Scope {
   isSaline = w => {
     if (!this.lensScan || !this.parts) return true;
     const p = w.clone().applyMatrix4(this.toScan), cav = this.parts.soft.cavity;
-    return this.stopDist(p.x, p.y, p.z) > 0.001 && (!cav || cav.fields.cavity.dist(p.x, p.y, p.z) < -0.0005);
+    const r = cav ? this.parts.restPoint(p.x, p.y, p.z) : null;   // the cavity field is as built (knee positions)
+    return this.stopDist(p.x, p.y, p.z) > 0.001 && (!cav || cav.fields.cavity.dist(r[0], r[1], r[2]) < -0.0005);
   };
 
   // ---------- settings ----------

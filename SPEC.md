@@ -400,6 +400,8 @@ Positions (step 3) — switched by a free controller button, animated over ~1 s
 3. 20–30° flexion + valgus (medial compartment opens a few mm; tunable)
 4. Figure-of-4: ~90° flexion + varus (lateral compartment opens; tunable). Whole knee turned around the AL portal so its AM portal sits under the TOP hole.
 - Femur and patella move with position; tibia stays fixed to the box (except the figure-of-4 turn).
+- v22.0 built: positions on the "Knee position…" page (Box page) or left thumbstick press. 90° = the scan as is (~86°).
+  Defaults: valgus at 25° flexion opens the medial side 4 mm; figure-of-4 opens the lateral side 4 mm (sliders 0–8 mm, 20–30°).
 
 Contact (step 4)
 - Scope and probe tips cannot pass through bone or cartilage. On contact: short controller vibration, red image edge, count a "cartilage hit". Soft tissue still bends away as in Sawbones mode.

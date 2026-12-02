@@ -45,13 +45,8 @@ export class Tour {
 
   /** Target point (scan frame, metres) of stop i point j, moved like its part. */
   point(i = this.i, j = this.j) {
-    const q = STOPS[i].pts[j], p = q.p.map(x => x / 1000), P = this.parts;
-    if (q.follows === 'patella') {
-      const m = P.atlasMeshes.patella;
-      return m ? new THREE.Vector3(...p).applyMatrix4(m.matrix).toArray() : p;
-    }
-    if (q.follows && P.menWarp[q.follows]) return P.menWarp[q.follows].apply(p);
-    return p;
+    const q = STOPS[i].pts[j], p = q.p.map(x => x / 1000);
+    return this.parts.followPoint(p, q.follows);   // patella, meniscus warp, or (box knee positions) the femur
   }
 
   elapsed() { return this.state === 'run' ? (performance.now() - this.t0) / 1000 : this.state === 'done' ? this.tEnd : 0; }

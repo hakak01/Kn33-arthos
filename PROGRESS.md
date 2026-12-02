@@ -1,8 +1,40 @@
 # Progress
 
 ## Status (2 Dec 2026)
-- v21.0 is on main (pull request #20 merged 2 Dec 2026; #19 had brought v20.0–v20.1). GitHub Pages serves it after its build (a few minutes).
-- Next: real Quest test of v21.0 (steps below), then step 3 (knee positions).
+- v21.0 is on main (pull request #20). v22.0 (box mode step 3, knee positions) is on branch ccr-e47382a1-dn62io, NOT on main yet.
+- Next: real Quest test of v21.0 + v22.0 (steps below), then box step 4 (contact) per SPEC.
+## v22.0 (2 Dec 2026): box mode STEP 3, knee positions
+**Asked:** SPEC "Positions (step 3)": 90° flexion, full extension, 20–30° flexion + valgus (medial opens), figure-of-4 (90° + varus,
+lateral opens, whole knee turned about AL so AM is under TOP); free controller button; ~1 s animation; tibia fixed, femur + patella move.
+**Built**
+- `tools/parts/bonesdf.mjs` -> `models/atlas/bone_sdf.bin` (3.0 MB): femur and tibia distance fields APART (the joint SDF has them as one
+  field 'bones'), mean error 0.02 mm, 99 % ≤ 0.18 mm, side right 100 %. Manifest key `boneSdf`.
+- `js/posemath.js` (plain maths): flexion axis = line through circles fitted to the posterior medial / lateral condyles (atlas: r 25 mm);
+  the scan is at ~86° flexion = the "90°" position (exactly as scanned, nothing moves). Femur turns about the axis, then slides along
+  the tibial axis to sit on tibia + menisci with the scan's gap; then tilts (about the closed side's contact) so (medial − lateral gap)
+  = the scan's + the opening (0 = balanced, + valgus, − varus). Patella: keeps the patellar tendon length (inferior pole -> tibial
+  tubercle) and its gap on the femur. Tissue between the bones (synovium, fat pad, plica, ACL, PCL) turns PART of the way about the
+  axis (weight from its distances to the two bones), so the capsule bends around the knee.
+- `js/kneepose.js`: positions, 1 s smooth animation (quick solve while moving, full at the end), saved in settings.box.pose
+  { id, valgusMM 4, varusMM 4, valgusFlexDeg 25 }. Box page -> **"Knee position…"** page: 4 buttons, status line (flexion, which side
+  open, mm), sliders (valgus opening 0–8 mm, valgus flexion 20–30°, figure-of-4 opening 0–8 mm). **Left thumbstick press = next
+  position** (box mode only; the right thumbstick stays the light post).
+- `js/parts.js` setPose: atlas femur + femoral cartilage move (femMat), atlas patella = position × sliders; stop rule (scope.hardDist),
+  cartilage check, contact, probe, soft tissue red-out, tour stops, drill targets and probe landmark spots all follow the moved femur.
+  Sawbones mode is unchanged: the split fields are used only while the femur is moved.
+- `js/boxmath.js` turnPlacement: figure-of-4 turns the whole knee about its AL portal so its AM portal points at the TOP hole
+  (atlas test box: 86°), animated with the rest.
+**Tested (container):** `node tests/pose.test.mjs` (made-up knee with known answers: axis, 90°, extension contact, valgus 4 mm,
+figure-of-4 4 mm, patella tendon + gap, part move, box turn) and `tests/pose.test.cjs` (real atlas in the emulator: scan 85.8°,
+extension −0.9° both sides in contact, stop rule at the moved femoral cartilage 0.02 mm, soft tissue follows, tour target follows,
+tibia / knee in the box unmoved, valgus 3.99 mm and slider 6 mm, figure-of-4 4.00 mm + AM portal on the AL–TOP line 0.00 mm,
+left thumbstick, back to 90° exact, saved after reload, box off) pass. Older tests: see below.
+**Limits (simple model):** no screw-home rotation, no femoral roll-back other than the condyle shape, menisci do not move, the patella
+tendon length comes from the atlas (65 mm, measured pole to tubercle). Tune on the Quest.
+**On the Quest (user):** 1. Box page -> "Knee position…". 2. Try each position (or press the left thumbstick): the knee moves in
+about 1 s. 3. Extension: suprapatellar pouch and patellofemoral joint; valgus: medial compartment opens; figure-of-4: lateral compartment
+opens and the knee turns so the TOP hole is the AM portal. 4. Tell me what looks wrong (too much / too little opening: use the sliders).
+
 ## v21.0 (2 Dec 2026): box mode, SWING calibration (rod through the hole)
 **Asked:** new box calibration from the review idea: find each hole by putting the rod through it and swinging the handle.
 **Built** (`js/boxmath.js` linePivot / swingGrade / LineSampler / SWING, `js/boxmode.js` method, _swung, _gotPoint, toggleMethod;

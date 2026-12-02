@@ -161,7 +161,10 @@ export function defaults() {
         // v20.2: Quest anchor at AL (saved across MR sessions); rel = the holes in the anchor frame (m), relHas = rel is valid
         anchorId: '', relHas: false, rel: { al: [0, 0, 0], am: [0, 0, 0], top: [0, 0, 0], nFront: [0, 0, -1] } }, results: [],
       // step 2: knee portal points in the tibia frame (mm: medial, proximal, anterior from the joint centre)
-      portals: { al: [-24, 12, 32], am: [24, 12, 32] } },
+      portals: { al: [-24, 12, 32], am: [24, 12, 32] },
+      // step 3 (js/kneepose.js): knee position id (flex90 | ext | valgus | fig4), medial opening in valgus (mm), lateral
+      // opening in figure-of-4 (mm), flexion for the valgus position (degrees)
+      pose: { id: 'flex90', valgusMM: 4, varusMM: 4, valgusFlexDeg: 25 } },
   };
   d.hands.other = { has: false, calib: JSON.parse(JSON.stringify(d.calib)), probe: JSON.parse(JSON.stringify(d.probe)) };
   return d;

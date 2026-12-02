@@ -50,8 +50,8 @@ export class Triangulation {
 
   /** Drill target i (scan frame, metres), moved with the meniscus trace warp. */
   point(i) {
-    const q = DRILL[i], p = q.p.map(x => x / 1000), W = this.parts.menWarp;
-    return q.follows && W && W[q.follows] ? W[q.follows].apply(p) : p;
+    const q = DRILL[i], p = q.p.map(x => x / 1000);
+    return this.parts.followPoint(p, q.follows);   // meniscus warp, or (box knee positions) the femur
   }
 
   /** Scan point -> where it is in the scope picture (+ is the line to it clear of bone / menisci and soft tissue?). */
