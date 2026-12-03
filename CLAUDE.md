@@ -78,7 +78,7 @@ written for the NORMAL setup (scope RIGHT, probe LEFT, A/X); panel.js `words` = 
 Tests: tests/hands.test.mjs, probe.test.cjs.
 js/probe.js (model, settings.probe, pointsWorld), js/probemath.js (hook geometry, effective), tab "Probe" (11 tabs). Tests: tests/probe.test.mjs, tests/probe.test.cjs.
 
-## Box mode (SPEC.md "Box mode", one step per session): steps 1-2 BUILT (v19.0, v20.0)
+## Box mode (SPEC.md "Box mode", one step per session): steps 1-4 BUILT (v19.0, v20.0, v22.0, v23.0)
 js/boxmath.js (plain: boxFrame, fulcrum, HoleLock, Sampler) + js/boxmode.js (BoxMode: calibration, fulcrum on the smoothed mounts
 after js/track.js, depth, re-touch, overlay; main.js `box`, headset page 'box' via Manual tab "Box mode…"; settings.box { on, side,
 overlay, cal, results }). Sawbones mode untouched when settings.box.on is false. Tests: tests/box.test.mjs, tests/box.test.cjs. Step 2 BUILT v20.0: kneeT() (boxmath kneePlacement: tibia fixed, portal points on AL/AM; main.js boxKnee() sets reg.T = box pose while box mode is on, Sawbones registration stashed; settings.box.portals). v20.2: Quest anchor at AL for the saved box (settings.box.cal anchorId/relHas/rel, box.sessionStart/updateAnchor), lock in at 8 mm / out < 3 mm, main.js unBoxReg(). v21.0 SWING calibration (default; settings.box.method swing/touch): scope through the hole + 3 s handle swing, hole = boxmath linePivot of the raw rod lines (main.js ctx scopeLine), swingGrade, LineSampler; same for the hole check.
@@ -94,7 +94,16 @@ patPose (atlas patella = patPose × sliders), deform() soft tissue + ACL/PCL by 
 restPoint() (cavity/fat fields), followPoint() (tour, drill, probe spots), boneFields() = models/atlas/bone_sdf.bin
 (tools/parts/bonesdf.mjs: femur + tibia fields apart). scope.hardDist uses the split fields ONLY while posed (Sawbones
 mode unchanged). boxmath turnPlacement: figure-of-4 turns the whole knee about its AL portal (AM portal toward TOP).
-Tests: tests/pose.test.mjs, tests/pose.test.cjs. Next: step 4 (contact) per SPEC.
+Tests: tests/pose.test.mjs, tests/pose.test.cjs.
+Step 4 BUILT v23.0 (contact): box.afterKnee(dt) (main.js, after boxKnee + kneeToRoom; box.update() = fulcrum only): an instrument
+in a hole: boxmath stopDepth (prev drawn depth: slide back if a turn put it in, then advance to the hand depth, step = clearance,
+never past a surface) on clearance(pts) in the scan frame (main.js ctx kneeSDF = contact.hardDist, parts.menDist, contact.tissue);
+scope = lens point, 0.5 mm, menisci if scope.menisciStop; probe = 5 hook points (bend..tip, r 0.7 mm) + giveStop (meniscus hard until
+touched, then ENGAGED: that point may go giveMM in along the touch normal, released 0.3 mm back out). Mount slid back by the push.
+PushTracker (contact on at push 0.5 mm, off 0.5 mm back out; hit = push ≥ hitMM, once, re-arm < hitMM/2; hits per tissue),
+pushPulse, resistance buzz, box.redEdge() -> scope.redEdge -> monitor uniform `red` (rim), box.flash 'CARTILAGE HIT' -> scope.warn,
+box.monitorLines() -> scope.contactLines; page 'boxContact' (Box page "Contact (n)…"); settings.box.contact { on, hitMM 3, giveMM 3,
+buzz, red }; speed CPU 'box'. Tests: tests/boxstop.test.mjs, tests/boxcontact.test.cjs (~4 min). Next: step 5 (tasks + scoring).
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.

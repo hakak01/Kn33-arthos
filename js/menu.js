@@ -16,7 +16,8 @@
 //              Triangulation page (js/tri.js: probe tip in the scope picture, session metrics, 5-target drill).
 //  Smooth:     One Euro filter on/off and its two settings, for the SCOPE or the PROBE (probe phase 3); tracking guard
 //              (freeze + warning when a controller is lost, js/track.js) and its live state; debug lines.
-//  Manual:     the session-1 rod sliders (fallback), debug lines.
+//  Manual:     the session-1 rod sliders (fallback), debug lines; "Box mode…" page (calibration, holes, overlay), its
+//              "Knee position…" page and "Contact…" page (box step 4: tips stop on the virtual knee, pushes, cartilage hits).
 import { handWords } from './hands.js';
 import { Panel } from './panel.js';
 import { ROD_PARAMS, setRodParam } from './rod.js';
@@ -33,6 +34,7 @@ import { PROBE_MARKS } from './probemath.js';
 import { TOUCH_STEPS } from './contact.js';
 import { DRILL, REACH_STEPS } from './tri.js';
 import { POSE_IDS, POSE_SHORT } from './posemath.js';
+import { HIT_STEPS, GIVE_STEPS } from './boxmode.js';
 
 const W = 600, H = 1076, PX_PER_M = 1800;
 const LOOK = { off: 'off', see: 'see-thru', solid: 'solid' };
@@ -598,9 +600,38 @@ export function makeMenu(ctx) {
     { type: 'button', x: 20, y: 708, w: 560, h: 54, size: 24, label: () => (B().overlay ? 'Overlay: ON (walls = rough guess)' : 'Passthrough overlay: off'), active: () => B().overlay,
       onPress: () => { B().overlay = !B().overlay; S.changed(); } },
     { type: 'label', x: 24, y: 770, w: 552, h: 64, size: 18, lineHeight: 22, wrap: true, weight: 700, color: () => (bv().kneeWarn ? '#ffc04d' : '#e6a0f0'), label: () => bv().knee },
-    { type: 'button', x: 20, y: 840, w: 360, h: 48, size: 20, weight: 700, label: () => `Knee position… (${POSE_SHORT[B().pose.id]})`, onPress: () => setTab('boxPos') },
-    { type: 'button', x: 390, y: 840, w: 190, h: 48, size: 20, label: 'Back (Manual)', onPress: () => setTab('rod') },
+    { type: 'button', x: 20, y: 840, w: 250, h: 48, size: 20, weight: 700, label: () => `Knee position… (${POSE_SHORT[B().pose.id]})`, onPress: () => setTab('boxPos') },
+    { type: 'button', x: 280, y: 840, w: 190, h: 48, size: 20, weight: 700, label: () => `Contact (${bx.hitsTotal()})…`, onPress: () => setTab('boxContact') },
+    { type: 'button', x: 480, y: 840, w: 100, h: 48, size: 20, label: 'Back', onPress: () => setTab('rod') },
     ...debugLines(896, 1),
+  ];
+
+  // ---------- Box mode step 4: contact page (js/boxmode.js afterKnee). Tips stop on the virtual bone / cartilage ----------
+  const BC = () => S.settings.box.contact, bcv = () => bx.contactView();
+  const cycle = (key, steps) => () => { const i = steps.indexOf(BC()[key]); BC()[key] = steps[(i + 1) % steps.length]; S.changed(); };
+  const bcOnOff = (key, label, x, w) => ({ type: 'button', x, y: 470, w, h: 56, size: 19, label: () => `${label}: ${BC()[key] ? 'ON' : 'OFF'}`,
+    active: () => BC()[key], onPress: () => { BC()[key] = !BC()[key]; S.changed(); } });
+  const boxContactItems = [
+    { type: 'label', x: 24, y: 82, w: 552, h: 40, size: 30, weight: 700, label: 'Contact (box mode)' },
+    { type: 'label', x: 24, y: 126, w: 552, h: 84, size: 18, lineHeight: 24, wrap: true, color: '#e6eef2',
+      label: 'Nothing real is inside the box: the drawn scope and probe STOP on the virtual bone and cartilage (scope also on the menisci); ' +
+        'your hand can go on. Push = how far your hand is past the stop.' },
+    { type: 'label', x: 24, y: 214, w: 552, h: 30, size: 22, weight: 700, color: '#35e0ff', label: () => bcv().lines[0] },
+    { type: 'label', x: 24, y: 248, w: 552, h: 30, size: 22, weight: 700, color: '#ffa040', label: () => bcv().lines[1] },
+    { type: 'label', x: 30, y: 288, w: 540, h: 116, size: 20, lineHeight: 27, wrap: true, weight: 700, bg: '#0b1418',
+      color: () => (bx.hitsTotal() ? '#ff8a7a' : '#9fe0b0'), label: () => [bcv().hits, bcv().other, bcv().last].filter(Boolean).join('\n') },
+    { type: 'button', x: 20, y: 410, w: 275, h: 52, size: 22, weight: 700, label: () => `Contact stop: ${BC().on ? 'ON' : 'OFF'}`,
+      active: () => BC().on, onPress: () => { BC().on = !BC().on; S.changed(); } },
+    { type: 'button', x: 305, y: 410, w: 275, h: 52, size: 20, label: () => `Hit at ${BC().hitMM} mm push`, onPress: cycle('hitMM', HIT_STEPS) },
+    bcOnOff('buzz', 'Push buzz', 20, 165), bcOnOff('red', 'Red edge', 195, 165),
+    { type: 'button', x: 370, y: 470, w: 210, h: 56, size: 19, label: () => `Meniscus gives ${BC().giveMM} mm`, onPress: cycle('giveMM', GIVE_STEPS) },
+    { type: 'button', x: 20, y: 534, w: 275, h: 54, size: 21, label: 'Reset counts', onPress: () => bx.resetCounts() },
+    { type: 'button', x: 305, y: 534, w: 275, h: 54, size: 22, weight: 700, label: 'Back to the Box page', onPress: () => setTab('box') },
+    { type: 'label', x: 24, y: 596, w: 552, h: 170, size: 17, lineHeight: 22, wrap: true, color: '#b8c8d0',
+      label: 'Touch: a buzz and a thin red edge on the OR monitor. Pushing on: the edge and a light buzz grow. Cartilage HIT = ' +
+        'pushing on cartilage as far as "Hit at" (once per contact; strong buzz, "CARTILAGE HIT" on the monitor). Gentle probing is ' +
+        'not a hit. The probe can press a meniscus in by "Meniscus gives" (dent / lift). Soft tissue still bends away. Shafts are not stopped.' },
+    ...debugLines(780, 4).map((d, i) => ({ ...d, y: 772 + i * 30 })),
   ];
 
   // ---------- Box mode step 3: knee position page (js/kneepose.js). Left thumbstick press = next position ----------
@@ -650,7 +681,7 @@ export function makeMenu(ctx) {
     ...debugLines(730, 6),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], box: [...boxItems, ...common()], boxPos: [...boxPosItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], box: [...boxItems, ...common()], boxPos: [...boxPosItems, ...common()], boxContact: [...boxContactItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal, words: handWords(S.settings) });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

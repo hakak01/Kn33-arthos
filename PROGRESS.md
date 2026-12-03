@@ -1,9 +1,62 @@
 # Progress
 
-## Status (3 Dec 2026)
-- v22.0 (box mode step 3, knee positions) is on main (pull request #21, merged 3 Dec 2026 by the user). Earlier: #20 = v21.0, #19 = v20.0-v20.1.
-  GitHub Pages serves it a few minutes after the merge (check the version line in the app: v22.0).
-- Next: real Quest test of v21.0 + v22.0 (steps in the entries below), then box step 4 (contact) per SPEC. Wait for the Quest numbers first.
+## Status (3 Dec 2026, end of session)
+- v23.0 (box mode step 4, contact) BUILT on branch ccr-e47382a1-dn62io (not on main yet: it goes live on GitHub Pages after a merge).
+  v22.0 (step 3, knee positions) is on main (pull request #21). Earlier: #20 = v21.0, #19 = v20.0-v20.1.
+- Real Quest test still pending for v21.0, v22.0 and v23.0 (steps in the entries below).
+- Next: box step 5 (tasks and scoring: drills, 14-point round, metrics incl. cartilage hits) per SPEC, after the Quest numbers.
+## v23.0 (3 Dec 2026): box mode STEP 4, contact
+**Asked:** SPEC "Contact (step 4)": scope and probe tips cannot pass through bone or cartilage; on contact a short buzz, a red picture
+edge and a "cartilage hit" count; soft tissue still bends away.
+**The problem:** in the box nothing real is inside, so the real rods go straight through the virtual knee (in Sawbones mode the real
+Sawbones stops them). **The fix:** the DRAWN instrument stops; your hand may go on. Because the rod is held in its hole, it can only
+slide along the line hole -> tip: the drawn rod slides back along that line so its tip stays on the surface. PUSH = how far your hand
+is past the stop. With no force feedback in a box, the push stands for the force you would use.
+**Built** (`js/boxmath.js` STOP, clearance, nearestPart, stopDepth, giveStop, PushTracker, pushPulse; `js/boxmode.js` afterKnee, _stop,
+redEdge, contactLine, monitorLines, contactView; `js/main.js`, `js/menu.js`, `js/scope.js`, `js/settings.js`, `js/perf.js`)
+- **Stop**, every frame, for each instrument in a hole (after the knee is placed, so it also follows the knee positions):
+  - scope: the lens stays 0.5 mm off bone, cartilage, patella and the menisci (same gap as the scope stop rule, which now has nothing left to do);
+  - probe: the bend, 3 points of the hook leg and the round tip (0.7 mm) stop on bone / cartilage / patella. A meniscus is hard until the
+    probe touches it; then it GIVES up to "Meniscus gives" (default 3 mm) along the surface normal, counted from where it touched, so the
+    meniscus dent / lift (v17.0) still works and a thin free edge cannot be pushed through. Back out 0.3 mm = let go.
+  - Each frame starts from the last drawn depth: if a swing (or the knee moving) put the tip into something, it slides back along the rod;
+    then it goes on toward the hand's depth and stops at the first contact (steps never longer than the free space: it cannot jump through).
+  - Shafts are not stopped (a straight rod through a fixed hole can only be freed by turning it): the Probe tab contact check still counts
+    shaft-on-cartilage scuffs and scope-sheath scuffs.
+- **Feedback:** contact starts when the hand is 0.5 mm past the stop, ends when its tip is 0.5 mm back in front (no on/off buzzing from tremor).
+  Touch: buzz on the scope hand (bone firm 0.55, cartilage 0.35, meniscus 0.2); the probe gets its touch buzz from the contact check (v16.0).
+  Thin red rim on the OR monitor picture (30 %). Pushing more than 1 mm: a light buzz that grows (0.1 -> 0.5) and the red rim grows
+  (full at the hit limit). **Cartilage HIT** = pushing on cartilage as far as "Hit at" (default 3 mm), counted once per contact (again only
+  after the push went below half): strong buzz (1.0, 90 ms), "CARTILAGE HIT" on the monitor for 1.5 s, full red rim 0.5 s. Hard pushes on
+  bone / meniscus are counted too (shown, not as damage). Gentle probing of cartilage is not a hit.
+- **OR monitor** top right: "Scope push 4 mm" / "Probe push 2 mm" while pushing, "Cartilage hits n".
+- **Headset:** Box page -> **"Contact (n)…"** (new page): live lines (Scope: ON cartilage · push 1.2 mm / free 4.0 mm / not in a hole),
+  counts (cartilage hits scope / probe, hard pushes on bone / meniscus, deepest push, last hit), buttons Contact stop ON/OFF, Hit at 1–5 mm,
+  Push buzz ON/OFF, Red edge ON/OFF, Meniscus gives 0–5 mm, Reset counts, Back. The Box page bottom row is now Knee position… · Contact (n)… · Back.
+- settings.box.contact { on, hitMM 3, giveMM 3, buzz, red } (saved, Export/Import). Counts last until "Reset counts" (not saved; step 5 will save scores).
+  Debug line "Box: Scope … · Probe … · cartilage hits n"; speed line "+ box x ms" when it costs more than 0.05 ms.
+**Tested (container):** `node tests/boxstop.test.mjs` (made-up floor / wall / meniscus with known answers: straight and 45° stop exact,
+hand in and out 200 frames never inside, rod turned into a wall slides back, flat 2° approach stops before the surface, probe hook stops
+on the meniscus, give 3 mm = 3 mm past the touch, a 1 mm thin meniscus cannot be pushed through (hand 23 mm past), release, give 0 hard,
+bone under the hook; push tracker: start at 0.5 mm, tremor keeps the contact, one hit per contact, re-arm, end, per tissue) and
+`tests/boxcontact.test.cjs` (emulator, real atlas in the box: scope through AL onto cartilage with the hand 8 mm further -> lens 0.55 mm
+off, rod still through the hole 0.00 mm, push 8.1 mm, 1 cartilage hit, buzzes touch / hit / resistance, monitor lines + flash, red rim in
+the scope picture (boxcontact-red.png); hand back -> free; 1 mm push -> contact, no hit; 6° swing while pressed for 4 s -> never closer
+than 0.50 mm; knee moved to extension while pressed -> 0.51 mm; Red edge / Push buzz / Contact stop OFF; probe through AM stops on
+cartilage 0.03 mm + contact-check touch; probe on the medial meniscus: give 0 -> on its surface, give 3 -> 2.98 mm in, dent 2.9 mm;
+panel page; reload keeps settings; box off -> nothing) all pass. Older tests: box.test.cjs, mr.test.cjs, contact.test.cjs pass; Node
+box, pose, contact, dent, tour, tri, probe, check, track, hands, look, sdf, calibmath, regmath pass.
+pose.test.cjs: fixed a race in the test (it copied the knee pose before the knee was placed). One older check, "tour target on the femur
+follows it", fails about 1 run in 3 (4.33 mm instead of 0.00) WITH OR WITHOUT the v23.0 code: a v22.0 timing issue to look at later.
+**Limits:** no force feedback (only buzz and picture); the drawn handle sits behind the real one by the push (that is the signal); a
+very fast swing across a bony edge can make the tip jump back onto the edge (it never goes inside); shafts are not stopped.
+**On the Quest (user):**
+1. Box mode ON, box calibrated (or "Use saved"), Parts tab: Scope view ATLAS. Box page -> "Contact (0)…".
+2. Scope through AL, slowly forward onto the femoral condyle: you feel a buzz, the monitor gets a thin red rim, the picture stops moving
+   forward. Push on 3 mm: strong buzz, "CARTILAGE HIT", count 1.
+3. Probe through AM: touch cartilage gently (buzz, no hit), then press on a meniscus: it dents up to 3 mm, then stops.
+4. Tell me: is 3 mm a fair "Hit at"? Is the resistance buzz helpful or annoying (Push buzz OFF)? Does anything pass through the knee?
+
 ## v22.0 (2 Dec 2026): box mode STEP 3, knee positions
 **Asked:** SPEC "Positions (step 3)": 90° flexion, full extension, 20–30° flexion + valgus (medial opens), figure-of-4 (90° + varus,
 lateral opens, whole knee turned about AL so AM is under TOP); free controller button; ~1 s animation; tibia fixed, femur + patella move.

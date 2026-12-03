@@ -1,20 +1,30 @@
 // Box mode (portal box trainer), step 1: box calibration, fulcrum lock, checks, passthrough overlay.
 // v21.0: swing calibration (default): rod through the hole, handle swung 3 s -> hole = point closest to all rod lines.
 // Step 2: kneeT() = where the atlas knee sits in the box (tibia fixed, portal points on the AL / AM holes).
+// Step 4 (v23.0): afterKnee() = contact. Nothing real is inside the box, so the drawn scope / probe in a hole slide back along
+// their rods to stop on the virtual bone + cartilage (scope also on the menisci; the probe may press a meniscus in by "Meniscus
+// gives"); push = how far the hand is past the stop -> buzz, red picture edge, cartilage hits (maths: js/boxmath.js STOP...).
 // Sawbones mode is untouched: nothing here runs unless settings.box.on is true (only the overlay hides itself).
 // The instruments are the SAME rods as in Sawbones mode (js/rod.js scope, js/probe.js probe), already smoothed by the One Euro
 // filter in js/track.js. This module only bends the mount pose afterwards so the rod passes through the hole it is in.
 import * as THREE from 'three';
 import * as S from './settings.js';
 import { kneePlacement, turnPlacement, boxFrame, distText, HoleLock, Sampler, LineSampler, linePivot, swingGrade, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M,
-  toAnchor, fromAnchor, dirToAnchor, dirFromAnchor } from './boxmath.js';
+  toAnchor, fromAnchor, dirToAnchor, dirFromAnchor, STOP, clearance, nearestPart, stopDepth, giveStop, PushTracker, pushPulse } from './boxmath.js';
+import { gradient } from './sdf.js';
 
 const RETOUCH_LIMIT_MM = 2;    // target: re-touch of a hole within 2 mm of its saved point
 const STEPS = ['al', 'am', 'top'];
 const COL = { scope: 0x35e0ff, probe: 0xffa040 };
+const NAME = { scope: 'Scope', probe: 'Probe' };
+const FLASH_S = 1.5;           // step 4: "CARTILAGE HIT" stays this long on the OR monitor
+const HOOK_K = [0, 0.25, 0.5, 0.75, 1];   // probe points checked by the stop: bend (0) … round tip (1)
+export const HIT_STEPS = [1, 2, 3, 4, 5];       // "Hit at" button (mm)
+export const GIVE_STEPS = [0, 1, 2, 3, 4, 5];   // "Meniscus gives" button (mm)
 
 export class BoxMode {
-  /** ctx: { scene, rod, probe, rodMount, probeMount, scopeTip(), scopeLine() -> { a, d, L } (raw grip), headPos(), frozen(role), pulse(role,k,ms), changed() } */
+  /** ctx: { scene, rod, probe, rodMount, probeMount, scopeTip(), scopeLine() -> { a, d, L } (raw grip), headPos(), frozen(role), pulse(role,k,ms), changed(),
+   *  kneeSDF() -> { toScan (Matrix4 room -> scan), hard(x,y,z), men(x,y,z), tissue(p) } | null (step 4: the knee's surfaces) } */
   constructor(ctx) {
     this.c = ctx;
     this.frame = null;                   // active box frame (after calibration or "Use saved calibration")
@@ -40,6 +50,11 @@ export class BoxMode {
     this.session = null; this.anchor = null; this.wantAnchor = false; this.needRel = false;
     this.anchorFrame = false;            // true = this.frame comes from the anchor
     this.anchorState = '';               // '' | 'looking' | 'found' | 'missing' | 'new'
+    // step 4: contact. push trackers (contact, hits), drawn depth last frame, monitor flash
+    this.push = { scope: new PushTracker(), probe: new PushTracker() };
+    this.stopD = { scope: null, probe: null };
+    this.menEng = null;                  // probe pressing a meniscus in (meniscus give, boxmath giveStop) or null
+    this.flash = ''; this.flashT = 0; this.lastHit = '';
   }
 
   get on() { return !!S.settings.box.on; }
@@ -228,9 +243,9 @@ export class BoxMode {
   }
 
   _fulcrum(name, mount, role, other) {
-    const cur = this.cur[name], lock = this.lock[name];
-    cur.id = null; cur.f = null; cur.L = 0;
-    if (!mount.visible || this.c.frozen(role)) { lock.reset(); return; }
+    const cur = this.cur[name], lock = this.lock[name], was = cur.id;
+    cur.id = null; cur.f = null; cur.L = 0; cur.stop = null;
+    if (!mount.visible || this.c.frozen(role)) { lock.reset(); this.stopD[name] = null; return; }
     const g = this._geo(name);
     mount.updateMatrixWorld(true);
     const Hw = g.H.clone().applyMatrix4(mount.matrixWorld);
@@ -245,6 +260,7 @@ export class BoxMode {
     mount.position.copy(Hw).sub(this._w.copy(g.H).applyQuaternion(mount.quaternion));
     mount.updateMatrixWorld(true);
     cur.id = r.id; cur.f = r.f;
+    if (r.id !== was) this.stopD[name] = null;   // new hole: the depth stop starts again at the hole
   }
 
   /** Call every frame in MR, AFTER the mounts were updated (smoothed) by js/track.js. */
@@ -275,7 +291,111 @@ export class BoxMode {
     }
     this._fulcrum('scope', this.c.rodMount, 'right', 'probe');
     this._fulcrum('probe', this.c.probeMount, 'left', 'scope');
+  }
+
+  // ---------- step 4: contact (the drawn tips stop on the virtual bone / cartilage) ----------
+  /** Call every frame in MR AFTER the knee is placed (main.js: boxKnee, kneeToRoom). An instrument in a hole slides back along
+   *  its rod so its drawn tip stays on the surface; buzz, red edge and hits from the push. Then the passthrough overlay. */
+  afterKnee(dt) {
+    if (!this.on) return;
+    if ((this.flashT -= dt) <= 0) { this.flashT = 0; this.flash = ''; }
+    const s = S.settings.box.contact, hitM = s.hitMM / 1000;
+    const k = s.on && this.frame && this.c.kneeSDF ? this.c.kneeSDF() : null;
+    for (const [name, mount, role] of [['scope', this.c.rodMount, 'right'], ['probe', this.c.probeMount, 'left']]) {
+      const cur = this.cur[name], tr = this.push[name];
+      const st = k && cur.id ? this._stop(name, mount, cur, k, s) : null;
+      if (!st) { this.stopD[name] = null; if (name === 'probe') this.menEng = null; }
+      cur.stop = st;
+      for (const e of tr.update(st, hitM)) this._event(e, name, role);
+      const b = s.buzz ? tr.buzz(hitM) : 0;
+      if (b > 0) this.c.pulse(role, b, 40);   // resistance: a light, growing buzz while the hand pushes past the stop
+    }
     this._overlay();
+  }
+
+  /** One instrument in its hole: drawn depth = the hand's depth, or less where its tip meets the knee. Moves the mount. */
+  _stop(name, mount, cur, k, s) {
+    const M = k.toScan, V = this._v, h = cur.f;
+    const holePt = this.frame.holes[cur.id].p;
+    const hole = V.fromArray(holePt).applyMatrix4(M).toArray(), d = this._w.fromArray(h.d).transformDirection(M).toArray();
+    let pts, r, eng = null;
+    if (name === 'scope') {
+      pts = [{ o: [0, 0, 0], r: STOP.scopeGapM, men: !!S.settings.scope.menisciStop }];
+      r = stopDepth(clearance(pts, hole, d, k.hard, k.men), this.stopD[name], h.depth);
+    } else {   // probe: the bend is on the rod line; the hook leg and its round tip stick out sideways. A meniscus gives a little.
+      const w = this.c.probe.pointsWorld(), t = w.tip.applyMatrix4(M), c = w.corner.applyMatrix4(M), o = t.sub(c).toArray();
+      pts = HOOK_K.map(q => ({ o: o.map(x => x * q), r: STOP.probeR, men: true }));
+      ({ r, eng } = giveStop(pts, hole, d, k.hard, k.men, this.stopD[name], h.depth, s.giveMM / 1000, this.menEng, p => gradient(k.men, p, 0.0005)));
+      this.menEng = eng;
+    }
+    this.stopD[name] = r.D;
+    const back = h.depth - r.D;   // the hand is this much further in than the drawn tip: slide the drawn instrument back
+    if (back > 1e-7) { mount.position.addScaledVector(V.fromArray(h.d), -back); mount.updateMatrixWorld(true); }
+    r.tissue = '';
+    if (r.stopped || r.clear < 0.001) {   // what it touches (only near a surface: the cartilage test costs a BVH query)
+      const n = nearestPart(pts, hole, d, k.hard, k.men, r.D, eng);
+      r.tissue = n.field === 'men' ? 'meniscus' : k.tissue(n.p);
+    }
+    return r;
+  }
+
+  /** Buzz + monitor flash for a contact event of one instrument. */
+  _event(e, name, role) {
+    const p = pushPulse(e);
+    if (e.kind === 'start' && name === 'probe') return;   // the probe's touch buzz comes from js/contact.js already
+    if (p) this.c.pulse(role, ...p);
+    if (e.kind === 'hit') {
+      this.lastHit = `${NAME[name]} pushed ${S.settings.box.contact.hitMM} mm into ${e.tissue}`;
+      if (e.tissue === 'cartilage') { this.flash = 'CARTILAGE HIT'; this.flashT = FLASH_S; }
+      this.c.changed();
+    }
+  }
+
+  /** Cartilage hits so far (scope + probe). */
+  hitsTotal() { return this.push.scope.hits.cartilage + this.push.probe.hits.cartilage; }
+  /** "Reset counts" (a contact going on now stays as it is). */
+  resetCounts() {
+    for (const n of ['scope', 'probe']) { this.push[n].hits = { cartilage: 0, bone: 0, meniscus: 0 }; this.push[n].maxPushM = 0; }
+    this.lastHit = ''; this.flash = ''; this.flashT = 0;
+  }
+
+  /** Red edge of the scope picture, 0..1 (0 = none): grows with the push; full while a cartilage hit flashes. */
+  redEdge() {
+    const s = S.settings.box.contact;
+    if (!this.on || !s.on || !s.red) return 0;
+    if (this.flashT > FLASH_S - 0.5) return 1;
+    const hitM = s.hitMM / 1000;
+    return Math.max(this.push.scope.red(hitM), this.push.probe.red(hitM));
+  }
+
+  /** One instrument's contact line, e.g. "Scope: ON cartilage · push 1.2 mm" / "Probe: free 4.0 mm" / "Scope: not in a hole". */
+  contactLine(name) {
+    const c = this.cur[name], st = c.stop, tr = this.push[name], N = NAME[name];
+    if (!this.on || !this.frame) return `${N}: ${this.on ? 'box not calibrated' : 'box mode off'}`;
+    if (!c.id) return `${N}: not in a hole`;
+    if (!st) return `${N}: in ${HOLE_NAMES[c.id]} · ${S.settings.box.contact.on ? 'no knee surfaces (ATLAS view?)' : 'contact stop OFF'}`;
+    if (tr.on || st.stopped) return `${N}: ON ${st.tissue || tr.tissue || 'surface'} · push ${(st.push * 1000).toFixed(1)} mm`;
+    return `${N}: free ${st.clear >= 0.01 ? 'more than 10' : (Math.max(0, st.clear) * 1000).toFixed(1)} mm`;
+  }
+
+  /** Lines for the OR monitor (top right): pushing now + cartilage hits. */
+  monitorLines() {
+    const s = S.settings.box.contact;
+    if (!this.on || !s.on || !this.frame) return [];
+    const now = ['scope', 'probe'].filter(n => this.push[n].on && this.push[n].push >= 0.001)
+      .map(n => `${NAME[n]} push ${(this.push[n].push * 1000).toFixed(0)} mm`);
+    return [...now, `Cartilage hits ${this.hitsTotal()}`];
+  }
+
+  /** Panel text for the Box "Contact…" page. */
+  contactView() {
+    const P = this.push, h = n => P[n].hits, deep = Math.max(P.scope.maxPushM, P.probe.maxPushM) * 1000;
+    return {
+      lines: [this.contactLine('scope'), this.contactLine('probe')],
+      hits: `Cartilage hits: ${this.hitsTotal()} (scope ${h('scope').cartilage} · probe ${h('probe').cartilage})`,
+      other: `Hard pushes on bone ${h('scope').bone + h('probe').bone} · on meniscus ${h('scope').meniscus + h('probe').meniscus} · deepest push ${deep.toFixed(1)} mm`,
+      last: this.lastHit ? `Last: ${this.lastHit}` : '',
+    };
   }
 
   // ---------- passthrough overlay: rings on the holes, virtual rod lines, outline of the walls ----------

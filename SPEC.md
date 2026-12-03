@@ -405,6 +405,13 @@ Positions (step 3) — switched by a free controller button, animated over ~1 s
 
 Contact (step 4)
 - Scope and probe tips cannot pass through bone or cartilage. On contact: short controller vibration, red image edge, count a "cartilage hit". Soft tissue still bends away as in Sawbones mode.
+- v23.0 built: the drawn instrument in a hole slides back along its rod so its tip stays on the surface (scope lens 0.5 mm off bone,
+  cartilage and menisci; probe hook + round tip on bone / cartilage; the probe may press a meniscus in "Meniscus gives" mm, default 3,
+  counted from where it touched, so dents / lifts still work and a thin edge cannot be passed). Push = how far the hand is past the stop
+  (no force feedback in a box, so it stands for the force). Touch: buzz (scope here, probe from the contact check), thin red edge.
+  Pushing on: red edge + light buzz grow. Cartilage HIT = push ≥ "Hit at" (default 3 mm) on cartilage, once per contact: strong buzz,
+  "CARTILAGE HIT" on the monitor, counted (gentle probing is not a hit). Shafts are not stopped (the contact check counts shaft scuffs).
+  Box page -> "Contact (n)…". settings.box.contact { on, hitMM, giveMM, buzz, red }.
 
 Tasks and scoring (step 5)
 - Drills: image centering, periscoping, triangulation (touch targets with the probe tip as seen in the scope).
