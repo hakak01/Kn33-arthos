@@ -45,6 +45,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   };
   await enter();
   await page.waitForFunction(() => __app.kneePose.model || __app.kneePose.err, null, { timeout: 30000 });
+  await page.waitForFunction(() => __app.box.kneeT() && __app.reg.T, null, { timeout: 20000 });   // the knee placed in the box (the model can be ready first)
   const M0 = await page.evaluate(() => { const m = __app.kneePose.model; return { err: __app.kneePose.err, rest: m && m.restFlex, rm: m && m.centre.m.r * 1000, rl: m && m.centre.l.r * 1000, pat: !!(m && m.pat), text: __app.kneePose.text() }; });
   ok(!M0.err && M0.rest > 75 && M0.rest < 100, `model on the atlas: scan flexion ${M0.rest && M0.rest.toFixed(1)}°, condyle circles ${M0.rm && M0.rm.toFixed(1)} / ${M0.rl && M0.rl.toFixed(1)} mm, patella tendon ${M0.pat ? 'found' : 'MISSING'}`);
   ok(await page.evaluate(() => !__app.parts.posed && __app.settings.box.pose.id === 'flex90'), '90° position = the scan (nothing moved): ' + M0.text);

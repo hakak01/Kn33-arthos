@@ -45,7 +45,7 @@ import { tibiaFrame } from './boxmath.js';
 import { KneePose } from './kneepose.js';
 import { effective } from './probemath.js';
 
-const APP_VERSION = 'v22.0 · Box mode: knee positions (90°, extension, valgus, figure-of-4)';
+const APP_VERSION = 'v23.0 · Box mode: contact (tips stop on the virtual knee, pushes, cartilage hits)';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -328,6 +328,8 @@ const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
   // atlas tibia frame (joint centre, medial, proximal, anterior) from the atlas manifest, once loaded
   tibia: () => { const m = parts.atlas && parts.atlas.menisci; return m && m.medial_meniscus && m.lateral_meniscus ? tibiaFrame(m.medial_meniscus.frame, m.lateral_meniscus.frame) : null; },
   poseTurn: () => kneePose.turn,   // figure-of-4: the whole knee turns in the box
+  // step 4 (contact): the knee's surfaces in its scan frame (bone + cartilage + patella; menisci; which tissue), or null
+  kneeSDF: () => (contact.notReady() ? null : { toScan: pcheck.toScan(), hard: contact.hardDist, men: (x, y, z) => parts.menDist(x, y, z), tissue: p => contact.tissue(p) }),
   frozen: role => (role === 'right' ? rodTrack : probeTrack).frozen,
   pulse: (role, k, ms) => xr.pulse(role, k, ms), changed: () => { panelDirty = true; } });
 
@@ -408,8 +410,10 @@ function updateScopeInfo() {
   scope.warn = [...pw, ...(!(c.use && c.hasTip) ? ['Rod not', 'calibrated'] : !reg.T ? ['Knee not', 'registered'] : check.warning())];
   scope.boneMM = reg.T && reg.tipNow ? reg.tipNow.mm : null;
   scope.tourLines = tour.state === 'run' ? tour.monitorLines() : [...tri.monitorLines(), ...tour.monitorLines()];   // bottom left
-  scope.contactLines = [...contact.monitorLines(), ...(dent.text() ? [dent.text().replace(/^(\w+) meniscus/, (m, a) => a.slice(0, 3) + '. meniscus')] : [])];
+  scope.contactLines = [...contact.monitorLines(), ...(dent.text() ? [dent.text().replace(/^(\w+) meniscus/, (m, a) => a.slice(0, 3) + '. meniscus')] : []),
+    ...box.monitorLines()];   // box mode step 4: pushing + cartilage hits
   if (contact.flash) scope.warn.unshift(contact.flash);
+  if (box.flash) scope.warn.unshift(box.flash);
   scope.drawInfo();
 }
 
@@ -720,7 +724,9 @@ function refreshDebug() {
   const cs = S.settings.contact, cl = contact.live;
   debug.set('contact', !cs.on ? 'Contact OFF' : `Contact: tip ${cl ? cl.tip.gapMM.toFixed(1) : '—'} · shaft ${cl ? cl.shaft.gapMM.toFixed(1) : '—'} mm · scuffs ${contact.total()}` + (dent.text() ? ` · ${dent.text()}` : ''));
   const tl = tri.live;
-  debug.set('tri', `Triangulation: ${!tl ? '—' : tl.why || (tl.inView ? `tip in view ${tl.mm.toFixed(0)} mm` : 'tip not in view')} · drill ${tri.drill.state} · ${S.settings.tri.results.length} saved`);
+  const bs = S.settings.box;
+  debug.set('box', !bs.on ? 'Box mode off' : !bs.contact.on ? 'Box contact stop OFF' : `Box: ${box.contactLine('scope')} · ${box.contactLine('probe')} · cartilage hits ${box.hitsTotal()}`);
+  debug.set('tri', `Triangulation:${!tl ? '—' : tl.why || (tl.inView ? `tip in view ${tl.mm.toFixed(0)} mm` : 'tip not in view')} · drill ${tri.drill.state} · ${S.settings.tri.results.length} saved`);
   debug.set('ver', `${APP_VERSION} · ${inMR ? 'MR' : '3D viewer'}`);
   debug.show();
   if (panel.mesh.visible) panelDirty = true;
@@ -789,6 +795,10 @@ async function start() {
       kneePose.update(time / 1000);   // box mode: knee position (femur + patella), animated ~1 s
       boxKnee();                      // box mode: the atlas knee sits in the box (replaces the registration while box mode is on)
       if (reg.T) { kneeToRoom(knee, reg.T); kneeFloat = false; } // locked to the real knee
+      const tb = performance.now();
+      box.afterKnee(dt);              // box mode step 4: drawn scope / probe stop on the virtual bone + cartilage; then the overlay
+      speed.addCPU('box', performance.now() - tb);
+      scope.redEdge = box.redEdge();  // red edge of the scope picture while pushing (box mode)
       if (knee.group.visible !== (!S.settings.box.on && S.settings.kneeLook !== 'off' && (!!reg.T || kneeFloat))) applyKnee();
       check.update(time / 1000);      // accuracy check: dot touches, pivot swing (step 8)
       pcheck.update(time / 1000, menu.tab() === 'probeCheck');   // probe landmark check: spot ball, touches
@@ -812,7 +822,7 @@ async function start() {
       speed.addCPU('contact', performance.now() - t2);
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register / Menisci tab
       // (other tabs: 4 times a second with the debug lines; the panel skips the redraw when nothing changed)
-      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri', 'box', 'boxPos'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri', 'box', 'boxPos', 'boxContact'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }

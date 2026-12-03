@@ -164,7 +164,11 @@ export function defaults() {
       portals: { al: [-24, 12, 32], am: [24, 12, 32] },
       // step 3 (js/kneepose.js): knee position id (flex90 | ext | valgus | fig4), medial opening in valgus (mm), lateral
       // opening in figure-of-4 (mm), flexion for the valgus position (degrees)
-      pose: { id: 'flex90', valgusMM: 4, varusMM: 4, valgusFlexDeg: 25 } },
+      pose: { id: 'flex90', valgusMM: 4, varusMM: 4, valgusFlexDeg: 25 },
+      // step 4 (contact, js/boxmode.js): on = the drawn scope / probe stop on the virtual bone + cartilage (and the scope on the
+      // menisci); hitMM = pushing this far past the stop on cartilage = a "cartilage hit"; giveMM = how far the probe may
+      // press a meniscus in (dent / lift); buzz = resistance buzz while pushing; red = red picture edge on contact
+      contact: { on: true, hitMM: 3, giveMM: 3, buzz: true, red: true } },
   };
   d.hands.other = { has: false, calib: JSON.parse(JSON.stringify(d.calib)), probe: JSON.parse(JSON.stringify(d.probe)) };
   return d;

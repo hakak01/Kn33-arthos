@@ -248,3 +248,141 @@ export function turnPlacement(place, frame, b) {
     topErrMM: segDist(frame.holes.top.p, p, add(p, mul(sub(am, p), 10))) * 1000 };
 }
 
+// ---------- Step 4: contact. Nothing real is inside the box, so the DRAWN instruments stop on the virtual knee ----------
+// An instrument in a hole can only slide along the line hole -> tip (the hole is its fulcrum). Its drawn tip stops where
+// that line meets bone or cartilage (scope: also the menisci; probe: a meniscus may be pressed in a little, so dents and
+// lifts still work). The hand can go further: PUSH = how far the hand's tip is past the stop. With no force feedback in a
+// box, the push stands for the force: the red picture edge and the "cartilage hit" grow from it.
+export const STOP = {
+  scopeGapM: 0.0005,  // scope lens stays 0.5 mm off the surface (the same gap as the scope stop rule, js/scope.js)
+  probeR: 0.0007,     // probe hook leg + round tip radius (as js/contactmath.js)
+  onM: 0.0005,        // a contact starts when the hand is 0.5 mm past the stop...
+  offM: 0.0005,       // ...and ends when the hand's tip is 0.5 mm back in front of the surface (no on/off buzz from tremor)
+  epsM: 0.00005,      // clearance below 0.05 mm = touching
+  maxIter: 80,        // steps per frame (along a surface at a very flat angle it converges slowly: then it counts as stopped)
+  buzzFromM: 0.001,   // resistance buzz while the hand is more than 1 mm past the stop
+};
+
+// Meniscus give (probe only): the meniscus is hard until the probe stops on it; then it is ENGAGED: the touching probe point
+// may go `give` metres further in along the surface normal at the touch (n, out of the meniscus), measured from where it
+// touched (E), whatever the meniscus thickness (a thin free edge cannot be passed through). Released when that point is back
+// 0.3 mm out of the touch plane or 15 mm away (as js/dentmath.js, which draws the dent / lift).
+export const MEN = { releaseM: 0.0003, farM: 0.015 };
+
+const at = (hole, d, q, D) => [hole[0] + d[0] * D + q.o[0], hole[1] + d[1] * D + q.o[1], hole[2] + d[2] * D + q.o[2]];
+
+/** Clearance terms of point i at depth D: { h (bone etc.), m (meniscus; Infinity when it does not count) }. */
+function terms(pts, i, hole, d, hard, men, eng, D) {
+  const q = pts[i], p = at(hole, d, q, D), h = hard(p[0], p[1], p[2]) - q.r;
+  if (!q.men || (eng && i !== eng.k)) return { p, h, m: Infinity };     // engaged: the other hook points sink with the dent
+  if (eng) return { p, h, m: eng.give + dot(sub(p, eng.E), eng.n) };     // engaged point: at most `give` in from the touch
+  return { p, h, m: men(p[0], p[1], p[2]) - q.r };
+}
+
+/**
+ * Clearance (m) of an instrument moved to depth D along the rod line. hole, d (unit) = the line, scan frame.
+ * pts = [{ o: offset from the line point (scan frame), r: radius (m), men: the menisci stop it too }].
+ * hard, men = signed distance functions (bone + cartilage + patella; menisci). eng = meniscus give state or null.
+ */
+export function clearance(pts, hole, d, hard, men, eng = null) {
+  return D => {
+    let c = Infinity;
+    for (let i = 0; i < pts.length; i++) { const t = terms(pts, i, hole, d, hard, men, eng, D); c = Math.min(c, t.h, t.m); }
+    return c;
+  };
+}
+
+/** The instrument point nearest a surface at depth D: { i, p (scan frame), field 'hard' | 'men', c (clearance m) }. */
+export function nearestPart(pts, hole, d, hard, men, D, eng = null) {
+  let best = { i: 0, p: null, field: 'hard', c: Infinity };
+  for (let i = 0; i < pts.length; i++) {
+    const t = terms(pts, i, hole, d, hard, men, eng, D);
+    if (t.h < best.c) best = { i, p: t.p, field: 'hard', c: t.h };
+    if (t.m < best.c) best = { i, p: t.p, field: 'men', c: t.m };
+  }
+  return best;
+}
+
+/**
+ * Depth stop with the meniscus give (probe). Like stopDepth, plus: engage when stopped on a meniscus (give > 0), release
+ * when backed out. normal(p) = unit normal of the meniscus at p (out of it). Returns { r (stopDepth result), eng }.
+ */
+export function giveStop(pts, hole, d, hard, men, prevD, want, give, eng, normal) {
+  let r = stopDepth(clearance(pts, hole, d, hard, men, eng), prevD, want);
+  if (eng) {
+    const v = sub(at(hole, d, pts[eng.k], r.D), eng.E);
+    if (give <= 0 || dot(v, eng.n) > MEN.releaseM || len(v) > MEN.farM) { eng = null; r = stopDepth(clearance(pts, hole, d, hard, men), r.D, want); }
+  }
+  if (!eng && give > 0 && r.stopped) {
+    const nb = nearestPart(pts, hole, d, hard, men, r.D);
+    if (nb.field === 'men' && nb.c < 4 * STOP.epsM) {
+      eng = { k: nb.i, E: nb.p, n: normal(nb.p), give };
+      r = stopDepth(clearance(pts, hole, d, hard, men, eng), r.D, want);
+    }
+  }
+  if (eng) eng.give = give;
+  return { r, eng };
+}
+
+/**
+ * Depth stop along the rod line. clear(D) = clearance at depth D (≥ 0 = free; changes at most 1 m per m of D).
+ * prevD = the drawn depth last frame (null when the instrument has just entered the hole: start at the hole);
+ * want = the hand's depth. 1. A turn of the rod (or the knee moving) put it into something: slide back along the shaft.
+ * 2. Go on toward the hand's depth; stop at the first contact. Returns { D, push, stopped, clear } (metres).
+ */
+export function stopDepth(clear, prevD, want) {
+  want = Math.max(0, want);
+  let D = prevD === null || prevD === undefined ? 0 : Math.min(prevD, want), c = clear(D), i = 0;
+  while (c < 0 && D > 0 && i++ < STOP.maxIter) { D = Math.max(0, D - Math.max(-c, STOP.epsM)); c = clear(D); }
+  let stopped = false;
+  i = 0;
+  while (D < want) {
+    if (c < STOP.epsM || i++ >= STOP.maxIter) { stopped = true; break; }
+    D = Math.min(want, D + c);       // never further than the clearance: no point can pass a surface
+    c = clear(D);
+  }
+  return { D, push: stopped ? want - D : 0, stopped, clear: c };
+}
+
+/**
+ * Contact and pushes of ONE instrument. update(s, hitM): s = stopDepth() result + { tissue }, or null (not in a hole).
+ * A contact starts when the hand is STOP.onM past the stop and ends when its tip is STOP.offM back in front of the surface.
+ * A HIT = the push reaches hitM during a contact (once; again only after the push went below hitM / 2), counted per tissue.
+ * Returns the new events: [{ kind: 'start' | 'hit' | 'end', tissue }].
+ */
+export class PushTracker {
+  constructor() { this.reset(); }
+  reset() { this.hits = { cartilage: 0, bone: 0, meniscus: 0 }; this.maxPushM = 0; this.on = false; this.tissue = ''; this.armed = true; this.push = 0; }
+  update(s, hitM) {
+    const ev = [];
+    const end = () => { if (this.on) ev.push({ kind: 'end', tissue: this.tissue }); this.on = false; this.armed = true; this.push = 0; return ev; };
+    if (!s) return end();
+    this.push = s.push;
+    if (!this.on && s.push >= STOP.onM) { this.on = true; this.armed = true; this.tissue = s.tissue || ''; ev.push({ kind: 'start', tissue: this.tissue }); }
+    else if (this.on && !s.stopped && s.clear > STOP.offM) return end();
+    if (!this.on) return ev;
+    if (s.stopped && s.tissue) this.tissue = s.tissue;        // slid onto another tissue
+    this.maxPushM = Math.max(this.maxPushM, s.push);
+    if (this.armed && s.push >= hitM) {
+      this.armed = false;
+      if (this.tissue in this.hits) this.hits[this.tissue]++;
+      ev.push({ kind: 'hit', tissue: this.tissue });
+    } else if (!this.armed && s.push < hitM / 2) this.armed = true;
+    return ev;
+  }
+  /** Red picture edge, 0..1: 0 = no contact; 0.3 touching; 1 at the hit limit. */
+  red(hitM) { return this.on ? 0.3 + 0.7 * Math.min(1, this.push / Math.max(hitM, 1e-4)) : 0; }
+  /** Resistance buzz strength while pushing (0 = none): 0.1 at buzzFromM … 0.5 at the hit limit. */
+  buzz(hitM) {
+    if (!this.on || this.push <= STOP.buzzFromM) return 0;
+    return 0.1 + 0.4 * Math.min(1, (this.push - STOP.buzzFromM) / Math.max(hitM - STOP.buzzFromM, 1e-4));
+  }
+}
+
+/** Haptic pulse for a box contact event: [intensity 0..1, ms], or null. Cartilage hits strongest (tissue damage). */
+export function pushPulse(e) {
+  if (e.kind === 'hit') return { cartilage: [1, 90], bone: [0.8, 60], meniscus: [0.6, 50] }[e.tissue] || [0.8, 60];
+  if (e.kind === 'start') return { bone: [0.55, 30], cartilage: [0.35, 25], meniscus: [0.2, 15] }[e.tissue] || [0.4, 25];
+  return null;
+}
+

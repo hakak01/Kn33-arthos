@@ -79,6 +79,7 @@ export class Scope {
     this.frameN = 0;          // frame counter (picture every 2nd frame at the lowest speed step)
     this.tissue = null;       // lens in soft tissue: { mm, fat, amount } (js/soft.js tissueAt), or null
     this.onTouch = null;      // called when the lens starts touching (e.g. a short buzz)
+    this.redEdge = 0;         // box mode step 4: red rim on the picture while an instrument pushes on the knee (0..1, set by main.js)
     this.warn = [];           // short warning lines for the monitor corner, e.g. ['Knee not', 'registered']
     this.boneMM = null;       // live tip-to-bone distance for the monitor (null = unknown)
     this.postMoved = false;   // light post turned since the last save
@@ -319,6 +320,7 @@ export class Scope {
     if (ti) tu.set((ti.fat ? 0.72 : 0.5) * k, (ti.fat ? 0.46 : 0.07) * k, (ti.fat ? 0.08 : 0.05) * k, ti.amount); else tu.set(0, 0, 0, 0);
     const u = this.screen.material.uniforms, o = settings.optics;
     u.live.value = this.rodLost || !s.on ? 0.2 : this.outside ? 0.35 : 1;
+    u.red.value = this.redEdge;
     if (!s.on) return;
     // light: with auto-exposure the gain sets it (Light % = target brightness), else Light % does
     if (!o.autoExp) this.logGain = 0;
@@ -402,11 +404,12 @@ export class Scope {
         thetaMax: { value: 0.8 }, tanHalf: { value: 1 }, notch: { value: 0 }, live: { value: 1 },
         kDist: { value: 0 }, fringe: { value: 0 }, noise: { value: 0 }, time: { value: 0 },   // Phase 4 lens + camera
         tissue: { value: new THREE.Vector4(0, 0, 0, 0) },   // red-out: colour + amount (lens in soft tissue)
+        red: { value: 0 },                                   // box mode step 4: red picture edge (contact / push), 0..1
         wb: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1 }, contrast: { value: 1 }, vig: { value: 0.4 },   // Phase 5 camera colour
       },
       vertexShader: `varying vec2 vUv;
         void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform sampler2D map, info; uniform float aspect, thetaMax, tanHalf, notch, live, kDist, fringe, noise, time, sat, contrast, vig;
+      fragmentShader: `uniform sampler2D map, info; uniform float aspect, thetaMax, tanHalf, notch, live, kDist, fringe, noise, time, sat, contrast, vig, red;
         uniform vec4 tissue;
         uniform vec3 wb;
         varying vec2 vUv;
@@ -437,6 +440,7 @@ export class Scope {
             lu = dot(col, vec3(0.2126, 0.7152, 0.0722));
             if (lu > 1e-5) col *= pow(lu / 0.18, contrast - 1.0);
             col *= mix(1.0, 1.0 - vig, smoothstep(0.55, 1.0, r));  // lens vignetting
+            col = mix(col, vec3(0.9, 0.04, 0.03), red * smoothstep(0.8 - 0.12 * red, 0.97, r));   // contact: red rim, wider when pushing
             col *= smoothstep(1.0, 0.985, r);                       // soft round edge
             vec2 nd = vec2(-sin(notch), cos(notch));                // light post side of the circle
             float along = dot(p, nd), across = abs(dot(p, vec2(nd.y, -nd.x)));
