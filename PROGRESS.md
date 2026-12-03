@@ -1,7 +1,7 @@
 # Progress
 
 ## Status (3 Dec 2026, end of session)
-- v23.0 (box mode step 4, contact) BUILT on branch ccr-e47382a1-dn62io (not on main yet: it goes live on GitHub Pages after a merge).
+- v23.0 (box mode step 4, contact) BUILT on branch ccr-e47382a1-dn62io, pull request #22 open (https://github.com/hakak01/Kn33-arthos/pull/22): it goes live on GitHub Pages after the user merges it.
   v22.0 (step 3, knee positions) is on main (pull request #21). Earlier: #20 = v21.0, #19 = v20.0-v20.1.
 - Real Quest test still pending for v21.0, v22.0 and v23.0 (steps in the entries below).
 - Next: box step 5 (tasks and scoring: drills, 14-point round, metrics incl. cartilage hits) per SPEC, after the Quest numbers.
