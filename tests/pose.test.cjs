@@ -34,7 +34,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   };
   await start();
   ok(await page.evaluate(() => !!__app.parts.boneSdf.fields.femur && !!__app.parts.boneSdf.fields.tibia), 'split bone fields loaded (femur, tibia)');
-  await page.evaluate(() => { __app.settings.box.on = true; __app.S.changed(); });
+  // v24.0: these checks are for the knee AS SCANNED (condyles not levelled); tests/level.test.cjs checks the LEVEL default
+  await page.evaluate(() => { __app.settings.box.on = true; __app.settings.box.pose.level = false; __app.S.changed(); });
   const enter = async () => {
     await page.click('#btnEnter');
     await page.waitForFunction(() => __app.renderer.xr.isPresenting && __app.xr.right && __app.xr.left, null, { timeout: 20000 });

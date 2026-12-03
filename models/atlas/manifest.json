@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "date": "2026-11-29",
+  "date": "2026-12-03",
   "source": "Open Knee(s) specimen oks001 (right knee, male 71 y), simtk.org/projects/openknee, CC BY-SA 3.0 (see CREDITS.md)",
   "frame": "knee.glb scan frame (metres), same as models/parts",
   "file": "atlas.glb",
-  "bytes": 311668,
+  "bytes": 311776,
   "triangles": 135640,
   "up": [
     0.03657,
@@ -328,7 +328,7 @@
           -0.00076,
           -0.001361,
           -0.000904,
-          -0.000056,
+          -5.6e-05,
           0.000413,
           0.003288,
           null,
@@ -568,9 +568,9 @@
           -0.00061,
           -0.000363,
           -0.000152,
-          -0.000079,
-          -0.000055,
-          0.000053,
+          -7.9e-05,
+          -5.5e-05,
+          5.3e-05,
           0.000411,
           0.000976,
           0.001536,
@@ -596,7 +596,7 @@
           0.000213,
           -0.00082,
           -0.000793,
-          0.000001,
+          1e-06,
           0.001259,
           0.00212,
           0.002576,
@@ -628,7 +628,7 @@
           0.00039,
           0.000932,
           0.000657,
-          0.000097,
+          9.7e-05,
           -0.000424,
           -0.001228,
           -0.001886,
@@ -658,14 +658,15 @@
   },
   "bands": {
     "acl": {
-      "lengthMM": 26.84,
+      "lengthMM": 23.83,
       "footprintMM2": [
-        97,
-        68
+        98,
+        88
       ],
-      "clearanceMM": 1.56,
-      "bentMM": 0,
-      "twistDeg": 90
+      "clearanceMM": 1.5,
+      "bentMM": 3.62,
+      "twistDeg": 90,
+      "tibialBackMM": 4.5
     },
     "pcl": {
       "lengthMM": 41.92,
@@ -680,7 +681,7 @@
   },
   "sdf": {
     "file": "joint_sdf.bin",
-    "bytes": 2894603,
+    "bytes": 2894509,
     "gapMM": 0.5,
     "fields": [
       {
@@ -714,13 +715,13 @@
       }
     ],
     "meanErrMM": 0.024,
-    "p99ErrMM": 0.173,
+    "p99ErrMM": 0.177,
     "sideRightPct": 100,
     "scanSurfaceMedianMM": 0.01,
     "scanWithin1mmPct": 91,
     "scanSurface5to95MM": [
       -0.26,
-      3.06
+      2.96
     ]
   },
   "boneSdf": {

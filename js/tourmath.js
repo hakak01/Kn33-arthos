@@ -8,7 +8,7 @@ export const STOPS = [
   { name: 'Trochlea', short: 'Trochlea', hint: 'The groove at the front of the femur, above the patella.',
     pts: [{ p: [-2.5, -7.6, -6.4] }] },
   { name: 'Notch with ACL', short: 'Notch + ACL', hint: 'Into the notch: the ACL runs from the tibia up to the lateral wall.',
-    pts: [{ p: [-5.9, -41.7, 20.2] }] },
+    pts: [{ p: [-5.7, -42.0, 20.1] }] },   // v24.0: on the ACL after its tibial end moved back
   { name: 'PCL', short: 'PCL', hint: 'Behind and medial to the ACL, on the medial wall of the notch.',
     pts: [{ p: [-0.3, -36.8, 3.4] }] },
   { name: 'Medial condyle and plateau', short: 'Medial comp.', hint: 'Medial compartment: condyle above, plateau below.',

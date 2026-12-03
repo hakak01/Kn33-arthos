@@ -647,8 +647,11 @@ export function makeMenu(ctx) {
     { type: 'label', x: 24, y: 82, w: 552, h: 40, size: 30, weight: 700, label: 'Knee position (box mode)' },
     ...POSE_IDS.map((id, i) => ({ type: 'button', x: 20 + (i % 2) * 285, y: 132 + Math.floor(i / 2) * 84, w: 275, h: 74, size: 24, weight: 700,
       label: POSE_BUTTON[id], active: () => PS().id === id, onPress: () => kp.set(id) })),
-    { type: 'label', x: 24, y: 302, w: 552, h: 60, size: 22, lineHeight: 28, wrap: true, weight: 700, color: '#9fe0b0', label: () => kp.text() },
-    { type: 'label', x: 24, y: 366, w: 552, h: 48, size: 18, lineHeight: 22, wrap: true, color: '#8fa6b2',
+    { type: 'label', x: 24, y: 300, w: 552, h: 62, size: 18, lineHeight: 21, wrap: true, weight: 700, color: '#9fe0b0',
+      label: () => kp.text() + (PS().id === 'fig4' && ctx.box ? ' ' + ctx.box.fig4Text() : '') },
+    { type: 'button', x: 20, y: 364, w: 560, h: 42, size: 20, active: () => kp.level,
+      label: () => (kp.level ? 'Condyles: LEVEL (both sit on the tibia)' : 'Condyles: AS SCANNED (lateral lifted)'), onPress: () => kp.setLevel(!kp.level) },
+    { type: 'label', x: 24, y: 410, w: 552, h: 38, size: 16, lineHeight: 19, wrap: true, color: '#8fa6b2',
       label: 'Tibia fixed; femur + patella move. Figure-of-4 also turns the knee: its AM portal goes under the TOP hole.' },
     ...poseSlider(452, 'Valgus: medial opens', 'valgusMM', 0, 8, 'mm'),
     ...poseSlider(532, 'Valgus at flexion', 'valgusFlexDeg', 20, 30, '°'),
@@ -684,5 +687,5 @@ export function makeMenu(ctx) {
   const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], box: [...boxItems, ...common()], boxPos: [...boxPosItems, ...common()], boxContact: [...boxContactItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal, words: handWords(S.settings) });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
-  return { panel, setTab, tab: () => tab };
+  return { panel, setTab, tab: () => tab, pages };   // pages: tests read item labels
 }

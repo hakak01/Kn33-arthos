@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "date": "2026-11-29",
+  "date": "2026-12-03",
   "file": "soft.glb",
   "bytes": 638164,
   "triangles": 45026,
@@ -39,8 +39,8 @@
     "minClearFromCondyleMM": 2
   },
   "mucosum": {
-    "lengthMM": 24.4,
-    "clearFromCruciatesMM": 2.2
+    "lengthMM": 24.1,
+    "clearFromCruciatesMM": 2.4
   },
   "fronds": {
     "count": 18,

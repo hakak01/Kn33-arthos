@@ -185,7 +185,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const ex = await page.evaluate(() => { clearInterval(__watch); return { min: __minLens, now: __lensMM(), posed: __app.parts.posed }; });
   ok(ex.posed && ex.min > -0.3 && ex.now > 0.4, `knee moved to extension with the scope in: lens ${ex.now.toFixed(2)} mm off after (closest ${ex.min.toFixed(2)} mm while moving)`);
   await page.evaluate(() => __app.kneePose.set('flex90'));
-  await page.waitForFunction(() => !__app.kneePose.moving() && !__app.parts.posed, null, { timeout: 30000 });
+  // v24.0: with condyles LEVEL (default) the 90° knee is posed too, so wait for the move only
+  await page.waitForFunction(() => !__app.kneePose.moving() && __app.parts.posed === __app.settings.box.pose.level, null, { timeout: 30000 });
 
   // ---- 7. switches: red edge OFF, buzz OFF, contact stop OFF
   await scopeTo(5); await sleep(1500);

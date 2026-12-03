@@ -74,6 +74,14 @@ export class BoxMode {
     if (key !== this._pk) { this._pk = key; this._place = turnPlacement(kneePlacement(this.frame, tib, S.settings.box.portals), this.frame, turn); }
     return this._place;
   }
+  /** v24.0 figure-of-4: how far the knee is from lying on its lateral side, and where the TOP hole would have to be. */
+  fig4Text() {
+    const p = this.kneeT();
+    if (!p || p.sideDeg === undefined) return '';
+    if (p.sideDeg <= 15) return `Figure-of-4: knee lies on its lateral side (${Math.round(p.sideDeg)}° off).`;
+    return `Figure-of-4: the knee is ${Math.round(p.sideDeg)}° short of lying on its lateral side. To lie on its side, cut the TOP hole ` +
+      `straight above AL, ${(dist(p.portals.al, p.portals.am) * 100).toFixed(1)} cm higher (yours is ${(p.topIdealMM / 10).toFixed(1)} cm from that spot).`;
+  }
   kneeText() { const p = this.kneeT(); return p ? p.text : (this.on ? (this.frame ? 'Knee: atlas not loaded yet.' : 'Calibrate the box and the knee is placed on the AL and AM holes.') : ''); }
 
   // ---------- calibration ----------

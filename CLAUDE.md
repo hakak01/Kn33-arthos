@@ -104,6 +104,15 @@ PushTracker (contact on at push 0.5 mm, off 0.5 mm back out; hit = push ≥ hitM
 pushPulse, resistance buzz, box.redEdge() -> scope.redEdge -> monitor uniform `red` (rim), box.flash 'CARTILAGE HIT' -> scope.warn,
 box.monitorLines() -> scope.contactLines; page 'boxContact' (Box page "Contact (n)…"); settings.box.contact { on, hitMM 3, giveMM 3,
 buzz, red }; speed CPU 'box'. Tests: tests/boxstop.test.mjs, tests/boxcontact.test.cjs (~4 min). Next: step 5 (tasks + scoring).
+v24.0 anatomy fixes (user's box test): tools/parts/anatomy.mjs (numbers only: plateau, ACL/PCL footprints in % AP depth, horns,
+gaps per compartment, AL portal paths vs ACL; ATLAS_OUT=dir for a trial build). atlas.mjs ACL_TIB_BACK_M 4.5 mm (ACL tibial
+footprint moved back along the tibia AP axis, back onto bone; centre 40 %, front edge 10.7 mm; manifest acl.tibialBackMM; rerun
+soft.mjs after). Box knee LEVEL (default; settings.box.pose.level; posemath inp.level: gaps femoral -> tibial cartilage, both sides
+= the closer side's scan gap, so at 90° the condyles sit alike; kneepose setLevel; page button "Condyles: LEVEL / AS SCANNED";
+parts.squashMenisci() after setPose: meniscus vertices down along the tibia up to 0.3 mm under the femur, max 5 mm, then along
+the femur gradient; render only, stop-rule fields unchanged). boxmath sideOf + boxmode fig4Text: figure-of-4 lies on its lateral
+side only with the TOP hole straight above AL (+ AL–AM spacing). Supine extension/valgus would need top-surface holes (asked user).
+Tests: tests/levelpose.test.mjs, tests/level.test.cjs; pose.test.cjs runs with level OFF.
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.

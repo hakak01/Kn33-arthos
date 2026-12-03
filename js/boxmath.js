@@ -245,7 +245,19 @@ export function turnPlacement(place, frame, b) {
   for (let r = 0; r < 3; r++) for (let cc = 0; cc < 3; cc++) R.push(Q[r * 3] * place.R[cc] + Q[r * 3 + 1] * place.R[3 + cc] + Q[r * 3 + 2] * place.R[6 + cc]);
   const am = about(place.portals.am);
   return { ...place, R, t: about(place.t), portals: { al: about(place.portals.al), am }, turnDeg: ang * 180 / Math.PI,
-    topErrMM: segDist(frame.holes.top.p, p, add(p, mul(sub(am, p), 10))) * 1000 };
+    topErrMM: segDist(frame.holes.top.p, p, add(p, mul(sub(am, p), 10))) * 1000, ...sideOf(place, frame, am) };
+}
+
+/**
+ * v24.0: how well the figure-of-4 knee lies on its LATERAL side (as on the bed in theatre). The portals differ only side
+ * to side, so the knee's medial direction is AL -> AM portal; it can only point straight up (lateral side down) if the
+ * TOP hole is straight above the AL hole, AL–AM apart. Returns { sideDeg (0 = lying on its lateral side, 90 = upright),
+ * topIdealMM (TOP hole -> that ideal spot) }. place = kneePlacement() result (before the turn); amNow = AM portal after it.
+ */
+export function sideOf(place, frame, amNow = place.portals.am) {
+  const al = place.portals.al, med = unit(sub(amNow, al)), sideDeg = Math.acos(Math.max(-1, Math.min(1, med[1]))) * 180 / Math.PI;
+  const ideal = add(frame.holes.al.p, [0, dist(place.portals.al, place.portals.am), 0]);
+  return { sideDeg, topIdealMM: dist(frame.holes.top.p, ideal) * 1000 };
 }
 
 // ---------- Step 4: contact. Nothing real is inside the box, so the DRAWN instruments stop on the virtual knee ----------

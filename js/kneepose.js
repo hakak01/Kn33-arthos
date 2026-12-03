@@ -40,13 +40,19 @@ export class KneePose {
       return o; };
     const patCart = placed('patellar_cartilage'), pat = placed('patella'), patV = new Float32Array(pat.length + patCart.length);
     patV.set(pat); patV.set(patCart, pat.length);
+    const level = this.cfg.level !== false;   // v24.0: both condyles sit on the tibia (lateral not lifted as in the scan)
     const m = buildPoseModel({ tib, cartV: pos('femoral_cartilage'), cartN: A.femoral_cartilage.geometry.attributes.normal.array,
-      femV: pos('femur'), tibV: pos('tibia'), patV, patCartV: patCart,
-      tibDist: (x, y, z) => Math.min(B.tibia.dist(x, y, z), P.menDist(x, y, z)), femDist: (x, y, z) => B.femur.dist(x, y, z) });
+      femV: pos('femur'), tibV: pos('tibia'), patV, patCartV: patCart, level,
+      tibDist: level ? (x, y, z) => B.tibia.dist(x, y, z) : (x, y, z) => Math.min(B.tibia.dist(x, y, z), P.menDist(x, y, z)),
+      femDist: (x, y, z) => B.femur.dist(x, y, z) });
     if (m.error) { this.err = m.error; console.warn('knee positions:', m.error); return null; }
     this.model = m;
     return m;
   }
+
+  /** v24.0: condyles LEVEL (both sit on the tibia) or AS SCANNED (lateral lifted 5–7 mm). The knee model is rebuilt. */
+  setLevel(on) { this.cfg.level = !!on; this.model = null; this.err = ''; this.cur = null; this.anim = null; S.changed(); }
+  get level() { return this.cfg.level !== false; }
 
   /** Choose a position by id (POSE_IDS); saved. */
   set(id) { if (POSE_IDS.includes(id)) { this.cfg.id = id; S.changed(); } }
@@ -74,7 +80,7 @@ export class KneePose {
   solve(prm, fast) {
     const m = this.model;
     this.turn = prm.turn;
-    if (Math.abs(prm.flex - m.restFlex) < 1e-6 && Math.abs(prm.open) < 1e-6) {   // as scanned: no maths, exact
+    if (!m.level && Math.abs(prm.flex - m.restFlex) < 1e-6 && Math.abs(prm.open) < 1e-6) {   // as scanned: no maths, exact
       this.res = null; this.phi = 0; this.parts.setPose(null); return;
     }
     const r = solvePose(m, prm, { fast, prevPhi: this.phi });
@@ -94,6 +100,7 @@ export class KneePose {
     const r = this.res, flex = r ? r.flexDeg : m.restFlex, open = r ? r.openMM : 0;
     return `${POSE_NAMES[this.cfg.id]}${this.anim ? ' (moving…)' : ''}: flexion ${flex.toFixed(0)}°` +
       (Math.abs(open) > 0.3 ? ` · ${open > 0 ? 'medial' : 'lateral'} side open ${Math.abs(open).toFixed(1)} mm` : ' · both sides in contact') +
+      (r && m.level ? ` · gaps med ${r.gapMM.med.toFixed(1)} / lat ${r.gapMM.lat.toFixed(1)} mm` : '') +
       (this.turn > 0.01 ? ` · knee turned for the TOP hole${this.turn < 0.99 ? ` ${Math.round(this.turn * 100)} %` : ''}` : '');
   }
 }
