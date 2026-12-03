@@ -35,6 +35,8 @@ export class XRSystem {
     this.onAButton = null;      // right A button pressed
     this.rPrev = { trig: false, a: false };
     this.onLeftTrigger = null;  // left (probe hand) trigger pressed, laser not on a panel
+    this.onLeftStick = null;    // left thumbstick pressed in (box mode: next knee position)
+    this.lStickPrev = false;
     this.lPrev = false;
     this.swap = false;          // true: the roles are swapped (scope in the LEFT hand, probe in the RIGHT hand)
     this.leftLaserAlways = true;// false: the left laser shows only while it points at a panel (the probe is in that hand)
@@ -168,6 +170,9 @@ export class XRSystem {
         const t = !!(gp && gp.buttons[0] && gp.buttons[0].pressed);
         if (t && !this.lPrev && !h && this.onLeftTrigger) this.onLeftTrigger();
         this.lPrev = t;
+        const st = !!(gp && gp.buttons[3] && gp.buttons[3].pressed);   // left thumbstick press (the right stick = light post)
+        if (st && !this.lStickPrev && this.onLeftStick) this.onLeftStick();
+        this.lStickPrev = st;
       }
       if (s.hand === 'right') {
         this.rightButtons(gp, !!h);

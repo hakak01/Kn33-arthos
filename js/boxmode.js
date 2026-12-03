@@ -6,7 +6,7 @@
 // filter in js/track.js. This module only bends the mount pose afterwards so the rod passes through the hole it is in.
 import * as THREE from 'three';
 import * as S from './settings.js';
-import { kneePlacement, boxFrame, distText, HoleLock, Sampler, LineSampler, linePivot, swingGrade, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M,
+import { kneePlacement, turnPlacement, boxFrame, distText, HoleLock, Sampler, LineSampler, linePivot, swingGrade, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M,
   toAnchor, fromAnchor, dirToAnchor, dirFromAnchor } from './boxmath.js';
 
 const RETOUCH_LIMIT_MM = 2;    // target: re-touch of a hole within 2 mm of its saved point
@@ -54,8 +54,9 @@ export class BoxMode {
     if (!this.on || !this.frame) return null;
     const tib = this.c.tibia && this.c.tibia();
     if (!tib) return null;
-    const key = JSON.stringify([this.frame.origin, this.frame.holes.al.n, this.frame.holes.am.p, tib.J, S.settings.box.portals]);
-    if (key !== this._pk) { this._pk = key; this._place = kneePlacement(this.frame, tib, S.settings.box.portals); }
+    const turn = this.c.poseTurn ? this.c.poseTurn() : 0;   // step 3: figure-of-4 turn of the whole knee (0..1)
+    const key = JSON.stringify([this.frame.origin, this.frame.holes.al.n, this.frame.holes.am.p, this.frame.holes.top.p, tib.J, S.settings.box.portals, turn]);
+    if (key !== this._pk) { this._pk = key; this._place = turnPlacement(kneePlacement(this.frame, tib, S.settings.box.portals), this.frame, turn); }
     return this._place;
   }
   kneeText() { const p = this.kneeT(); return p ? p.text : (this.on ? (this.frame ? 'Knee: atlas not loaded yet.' : 'Calibrate the box and the knee is placed on the AL and AM holes.') : ''); }

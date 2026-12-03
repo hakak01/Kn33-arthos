@@ -722,5 +722,29 @@
       -0.26,
       3.06
     ]
+  },
+  "boneSdf": {
+    "file": "bone_sdf.bin",
+    "bytes": 3013764,
+    "fields": [
+      {
+        "key": "femur",
+        "parts": [
+          "femur",
+          "femoral_cartilage"
+        ]
+      },
+      {
+        "key": "tibia",
+        "parts": [
+          "tibia",
+          "tibial_cartilage_m",
+          "tibial_cartilage_l"
+        ]
+      }
+    ],
+    "meanErrMM": 0.022,
+    "p99ErrMM": 0.175,
+    "sideRightPct": 100
   }
 }

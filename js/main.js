@@ -42,9 +42,10 @@ import { Triangulation } from './tri.js';
 import { swapHands } from './hands.js';
 import { BoxMode } from './boxmode.js';
 import { tibiaFrame } from './boxmath.js';
+import { KneePose } from './kneepose.js';
 import { effective } from './probemath.js';
 
-const APP_VERSION = 'v21.0 · Box mode: swing calibration (rod through the hole)';
+const APP_VERSION = 'v22.0 · Box mode: knee positions (90°, extension, valgus, figure-of-4)';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -134,6 +135,7 @@ const trustedGrip = role => {
 // the arthroscope: camera + light at the rod tip, picture on the OR monitor
 const scope = new Scope({ renderer, scene, rod });
 const parts = new Parts();   // inside parts from the second scan (loaded after the knee)
+const kneePose = new KneePose(parts);   // box mode step 3: knee positions (femur + patella move, tibia stays)
 scope.onTouch = () => xr.pulse('right', 0.5, 30);   // short buzz when the stop rule starts holding the lens off bone
 // Phase 6: speed meter + auto speed steps (the scope reads its limits), timed diagnostic tour
 const speed = new Speed(renderer);
@@ -258,6 +260,10 @@ xr.onRightTrigger = () => {
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.trigger(); panelDirty = true; return; }
   if (scopeQuiet()) return; if (regActive()) reg.trigger(); else { menu.setTab('cal'); calib.trigger(); }
 };
+xr.onLeftStick = () => {   // box mode: left thumbstick press = next knee position
+  if (!S.settings.box.on) return;
+  kneePose.next(); xr.pulse('left', 0.3, 30); panelDirty = true;
+};
 xr.onAButton = () => {
   if (menu.tab() === 'box') { if (box.step !== 'idle') box.cancel(); return; }
   if (menu.tab() === 'probeCheck') { pcheck.next(); return; }
@@ -321,6 +327,7 @@ const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
   headPos: () => camera.getWorldPosition(new THREE.Vector3()).toArray(),
   // atlas tibia frame (joint centre, medial, proximal, anterior) from the atlas manifest, once loaded
   tibia: () => { const m = parts.atlas && parts.atlas.menisci; return m && m.medial_meniscus && m.lateral_meniscus ? tibiaFrame(m.medial_meniscus.frame, m.lateral_meniscus.frame) : null; },
+  poseTurn: () => kneePose.turn,   // figure-of-4: the whole knee turns in the box
   frozen: role => (role === 'right' ? rodTrack : probeTrack).frozen,
   pulse: (role, k, ms) => xr.pulse(role, k, ms), changed: () => { panelDirty = true; } });
 
@@ -409,7 +416,7 @@ function updateScopeInfo() {
 // ---------- headset panel (5 tabs, js/menu.js) ----------
 let panelDirty = false;
 const menu = makeMenu({
-  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent, tri, box,
+  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent, tri, box, kneePose,
   exit: () => xr.exit(),
   swapHands: () => swapHandsNow(),
   swapBusy: () => calib.isRecording() || reg.isBusy() || tour.state === 'run' || tri.drill.state === 'run',
@@ -779,6 +786,7 @@ async function start() {
       unBoxReg();                     // box mode: give the registration its own (Sawbones) pose while it updates
       reg.update(time / 1000, renderer.xr.getFrame(), renderer.xr.getReferenceSpace()); // dots, surface, anchor
       box.updateAnchor(renderer.xr.getFrame(), renderer.xr.getReferenceSpace());       // box mode: saved box on its Quest anchor
+      kneePose.update(time / 1000);   // box mode: knee position (femur + patella), animated ~1 s
       boxKnee();                      // box mode: the atlas knee sits in the box (replaces the registration while box mode is on)
       if (reg.T) { kneeToRoom(knee, reg.T); kneeFloat = false; } // locked to the real knee
       if (knee.group.visible !== (!S.settings.box.on && S.settings.kneeLook !== 'off' && (!!reg.T || kneeFloat))) applyKnee();
@@ -804,7 +812,7 @@ async function start() {
       speed.addCPU('contact', performance.now() - t2);
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register / Menisci tab
       // (other tabs: 4 times a second with the debug lines; the panel skips the redraw when nothing changed)
-      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri', 'box'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri', 'box', 'boxPos'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -822,6 +830,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { swapHandsNow, effectiveProbe: effective, THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, box, contact, dent, tri, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { kneePose, swapHandsNow, effectiveProbe: effective, THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, box, contact, dent, tri, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };

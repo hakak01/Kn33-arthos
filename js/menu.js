@@ -32,6 +32,7 @@ import { probeSummary } from './probe.js';
 import { PROBE_MARKS } from './probemath.js';
 import { TOUCH_STEPS } from './contact.js';
 import { DRILL, REACH_STEPS } from './tri.js';
+import { POSE_IDS, POSE_SHORT } from './posemath.js';
 
 const W = 600, H = 1076, PX_PER_M = 1800;
 const LOOK = { off: 'off', see: 'see-thru', solid: 'solid' };
@@ -597,8 +598,33 @@ export function makeMenu(ctx) {
     { type: 'button', x: 20, y: 708, w: 560, h: 54, size: 24, label: () => (B().overlay ? 'Overlay: ON (walls = rough guess)' : 'Passthrough overlay: off'), active: () => B().overlay,
       onPress: () => { B().overlay = !B().overlay; S.changed(); } },
     { type: 'label', x: 24, y: 770, w: 552, h: 64, size: 18, lineHeight: 22, wrap: true, weight: 700, color: () => (bv().kneeWarn ? '#ffc04d' : '#e6a0f0'), label: () => bv().knee },
-    { type: 'button', x: 20, y: 840, w: 560, h: 48, size: 20, label: 'Back to the Manual tab', onPress: () => setTab('rod') },
+    { type: 'button', x: 20, y: 840, w: 360, h: 48, size: 20, weight: 700, label: () => `Knee position… (${POSE_SHORT[B().pose.id]})`, onPress: () => setTab('boxPos') },
+    { type: 'button', x: 390, y: 840, w: 190, h: 48, size: 20, label: 'Back (Manual)', onPress: () => setTab('rod') },
     ...debugLines(896, 1),
+  ];
+
+  // ---------- Box mode step 3: knee position page (js/kneepose.js). Left thumbstick press = next position ----------
+  const kp = ctx.kneePose, PS = () => S.settings.box.pose;
+  const POSE_BUTTON = { flex90: '90° flexion', ext: 'Full extension', valgus: 'Valgus', fig4: 'Figure-of-4' };
+  const poseSlider = (y, label, key, min, max, unit) => [
+    { type: 'button', x: 20, y, w: 64, h: 44, label: '−', onPress: () => { PS()[key] = Math.max(min, PS()[key] - 1); S.changed(); } },
+    { type: 'slider', x: 100, y, w: 400, h: 44, label: () => `${label}  ${PS()[key]} ${unit}`, value: () => (PS()[key] - min) / (max - min),
+      onChange: v => { PS()[key] = Math.round(min + v * (max - min)); S.changed(); } },
+    { type: 'button', x: 516, y, w: 64, h: 44, label: '+', onPress: () => { PS()[key] = Math.min(max, PS()[key] + 1); S.changed(); } },
+  ];
+  const boxPosItems = [
+    { type: 'label', x: 24, y: 82, w: 552, h: 40, size: 30, weight: 700, label: 'Knee position (box mode)' },
+    ...POSE_IDS.map((id, i) => ({ type: 'button', x: 20 + (i % 2) * 285, y: 132 + Math.floor(i / 2) * 84, w: 275, h: 74, size: 24, weight: 700,
+      label: POSE_BUTTON[id], active: () => PS().id === id, onPress: () => kp.set(id) })),
+    { type: 'label', x: 24, y: 302, w: 552, h: 60, size: 22, lineHeight: 28, wrap: true, weight: 700, color: '#9fe0b0', label: () => kp.text() },
+    { type: 'label', x: 24, y: 366, w: 552, h: 48, size: 18, lineHeight: 22, wrap: true, color: '#8fa6b2',
+      label: 'Tibia fixed; femur + patella move. Figure-of-4 also turns the knee: its AM portal goes under the TOP hole.' },
+    ...poseSlider(452, 'Valgus: medial opens', 'valgusMM', 0, 8, 'mm'),
+    ...poseSlider(532, 'Valgus at flexion', 'valgusFlexDeg', 20, 30, '°'),
+    ...poseSlider(612, 'Figure-of-4: lateral opens', 'varusMM', 0, 8, 'mm'),
+    { type: 'label', x: 24, y: 668, w: 552, h: 30, size: 21, color: '#e6eef2', label: 'Left thumbstick press = next position' },
+    { type: 'button', x: 20, y: 708, w: 560, h: 54, size: 22, label: 'Back to the Box page', onPress: () => setTab('box') },
+    ...debugLines(780, 4),
   ];
 
   // ---------- Manual rod tab (session-1 sliders) ----------
@@ -624,7 +650,7 @@ export function makeMenu(ctx) {
     ...debugLines(730, 6),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], box: [...boxItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], box: [...boxItems, ...common()], boxPos: [...boxPosItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal, words: handWords(S.settings) });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab };

@@ -152,6 +152,7 @@ export class Soft {
     this.meshes = {};
     this.info = null;                   // models/atlas/soft.json
     this.cavity = null;                 // cavity + fat pad fields (js/sdf.js), for the red-out
+    this.restOf = null;                 // posed scan point -> as built (set by js/parts.js; knee positions)
     this.trail = [];                    // scope places, newest first: { a, b (shaft line), left: time the scope left it }
     this.time = 0;
     this.own = {};                      // key -> { uSyn, uFat, base } (Phase 5 colours)
@@ -258,6 +259,7 @@ export class Soft {
    *  the fat pad, amount: how much of the picture turns tissue colour (0..1) } or null (no field / soft tissue off). */
   tissueAt(p) {
     if (!this.cavity || !p || !settings.soft.on) return null;
+    if (this.restOf) p = this.restOf(p);   // box mode knee positions: the fields are as built (js/parts.js restPoint)
     const g = this.cavity.fields.cavity.dist(p[0], p[1], p[2]), f = this.cavity.fields.fat.dist(p[0], p[1], p[2]);
     const mm = Math.max(0, g * 1000), fat = f < 0.0005, t = Math.min(1, Math.max(0, (mm - 0.5) / (fat ? 4 : 2.5)));
     return { mm, fat, amount: (fat ? 0.6 : 0.85) * t * t * (3 - 2 * t) };   // the fat pad: a yellow haze, you can still see a little
