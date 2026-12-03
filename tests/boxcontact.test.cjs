@@ -203,6 +203,10 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   await page.evaluate(() => { __app.settings.box.contact.on = true; });
   await scopeTo(-10); await sleep(1500);
 
+  // v24.0: sections 8-9 with the knee AS SCANNED (condyles not levelled): the meniscus give does not depend on the knee position,
+  // and with LEVEL the femur covers the open meniscus spots this test uses (tests/level.test.cjs checks LEVEL)
+  await page.evaluate(() => __app.kneePose.setLevel(false));
+  await page.waitForFunction(() => !__app.kneePose.moving() && !__app.parts.posed, null, { timeout: 30000 });
   // ---- 8. probe through AM onto bone or cartilage (not the meniscus): it stops on the surface, the contact check touches
   const pplan = await page.evaluate(() => {
     const hole = __app.box.frame.holes.am.p, n = V(...__app.box.frame.holes.am.n), hard = __app.contact.hardDist, out = { hard: null, men: [] };
@@ -241,6 +245,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
       if (e) { const w = __app.probe.pointsWorld(), t = __scan(w.tip), c = __scan(w.corner), p = c.clone().lerp(t, [0, 0.25, 0.5, 0.75, 1][e.k]);
         press = -((p.x - e.E[0]) * e.n[0] + (p.y - e.E[1]) * e.n[1] + (p.z - e.E[2]) * e.n[2]) * 1000; }
       return { tissue: s && s.tissue, D: s && s.D * 1000, mm: __probeMM(), dent: __app.dent.text(), eng: !!e, press }; });
+    // a spot with cartilage right behind the meniscus has no room to press: try the next one
+    if (r3.tissue !== 'meniscus' && r3.D - r0.D < 1 && cand !== pplan.men.slice(0, 6).at(-1)) {
+      console.log(`   meniscus spot skipped: ${r3.tissue} ${(r3.D - r0.D).toFixed(1)} mm behind it`); await probeTo(cand, -10); await sleep(800); continue; }
     men = { r0, r3 }; break;
   }
   ok(!!men, men ? `a probe line from AM onto a meniscus (give 0: stopped on the meniscus, clearance ${men.r0.mm.men.toFixed(2)} mm)` : 'no probe line onto a meniscus found');
@@ -252,6 +259,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     ok(/dent|lift/.test(men.r3.dent), `meniscus dent shows: "${men.r3.dent}"`);
   }
   await probeTo(pplan.hard, -10); await page.evaluate(() => { __app.settings.box.contact.giveMM = 3; });
+
+  await page.evaluate(() => __app.kneePose.setLevel(true));
+  await page.waitForFunction(() => !__app.kneePose.moving() && __app.parts.posed, null, { timeout: 30000 });
 
   // ---- 10. panel page, hit limit button, reload keeps the settings
   await page.evaluate(() => { __app.menu.setTab('box'); });

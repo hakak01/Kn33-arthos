@@ -57,7 +57,12 @@ TOP beside AL -> 74° off + hint) and `tests/level.test.cjs` (new, emulator, rea
 1046 meniscus vertices pushed, < 1 % left > 0.1 mm inside the femur (deepest 0.35 mm; before up to ~2 mm), lateral meniscus moved
 ≤ 6.5 mm; figure-of-4 lateral +4 mm; hint 23° short with this test box, "lies on its lateral side" with TOP straight above AL;
 AS SCANNED = old behaviour (nothing moved, menisci as built); panel button; saved after reload; box off = Sawbones unchanged) pass.
-pose.test.cjs now runs with level OFF (the as-scanned checks). All Node tests pass. Browser: see below.
+pose.test.cjs now runs with level OFF (the as-scanned checks). boxcontact.test.cjs: the 90° wait accepts the LEVEL pose; its probe /
+meniscus-give sections (8-9) run AS SCANNED (with LEVEL the lowered femur covers the open meniscus spots that test picks; the give
+logic does not depend on the knee position: 2.99 mm in, dent 2.9 mm), then LEVEL again. All Node tests pass; browser level, tour,
+pose (its known flaky "tour target on the femur" check failed once, passed on the rerun), box, boxcontact, mr, atlas pass.
+**Limit:** the meniscus STOP field is not squashed (only the drawn meniscus is). Where the levelled lateral condyle now sits on the
+lateral meniscus, the probe meets the femoral cartilage there first, which is what a real 90° knee does too.
 **On the Quest (user):**
 1. Box mode, Parts tab: Scope view ATLAS. Box page -> Knee position…: the new button should read "Condyles: LEVEL".
 2. 90°: scope through AL into the lateral compartment: the lateral condyle should now sit on the meniscus / plateau (tight).
