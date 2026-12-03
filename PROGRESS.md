@@ -1,8 +1,9 @@
 # Progress
 
-## Status (2 Dec 2026)
-- v21.0 is on main (pull request #20). v22.0 (box mode step 3, knee positions) is on branch ccr-e47382a1-dn62io, NOT on main yet.
-- Next: real Quest test of v21.0 + v22.0 (steps below), then box step 4 (contact) per SPEC.
+## Status (3 Dec 2026)
+- v22.0 (box mode step 3, knee positions) is on main (pull request #21, merged 3 Dec 2026 by the user). Earlier: #20 = v21.0, #19 = v20.0-v20.1.
+  GitHub Pages serves it a few minutes after the merge (check the version line in the app: v22.0).
+- Next: real Quest test of v21.0 + v22.0 (steps in the entries below), then box step 4 (contact) per SPEC. Wait for the Quest numbers first.
 ## v22.0 (2 Dec 2026): box mode STEP 3, knee positions
 **Asked:** SPEC "Positions (step 3)": 90° flexion, full extension, 20–30° flexion + valgus (medial opens), figure-of-4 (90° + varus,
 lateral opens, whole knee turned about AL so AM is under TOP); free controller button; ~1 s animation; tibia fixed, femur + patella move.
