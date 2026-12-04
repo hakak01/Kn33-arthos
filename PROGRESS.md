@@ -32,7 +32,9 @@ vertices, faces outward, stumps out of bone), blood / pale colours, intact taut 
 front, lateral miss = no touch, midsubstance LAX (7.6 mm) + stays + settles, avulsion lifted to the wall, partial soft 5 mm,
 chronic soft 6 mm, posed knee. `tests/acl.test.cjs` (new, Quest emulator) ALL PASS (23 checks): ACL page, scope pictures of
 all 5 cases (acl-*.png, looked at), hook pulls the intact ACL 6.5 mm -> TAUT + firm buzz, midsubstance stump -> LAX, A = reset,
-knee position, MM bucket handle + femoral avulsion together, reload. All Node tests pass. Browser regression: see below.
+knee position, MM bucket handle + femoral avulsion together, reload. All Node tests pass. Older browser tests all pass
+(pose, level, disease, tour, optics, atlas, hook, contact, tri, mr, probe, boxsites, parts, soft); tests/pose.test.cjs now checks
+the ACL by its moved vertices (js/acl.js owns it).
 **Medical sources used (PubMed):** van der List JP, Mintz DN, DiFelice GS. Orthop J Sports Med 2017;5(6):2325967117709966
 (doi 10.1177/2325967117709966: tear types I–V by remnant length; type I 16 %, type III 52 %); Sherman MF et al. Am J Sports Med
 1991;19(3):243-55 (doi 10.1177/036354659101900307: tear location patterns); Crain EH et al. Arthroscopy 2005;21(1):19-24
