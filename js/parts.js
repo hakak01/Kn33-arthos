@@ -16,6 +16,8 @@
 // ACL/PCL (longitudinal fibres, sheath vessels); every scope material gets the tip-light fall-off and saline haze.
 // Phase 5: setLook() applies settings.look (tuned on tune.html): colours, shine, detail, fall-off, haze colour.
 // Probe phase 5: the atlas menisci dent / lift under the probe (js/dent.js shader patch + `_free` vertex attribute).
+// Disease phase 1 (js/disease.js): a torn meniscus mesh can replace an atlas meniscus (setMeniscusGeometry, same material,
+// warp, squash, dents); tearHook = its distance with the torn pieces where the probe moved them (menDist / menDistKey).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -68,6 +70,9 @@ export class Parts {
     this.table = null;                  // partialTable(F, pivot): femur move for weights 0 … 1 (and inverses)
     this.menBase = {};                  // meniscus key -> its positions as built (the trace warp starts from these)
     this.menWarp = {};                  // meniscus key -> warp from the trace (js/menwarp.js), or none
+    this.menIntact = {};                // disease phase 1: meniscus key -> { geo, base } of the intact mesh while a torn one is shown
+    this.tearHook = null;               // disease phase 1: { key, dist(p, box) } distance to the torn meniscus as it is now, or null
+    this.menVersion = 0;                // +1 whenever the meniscus vertices are rewritten (trace warp, squash, new mesh)
     this.soft = new Soft();             // Phase 3 soft tissue (bends away from the scope)
     this.soft.restOf = p => this.restPoint(p[0], p[1], p[2]);
     this.group.add(this.soft.group);
@@ -82,12 +87,14 @@ export class Parts {
 
   /** Signed distance (m) to the nearest meniscus, scan frame. Atlas menisci follow the trace warp (looked up through
    *  its inverse: the field was built for the menisci as made offline). */
-  menDist(x, y, z) {
+  menDist(x, y, z, box = false) {
     const F = this.sdf ? this.sdf.fields : {};
     if (F.menisci) return F.menisci.dist(x, y, z);
     let d = Infinity;
     for (const [fk, key] of MEN_FIELDS) {
       if (!F[fk]) continue;
+      const t = this.tearHook;
+      if (t && t.key === key) { d = Math.min(d, t.dist([x, y, z], box)); continue; }   // torn: pieces where they are now
       const w = this.menWarp[key], q = w ? w.invert([x, y, z]) : [x, y, z];
       d = Math.min(d, F[fk].dist(q[0], q[1], q[2]));
     }
@@ -98,6 +105,7 @@ export class Parts {
   menDistKey(key, x, y, z) {
     const m = MEN_FIELDS.find(f => f[1] === key), F = this.sdf ? this.sdf.fields : {};
     if (!m || !F[m[0]]) return Infinity;
+    if (this.tearHook && this.tearHook.key === key) return this.tearHook.dist([x, y, z], false);
     const w = this.menWarp[key], q = w ? w.invert([x, y, z]) : [x, y, z];
     return F[m[0]].dist(q[0], q[1], q[2]);
   }
@@ -223,7 +231,28 @@ export class Parts {
     mesh.geometry.computeVertexNormals();
     mesh.geometry.computeBoundingSphere();
     if (warp) this.menWarp[key] = warp; else delete this.menWarp[key];
+    this.menVersion++;
     if (this.menSquashed) this.squashMenisci();   // box mode: squash the new shape again under the femur
+  }
+
+  /** Disease phase 1: show a torn mesh (geo, built frame, from models/atlas/tears) instead of the atlas meniscus `key`, or
+   *  the intact one again (geo = null). Same material (wet look, fibres, dents), trace warp and box-mode squash. */
+  setMeniscusGeometry(key, geo) {
+    const mesh = this.atlasMeshes[key], man = this.atlas;
+    if (!mesh || !this.menBase[key]) return false;
+    if (!this.menIntact[key]) this.menIntact[key] = { geo: mesh.geometry, base: this.menBase[key] };
+    const I = this.menIntact[key], g = geo || I.geo;
+    if (mesh.geometry === g) return true;
+    if (geo && !geo.userData.base) geo.userData.base = geo.attributes.position.array.slice();   // as built (the array itself gets
+    if (geo && !geo.attributes._free) {                                                          // warped, squashed, moved)
+      const f = man.menisci && man.menisci[key] && man.menisci[key].frame;
+      if (f) geo.setAttribute('_free', new THREE.BufferAttribute(freeOfVertices(geo.userData.base, f.c, f.u), 1));
+    }
+    mesh.geometry = g;
+    this.menBase[key] = geo ? geo.userData.base : I.base;
+    if (this._menShape) delete this._menShape[key];
+    this.setMeniscusWarp(key, this.menWarp[key] || null);   // positions from the new base (+ squash), normals, version
+    return true;
   }
 
   /** Load manifest + part files. Resolves false if there are no parts (the scope then shows the plain bone). */
@@ -388,6 +417,7 @@ export class Parts {
     }
     this.menSquashed = on;
     this.menSquashCount = moved;   // vertices pushed down (tests, debug)
+    this.menVersion++;
   }
   /** Meniscus shape before any squash: as built, or through its trace warp (cached per warp). */
   menShape(key) {

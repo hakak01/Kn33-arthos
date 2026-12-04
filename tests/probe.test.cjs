@@ -78,7 +78,7 @@ const ok = (c, msg) => { console.log((c ? 'PASS ' : 'FAIL ') + msg); if (!c) fai
 
   // ---- the tab and the model
   const tabs = await page.evaluate(() => __app.panel.items.filter(i => i.type === 'button' && i.y === 14).map(i => i.label));
-  ok(tabs.length === 11 && tabs[8] === 'Probe', `panel has 11 tabs incl. Probe (${tabs.join(', ')})`);
+  ok(tabs.length === 12 && tabs[8] === 'Probe', `panel has 12 tabs incl. Probe (${tabs.join(', ')})`);
   await page.evaluate(() => __app.menu.setTab('probe'));
   const cap = [0.2, 0.9, -0.4];
   await motion('left', { type: 'cone', tip: cap, deg: 0 });

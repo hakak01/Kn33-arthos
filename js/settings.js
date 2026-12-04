@@ -153,6 +153,9 @@ export function defaults() {
     // drill target. results = saved drills, last 50: { date, timeS, done, skipped, triMeanS, viewPct, losses, blindMM,
     // pathMM, blindTouches, angleDeg, scuffs, reachMM, targets: [{ seeS, triS, touchS, losses, blindMM } | null] }
     tri: { hint: false, marker: true, reachMM: 3, results: [] },
+    // DISEASE PLAN phase 1 (js/disease.js): caseId = the knee's disease (js/tearmath.js TEAR_CASES, 'none' = normal);
+    // showName = the case name on the OR monitor (off = find it yourself); buzz = probe buzz when it takes / loses a torn piece
+    disease: { caseId: 'none', showName: true, buzz: true },
     // BOX MODE (js/boxmode.js, SPEC "Box mode"): on = portal box trainer instead of the Sawbones knee (default off).
     // cal = touched hole centres in the room (m) + front inward direction; results = re-touch checks, last 20.
     // method: 'swing' (v21.0, rod through the hole + swing the handle) or 'touch' (tip on the hole centre)

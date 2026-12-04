@@ -247,6 +247,46 @@ within pushMM of the lens or 2 mm of the probe hook/shaft ignored, last 2 mm ski
 (settings.tri.hint). Page 'probeTri' (Probe tab "Triangulation…"); scope-hand trigger = start, A = skip.
 settings.tri { hint, marker, reachMM, results (last 50) }; page box "Triangulation drill results" + export.
 
+## DISEASE PLAN — pathology cases + the probe as a shaver, one phase per session
+Asked by the user (4 Dec 2026): a disease module with meniscal tears and ACL pathology; move tears with the hook probe; the
+probe should also work as a shaver. Cases are chosen on a new headset tab "Disease" (settings.disease.caseId). Hard surfaces
+stay where the real Sawbones is (KEY RULE); a torn piece that moves is virtual only (the silicone menisci have no tear).
+### Disease Phase 1 — meniscal tears you can move with the hook: BUILT (v26.0)
+- 8 cases (js/tearmath.js TEAR_CASES): normal; MM vertical longitudinal (posterior horn, ~12 mm, 4 mm from the rim, STABLE);
+  MM bucket handle in place (~42 mm); MM bucket handle DISPLACED (starts 9 mm toward the notch); MM horizontal cleavage
+  (posterior horn + body); MM flap (oblique / parrot-beak, 9 mm cut at 45°); MM posterior root tear (complete radial, LaPrade
+  type 2); LM radial (body / posterior horn junction, 60 % of the width).
+- Torn meshes built offline (tools/parts/tears.mjs, ~65 s, after atlas.mjs): exact SDF of the atlas meniscus minus a thin slit
+  (0.45–2 mm), 0.25 mm grid, surface nets, Taubin, meshopt simplify with the slit lips locked, Draco ->
+  models/atlas/tears/<geo>.glb + tears.json (sizes, quality: shape within 0.03 mm away from the cut, slit open, 0 bridges).
+- App (js/disease.js): the torn mesh replaces the atlas meniscus (parts.setMeniscusGeometry: same material, trace warp, squash,
+  dents). Torn pieces: shift (longitudinal inner fragment, horizontal upper leaf as a local bump, radial edges) or hinge (flap).
+  The drawn probe hook presses into a piece = takes hold; the piece follows press + slide (friction), within limits (not into the
+  rim / tibia, maxMM; a stable tear slips off the hook at its limit). Bucket handle + flap stay where left (the press ratchets),
+  others spring back. Events: Hooked / let go / slipped / UNSTABLE (> 3 mm, longitudinal tears only) / REDUCED.
+- Stop rule, contact and box mode use the torn meniscus AS IT IS NOW (parts.tearHook: the part that stays + each moved piece);
+  box mode leaves the held piece out so the drawn probe can carry it. Dents wait while a piece is held.
+- Disease tab: case list, description, live status (moved mm, most, verdict, last event), Reset case (also A), Show name (on the monitor)
+  (off = find it yourself), Buzz. OR monitor: case name + "Hooked inner fragment: x mm".
+### Disease Phase 2 — ACL pathology (next)
+Complete midsubstance tear (two stumps, empty lateral wall), femoral avulsion (stump lying on the PCL), partial tear (AM bundle
+torn, PL intact), chronic tear scarred onto the PCL. Probe tension test: hook the ACL, pull: intact = taut, torn = lax / stumps
+move (same hold-and-move idea as the tears). Built from the atlas ACL band (cut + stumps), case list on the same tab.
+### Disease Phase 3 — the probe as a shaver
+Probe hand switches probe <-> shaver (button + a controller shortcut), shaver model (4.5 mm, window, 30 mm in view), trigger =
+run, window direction from the hand roll. Removes meniscus (torn pieces first) through a removal field + local remesh; the stop
+rule follows; sound + debris in the saline; a stable rim is kept or not (scored later).
+### Disease Phase 4 — shaver on soft tissue + ACL stumps
+Synovium, fat pad, ACL stump debridement; bleeding haze when the soft tissue is shaved; cartilage damage if the window faces it.
+### Disease Phase 5 — case scoring
+Hidden case (name off), diagnosis quiz on the tab, resection quality (rim kept, smooth edge, how much removed), cartilage hits,
+time; results saved like the tour (settings.disease.results) + export.
+Sources for the tear types and rules: Weiss CB et al. Non-operative treatment of meniscal tears. J Bone Joint Surg Am
+1989;71(6):811-22 (PMID 2745476; stable longitudinal tears, the < 3 mm probing rule); LaPrade CM et al. Meniscal root tears: a
+classification system based on tear morphology. Am J Sports Med 2015;43(2):363-9 (PMID 25451789); Anderson AF et al. ISAKOS
+classification of meniscal tears. Am J Sports Med 2011;39(5):926-32 (PMID 21411745); Arnoczky SP, Warren RF. Microvasculature
+of the human meniscus. Am J Sports Med 1982;10(2):90-5 (PMID 7081532; red-white zones).
+
 ## Step 1 — Skeleton + rod: DONE (v1.1)
 See PROGRESS.md.
 

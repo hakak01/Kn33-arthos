@@ -15,6 +15,7 @@
 // Probe phase 5: the probe hook is drawn in the scope picture (metal, true scale, js/probe.js), pushes soft tissue aside
 // (js/soft.js), and the atlas menisci dent / lift under it (js/dent.js).
 // Probe phase 6: triangulation metrics + timed 5-target triangulation drill (js/tri.js, Probe tab -> "Triangulation…").
+// DISEASE PLAN phase 1: meniscal tears (js/disease.js, tab Disease): a torn atlas meniscus; the probe hook moves the torn pieces.
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
@@ -39,13 +40,14 @@ import { Checker, checkSummary } from './check.js';
 import { Contact } from './contact.js';
 import { Dent } from './dent.js';
 import { Triangulation } from './tri.js';
+import { Disease } from './disease.js';
 import { swapHands } from './hands.js';
 import { BoxMode } from './boxmode.js';
 import { tibiaFrame } from './boxmath.js';
 import { KneePose } from './kneepose.js';
 import { effective } from './probemath.js';
 
-const APP_VERSION = 'v25.0 · Box mode: optional LOW + TOP-AM holes; extension / valgus lie on their back (TOP + TOP-AM), figure-of-4 on its lateral side (LOW + AL)';
+const APP_VERSION = 'v26.0 · Disease tab: meniscal tears (longitudinal, bucket handle, horizontal, flap, root, radial) moved by the probe hook';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -232,7 +234,10 @@ const contact = new Contact({
 });
 // probe phase 5: meniscus dents + lifts under the drawn probe; the probe in the scope picture pushes soft tissue
 const probeLive = () => S.settings.probe.on && probeMount.visible && !probeTrack.frozen;
-const dent = new Dent({ parts, probe, probeOK: probeLive, toScan: () => pcheck.toScan() });
+// DISEASE PLAN phase 1: meniscal tears; the drawn probe hook takes hold of a torn piece and moves it (js/disease.js)
+const disease = new Disease({ parts, probe, probeOK: probeLive, toScan: () => pcheck.toScan(), hardDist: (x, y, z) => scope.hardDist(x, y, z),
+  haptic: (role, k, ms) => xr.pulse(role, k, ms), changed: () => { panelDirty = true; } });
+const dent = new Dent({ parts, probe, probeOK: () => probeLive() && !disease.holding(), toScan: () => pcheck.toScan() });
 scope.probePoints = () => (probeLive() && S.settings.probe.inScope ? probe.pointsWorld() : null);
 // probe phase 6: is the probe tip in the scope picture? session metrics + timed triangulation drill
 const tri = new Triangulation({ parts, scope, probe, rod, contact, probeOK: probeLive, scopeOK: () => rodMount.visible && !rodTrack.frozen,
@@ -249,7 +254,7 @@ xr.onLeftTrigger = () => {
 const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isBusy());
 // On the Menisci tab the trigger is HELD to trace (frame loop) and A picks the next rim.
 // On the Tour tab the trigger starts the tour and A skips a stop. On the Check tab they go to the accuracy check.
-const scopeQuiet = () => ['scope', 'parts', 'men', 'optics', 'tour'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
+const scopeQuiet = () => ['scope', 'parts', 'men', 'optics', 'tour', 'disease'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
 const checkTab = () => menu.tab() === 'check' && !calib.isRecording() && !reg.isBusy();
 xr.onRightTrigger = () => {
   if (menu.tab() === 'box') { box.trigger(); return; }   // box mode: calibration / re-touch sample
@@ -272,6 +277,7 @@ xr.onAButton = () => {
   if (checkTab()) { check.next(); return; }
   if (menu.tab() === 'tour' && scopeQuiet()) { tour.skip(); panelDirty = true; return; }
   if (menu.tab() === 'men' && scopeQuiet()) { men.next(); panelDirty = true; return; }
+  if (menu.tab() === 'disease' && scopeQuiet()) { disease.reset(); return; }   // disease: the case from its start again
   if (scopeQuiet()) return;
   if (regActive()) reg.next(); else { menu.setTab('cal'); calib.next(); }
 };
@@ -330,7 +336,7 @@ const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
   poseTurn: () => kneePose.turn,   // figure-of-4 without a LOW hole: the whole knee turns in the box
   poseId: () => (kneePose.canPose() ? S.settings.box.pose.id : 'flex90'),   // v25.0: which hole pair the knee lies on
   // step 4 (contact): the knee's surfaces in its scan frame (bone + cartilage + patella; menisci; which tissue), or null
-  kneeSDF: () => (contact.notReady() ? null : { toScan: pcheck.toScan(), hard: contact.hardDist, men: (x, y, z) => parts.menDist(x, y, z), tissue: p => contact.tissue(p) }),
+  kneeSDF: () => (contact.notReady() ? null : { toScan: pcheck.toScan(), hard: contact.hardDist, men: (x, y, z) => parts.menDist(x, y, z, true), tissue: p => contact.tissue(p) }),
   frozen: role => (role === 'right' ? rodTrack : probeTrack).frozen,
   pulse: (role, k, ms) => xr.pulse(role, k, ms), changed: () => { panelDirty = true; } });
 
@@ -412,7 +418,7 @@ function updateScopeInfo() {
   scope.boneMM = reg.T && reg.tipNow ? reg.tipNow.mm : null;
   scope.tourLines = tour.state === 'run' ? tour.monitorLines() : [...tri.monitorLines(), ...tour.monitorLines()];   // bottom left
   scope.contactLines = [...contact.monitorLines(), ...(dent.text() ? [dent.text().replace(/^(\w+) meniscus/, (m, a) => a.slice(0, 3) + '. meniscus')] : []),
-    ...box.monitorLines()];   // box mode step 4: pushing + cartilage hits
+    ...box.monitorLines(), ...disease.monitorLines()];   // box mode step 4: pushing + cartilage hits; disease: the tear
   if (contact.flash) scope.warn.unshift(contact.flash);
   if (box.flash) scope.warn.unshift(box.flash);
   scope.warn.push(...box.portalWarn());   // box mode: an instrument is in a hole that is not a portal in this position
@@ -422,7 +428,7 @@ function updateScopeInfo() {
 // ---------- headset panel (5 tabs, js/menu.js) ----------
 let panelDirty = false;
 const menu = makeMenu({
-  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent, tri, box, kneePose,
+  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent, tri, box, kneePose, disease,
   exit: () => xr.exit(),
   swapHands: () => swapHandsNow(),
   swapBusy: () => calib.isRecording() || reg.isBusy() || tour.state === 'run' || tri.drill.state === 'run',
@@ -759,6 +765,7 @@ async function start() {
   parts.load().then(ok => {
     if (!ok) return;
     scope.setParts(parts); men.attach(); refreshPartsInfo(); panelDirty = true;
+    if (S.settings.disease.caseId !== 'none') disease.setCase(S.settings.disease.caseId, false);   // the saved disease case
     setTimeout(() => tri.prepare(), 0);   // probe phase 6: soft tissue BVHs (line of sight to the probe tip)
     // compile the scope shaders now, so the first scope frame in the headset does not stall (Phase 6)
     const t0 = performance.now();
@@ -814,6 +821,9 @@ async function start() {
       else if (placeFrames === 0 && S.settings.scope.monitor.rel === 'knee') loadMonitor(); // follows the knee anchor
       const t0 = performance.now();
       scope.followKnee();
+      const td = performance.now();
+      disease.update(dt);             // disease phase 1: the probe moves torn meniscus pieces (before the dent + scope picture)
+      speed.addCPU('disease', performance.now() - td);
       dent.update(dt);                // probe phase 5: meniscus dent / lift under the probe (before the scope picture)
       scope.render(dt);               // the arthroscope picture, before the headset view
       speed.addCPU('scope', performance.now() - t0);
@@ -824,7 +834,7 @@ async function start() {
       speed.addCPU('contact', performance.now() - t2);
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register / Menisci tab
       // (other tabs: 4 times a second with the debug lines; the panel skips the redraw when nothing changed)
-      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri', 'box', 'boxPos', 'boxContact'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri', 'box', 'boxPos', 'boxContact', 'disease'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -842,6 +852,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { kneePose, swapHandsNow, effectiveProbe: effective, THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, box, contact, dent, tri, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { kneePose, swapHandsNow, effectiveProbe: effective, THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, box, contact, dent, disease, tri, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };
