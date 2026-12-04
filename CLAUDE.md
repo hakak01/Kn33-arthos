@@ -111,8 +111,14 @@ soft.mjs after). Box knee LEVEL (default; settings.box.pose.level; posemath inp.
 = the closer side's scan gap, so at 90° the condyles sit alike; kneepose setLevel; page button "Condyles: LEVEL / AS SCANNED";
 parts.squashMenisci() after setPose: meniscus vertices down along the tibia up to 0.3 mm under the femur, max 5 mm, then along
 the femur gradient; render only, stop-rule fields unchanged). boxmath sideOf + boxmode fig4Text: figure-of-4 lies on its lateral
-side only with the TOP hole straight above AL (+ AL–AM spacing). Supine extension/valgus would need top-surface holes (asked user).
-Tests: tests/levelpose.test.mjs, tests/level.test.cjs; pose.test.cjs runs with level OFF.
+side only with the TOP hole straight above AL (+ AL–AM spacing). Tests: tests/levelpose.test.mjs, tests/level.test.cjs; pose.test.cjs runs with level OFF.
+v25.0 optional holes (user's answer): LOW (front wall, straight below AL) + TOP-AM (top, beside TOP); boxmath HOLE_IDS al am top low tam,
+boxFrame(.., extra) with extra in BOX coordinates (toBox/fromBox; settings.box.cal.extra { low, lowHas, tam, tamHas }), pairCheck;
+SITES front (AL+AM) / top (TOP = AL portal, TOP-AM = AM portal, front of the knee up) / low (LOW = AL portal, AL = AM portal, lateral
+side down); siteFor(poseId, frame): ext + valgus -> top, fig4 -> low when both holes exist; kneePlacement(frame, tib, portals, site);
+blendPlacement (1 s slide, about the portal midpoint); old turnPlacement only when there is no LOW hole. boxmode: kneeT() site +
+blend (ctx.poseId), setHole / forgetExtras / aButton (A skips LOW, TOP-AM in "Calibrate box"), placeText, portalWarn (monitor),
+depthLine "(AL portal)". Tests: tests/boxsites.test.mjs, tests/boxsites.test.cjs.
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.

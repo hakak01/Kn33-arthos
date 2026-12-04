@@ -1,6 +1,6 @@
 // Browser test (IWER Quest emulator), v24.0: box mode knee positions with the condyles LEVEL (default): at 90° both condyles
 // sit on the tibia (the scan has the lateral one lifted), the menisci are squashed out of the femur where it presses on them,
-// the switch on the Knee position page, figure-of-4 hint about the TOP hole, saved after reload, as-scanned mode unchanged.
+// the switch on the Knee position page, figure-of-4 hint (v25.0: cut a LOW hole), saved after reload, as-scanned mode unchanged.
 // Run: python3 -m http.server 8123 &  node tests/level.test.cjs <dir with pkgs/...> http://localhost:8123/index.html
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
@@ -79,7 +79,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const side = await page.evaluate(() => __app.box.kneeT().sideDeg);
   console.log('   ' + hint);
   ok(Math.abs(s.gl - s.gm - 4) < 0.3, `figure-of-4: lateral opens 4 mm from level (medial ${s.gm.toFixed(2)} / lateral ${s.gl.toFixed(2)} mm)`);
-  ok(side > 15 && /TOP hole straight above AL/.test(hint), `figure-of-4 hint: knee ${side.toFixed(0)}° from lying on its side, tells where the TOP hole should be`);
+  ok(side > 15 && /Cut a LOW hole 4\.\d cm straight below AL/.test(hint), `figure-of-4 hint: knee ${side.toFixed(0)}° from lying on its side, tells to cut a LOW hole (v25.0)`);
   await page.evaluate(() => { const c = __app.settings.box.cal; c.top = [-0.024, 1.248, -0.5]; __app.box.newAnchor(false); __app.box.frame = null; __app.box.useSaved(); });
   await sleep(1500);
   const hint2 = await page.evaluate(() => __app.box.fig4Text());

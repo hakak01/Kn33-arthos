@@ -45,7 +45,7 @@ import { tibiaFrame } from './boxmath.js';
 import { KneePose } from './kneepose.js';
 import { effective } from './probemath.js';
 
-const APP_VERSION = 'v24.0 · Anatomy: ACL tibial end 4.5 mm back; box mode: condyles level at 90° (lateral not too roomy), figure-of-4 TOP hole hint';
+const APP_VERSION = 'v25.0 · Box mode: optional LOW + TOP-AM holes; extension / valgus lie on their back (TOP + TOP-AM), figure-of-4 on its lateral side (LOW + AL)';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -265,7 +265,7 @@ xr.onLeftStick = () => {   // box mode: left thumbstick press = next knee positi
   kneePose.next(); xr.pulse('left', 0.3, 30); panelDirty = true;
 };
 xr.onAButton = () => {
-  if (menu.tab() === 'box') { if (box.step !== 'idle') box.cancel(); return; }
+  if (menu.tab() === 'box') { box.aButton(); return; }   // box mode: skip an optional hole (LOW, TOP-AM) or cancel
   if (menu.tab() === 'probeCheck') { pcheck.next(); return; }
   if (menu.tab() === 'probeTri') { tri.skip(); panelDirty = true; return; }
   if (probeTab()) { if (shaft.active()) shaft.cancel(); else if (menu.tab() === 'probe') probeCal.next(); return; }
@@ -327,7 +327,8 @@ const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
   headPos: () => camera.getWorldPosition(new THREE.Vector3()).toArray(),
   // atlas tibia frame (joint centre, medial, proximal, anterior) from the atlas manifest, once loaded
   tibia: () => { const m = parts.atlas && parts.atlas.menisci; return m && m.medial_meniscus && m.lateral_meniscus ? tibiaFrame(m.medial_meniscus.frame, m.lateral_meniscus.frame) : null; },
-  poseTurn: () => kneePose.turn,   // figure-of-4: the whole knee turns in the box
+  poseTurn: () => kneePose.turn,   // figure-of-4 without a LOW hole: the whole knee turns in the box
+  poseId: () => (kneePose.canPose() ? S.settings.box.pose.id : 'flex90'),   // v25.0: which hole pair the knee lies on
   // step 4 (contact): the knee's surfaces in its scan frame (bone + cartilage + patella; menisci; which tissue), or null
   kneeSDF: () => (contact.notReady() ? null : { toScan: pcheck.toScan(), hard: contact.hardDist, men: (x, y, z) => parts.menDist(x, y, z), tissue: p => contact.tissue(p) }),
   frozen: role => (role === 'right' ? rodTrack : probeTrack).frozen,
@@ -414,6 +415,7 @@ function updateScopeInfo() {
     ...box.monitorLines()];   // box mode step 4: pushing + cartilage hits
   if (contact.flash) scope.warn.unshift(contact.flash);
   if (box.flash) scope.warn.unshift(box.flash);
+  scope.warn.push(...box.portalWarn());   // box mode: an instrument is in a hole that is not a portal in this position
   scope.drawInfo();
 }
 

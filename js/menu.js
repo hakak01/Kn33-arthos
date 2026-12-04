@@ -16,7 +16,8 @@
 //              Triangulation page (js/tri.js: probe tip in the scope picture, session metrics, 5-target drill).
 //  Smooth:     One Euro filter on/off and its two settings, for the SCOPE or the PROBE (probe phase 3); tracking guard
 //              (freeze + warning when a controller is lost, js/track.js) and its live state; debug lines.
-//  Manual:     the session-1 rod sliders (fallback), debug lines; "Box mode…" page (calibration, holes, overlay), its
+//  Manual:     the session-1 rod sliders (fallback), debug lines; "Box mode…" page (calibration, holes incl. the optional
+//              LOW / TOP-AM holes (v25.0), overlay), its
 //              "Knee position…" page and "Contact…" page (box step 4: tips stop on the virtual knee, pushes, cartilage hits).
 import { handWords } from './hands.js';
 import { Panel } from './panel.js';
@@ -582,24 +583,31 @@ export function makeMenu(ctx) {
       onPress: () => { B().on = !B().on; S.changed(); } },
     { type: 'button', x: 305, y: 128, w: 275, h: 54, size: 22, label: () => (B().side === 'right' ? 'Operated knee: R' : 'Knee: L (not built)'),
       onPress: () => { B().side = B().side === 'right' ? 'left' : 'right'; S.changed(); } },
-    { type: 'button', x: 20, y: 192, w: 180, h: 64, size: 22, weight: 700, label: 'Calibrate box', active: () => ['al', 'am', 'top'].includes(bx.step), onPress: () => bx.startCalibrate() },
+    { type: 'button', x: 20, y: 192, w: 180, h: 58, size: 22, weight: 700, label: 'Calibrate box', active: () => bx.calibrating(), onPress: () => bx.startCalibrate() },
     // v21.0: SWING = rod through the hole + swing the handle (default); touch = tip on the hole centre (old way)
-    { type: 'button', x: 210, y: 192, w: 180, h: 64, size: 22, label: () => (bx.method === 'swing' ? 'Method: SWING' : 'Method: touch'),
+    { type: 'button', x: 210, y: 192, w: 180, h: 58, size: 22, label: () => (bx.method === 'swing' ? 'Method: SWING' : 'Method: touch'),
       active: () => bx.method === 'swing', disabled: () => bx.isBusy(), onPress: () => bx.toggleMethod() },
-    { type: 'button', x: 400, y: 192, w: 180, h: 64, size: 22, label: () => (B().cal.has ? 'Use saved' : 'None saved'),
+    { type: 'button', x: 400, y: 192, w: 180, h: 58, size: 22, label: () => (B().cal.has ? 'Use saved' : 'None saved'),
       disabled: () => !B().cal.has, onPress: () => bx.useSaved() },
-    { type: 'label', x: 24, y: 262, w: 552, h: 100, size: 22, lineHeight: 28, wrap: true, color: '#e6eef2', label: () => bv().msg || (bx.method === 'swing' ? 'Calibrate: scope through AL, AM, then TOP; trigger, then swing the handle 3 s each time. A = cancel.' : 'Calibrate: scope tip on AL, AM, then TOP, scope-hand trigger each time. A = cancel.') },
-    { type: 'label', x: 24, y: 366, w: 552, h: 96, size: 21, lineHeight: 28, wrap: true, weight: 700, color: () => (bv().warn ? '#ffc04d' : '#9fe0b0'), label: () => bv().dist },
-    { type: 'label', x: 24, y: 466, w: 552, h: 28, size: 19, color: '#8fa6b2', label: () => bv().saved },
-    { type: 'label', x: 24, y: 504, w: 552, h: 30, size: 22, weight: 700, color: '#35e0ff', label: () => bx.depthLine('scope') },
-    { type: 'label', x: 24, y: 538, w: 552, h: 30, size: 22, weight: 700, color: '#ffa040', label: () => bx.depthLine('probe') },
-    { type: 'label', x: 24, y: 580, w: 552, h: 28, size: 20, color: '#e6eef2', label: () => (bx.method === 'swing' ? 'Hole check (scope through it, trigger, swing; ≤ 2 mm):' : 'Re-touch check (scope tip, trigger; target ≤ 2 mm):') },
-    ...['al', 'am', 'top'].map((id, i) => ({ type: 'button', x: 20 + i * 193, y: 612, w: 181, h: 54, size: 24, weight: 700,
-      label: id.toUpperCase(), active: () => bx.step === 'retouch' && bx.retouchId === id, disabled: () => !bx.frame, onPress: () => bx.retouch(id) })),
-    { type: 'label', x: 24, y: 672, w: 552, h: 28, size: 19, color: '#9fe0b0', label: () => bv().results },
-    { type: 'button', x: 20, y: 708, w: 560, h: 54, size: 24, label: () => (B().overlay ? 'Overlay: ON (walls = rough guess)' : 'Passthrough overlay: off'), active: () => B().overlay,
+    { type: 'label', x: 24, y: 256, w: 552, h: 100, size: 20, lineHeight: 25, wrap: true, color: '#e6eef2', label: () => bv().msg || (bx.method === 'swing' ? 'Calibrate: scope through AL, AM, TOP (then LOW, TOP-AM if cut); trigger, then swing the handle 3 s each time. A = skip / cancel.' : 'Calibrate: scope tip on AL, AM, TOP (then LOW, TOP-AM if cut), scope-hand trigger each time. A = skip / cancel.') },
+    { type: 'label', x: 24, y: 358, w: 552, h: 76, size: 18, lineHeight: 25, wrap: true, weight: 700, color: () => (bv().warn ? '#ffc04d' : '#9fe0b0'), label: () => bv().dist },
+    { type: 'label', x: 24, y: 436, w: 552, h: 24, size: 17, color: '#8fa6b2', label: () => bv().saved },
+    // v25.0: optional holes. LOW (front wall, straight below AL) = figure-of-4 AL portal; TOP-AM (top, beside TOP) = supine AM portal
+    ...[['low', 'LOW'], ['tam', 'TOP-AM']].map(([id, n], i) => ({ type: 'button', x: 20 + i * 190, y: 462, w: 180, h: 44, size: 19, weight: 700,
+      label: () => (bx.frame && bx.frame.holes[id] ? `${n} ✓ (redo)` : `Add ${n} hole`), active: () => bx.step === 'one' && bx.oneId === id,
+      disabled: () => !bx.frame || bx.isBusy(), onPress: () => bx.setHole(id) })),
+    { type: 'button', x: 400, y: 462, w: 180, h: 44, size: 17, label: 'Forget LOW + TOP-AM',
+      disabled: () => !bx.frame || bx.isBusy() || !(bx.frame.holes.low || bx.frame.holes.tam), onPress: () => bx.forgetExtras() },
+    { type: 'label', x: 24, y: 512, w: 552, h: 28, size: 21, weight: 700, color: '#35e0ff', label: () => bx.depthLine('scope') },
+    { type: 'label', x: 24, y: 542, w: 552, h: 28, size: 21, weight: 700, color: '#ffa040', label: () => bx.depthLine('probe') },
+    { type: 'label', x: 24, y: 578, w: 552, h: 26, size: 19, color: '#e6eef2', label: () => (bx.method === 'swing' ? 'Hole check (scope through it, trigger, swing; ≤ 2 mm):' : 'Re-touch check (scope tip, trigger; target ≤ 2 mm):') },
+    ...['al', 'am', 'top', 'low', 'tam'].map((id, i) => ({ type: 'button', x: 20 + i * 113, y: 608, w: 107, h: 52, size: id === 'tam' ? 19 : 22, weight: 700,
+      label: { al: 'AL', am: 'AM', top: 'TOP', low: 'LOW', tam: 'TOP-AM' }[id], active: () => bx.step === 'retouch' && bx.retouchId === id,
+      disabled: () => !bx.frame || !bx.frame.holes[id], onPress: () => bx.retouch(id) })),
+    { type: 'label', x: 24, y: 666, w: 552, h: 28, size: 19, color: '#9fe0b0', label: () => bv().results },
+    { type: 'button', x: 20, y: 700, w: 560, h: 50, size: 24, label: () => (B().overlay ? 'Overlay: ON (walls = rough guess)' : 'Passthrough overlay: off'), active: () => B().overlay,
       onPress: () => { B().overlay = !B().overlay; S.changed(); } },
-    { type: 'label', x: 24, y: 770, w: 552, h: 64, size: 18, lineHeight: 22, wrap: true, weight: 700, color: () => (bv().kneeWarn ? '#ffc04d' : '#e6a0f0'), label: () => bv().knee },
+    { type: 'label', x: 24, y: 756, w: 552, h: 80, size: 18, lineHeight: 22, wrap: true, weight: 700, color: () => (bv().kneeWarn ? '#ffc04d' : '#e6a0f0'), label: () => bv().knee },
     { type: 'button', x: 20, y: 840, w: 250, h: 48, size: 20, weight: 700, label: () => `Knee position… (${POSE_SHORT[B().pose.id]})`, onPress: () => setTab('boxPos') },
     { type: 'button', x: 280, y: 840, w: 190, h: 48, size: 20, weight: 700, label: () => `Contact (${bx.hitsTotal()})…`, onPress: () => setTab('boxContact') },
     { type: 'button', x: 480, y: 840, w: 100, h: 48, size: 20, label: 'Back', onPress: () => setTab('rod') },
@@ -645,19 +653,19 @@ export function makeMenu(ctx) {
   ];
   const boxPosItems = [
     { type: 'label', x: 24, y: 82, w: 552, h: 40, size: 30, weight: 700, label: 'Knee position (box mode)' },
-    ...POSE_IDS.map((id, i) => ({ type: 'button', x: 20 + (i % 2) * 285, y: 132 + Math.floor(i / 2) * 84, w: 275, h: 74, size: 24, weight: 700,
+    ...POSE_IDS.map((id, i) => ({ type: 'button', x: 20 + (i % 2) * 285, y: 128 + Math.floor(i / 2) * 66, w: 275, h: 58, size: 24, weight: 700,
       label: POSE_BUTTON[id], active: () => PS().id === id, onPress: () => kp.set(id) })),
-    { type: 'label', x: 24, y: 300, w: 552, h: 62, size: 18, lineHeight: 21, wrap: true, weight: 700, color: '#9fe0b0',
-      label: () => kp.text() + (PS().id === 'fig4' && ctx.box ? ' ' + ctx.box.fig4Text() : '') },
-    { type: 'button', x: 20, y: 364, w: 560, h: 42, size: 20, active: () => kp.level,
+    { type: 'label', x: 24, y: 258, w: 552, h: 44, size: 18, lineHeight: 21, wrap: true, weight: 700, color: '#9fe0b0', label: () => kp.text() },
+    { type: 'button', x: 20, y: 306, w: 560, h: 40, size: 20, active: () => kp.level,
       label: () => (kp.level ? 'Condyles: LEVEL (both sit on the tibia)' : 'Condyles: AS SCANNED (lateral lifted)'), onPress: () => kp.setLevel(!kp.level) },
-    { type: 'label', x: 24, y: 410, w: 552, h: 38, size: 16, lineHeight: 19, wrap: true, color: '#8fa6b2',
-      label: 'Tibia fixed; femur + patella move. Figure-of-4 also turns the knee: its AM portal goes under the TOP hole.' },
-    ...poseSlider(452, 'Valgus: medial opens', 'valgusMM', 0, 8, 'mm'),
-    ...poseSlider(532, 'Valgus at flexion', 'valgusFlexDeg', 20, 30, '°'),
-    ...poseSlider(612, 'Figure-of-4: lateral opens', 'varusMM', 0, 8, 'mm'),
-    { type: 'label', x: 24, y: 668, w: 552, h: 30, size: 21, color: '#e6eef2', label: 'Left thumbstick press = next position' },
-    { type: 'button', x: 20, y: 708, w: 560, h: 54, size: 22, label: 'Back to the Box page', onPress: () => setTab('box') },
+    // v25.0: where the knee lies (hole pair), portals, foot direction, hints for the LOW / TOP-AM holes
+    { type: 'label', x: 24, y: 352, w: 552, h: 86, size: 17, lineHeight: 21, wrap: true, weight: 700, color: '#e6a0f0',
+      label: () => (ctx.box ? ctx.box.placeText() : '') || 'Tibia fixed; femur + patella move.' },
+    ...poseSlider(478, 'Valgus: medial opens', 'valgusMM', 0, 8, 'mm'),     // slider labels are drawn 34 px above the bar
+    ...poseSlider(558, 'Valgus at flexion', 'valgusFlexDeg', 20, 30, '°'),
+    ...poseSlider(638, 'Figure-of-4: lateral opens', 'varusMM', 0, 8, 'mm'),
+    { type: 'label', x: 24, y: 690, w: 552, h: 26, size: 20, color: '#e6eef2', label: 'Left thumbstick press = next position' },
+    { type: 'button', x: 20, y: 720, w: 560, h: 48, size: 22, label: 'Back to the Box page', onPress: () => setTab('box') },
     ...debugLines(780, 4),
   ];
 

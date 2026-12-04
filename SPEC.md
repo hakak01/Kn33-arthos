@@ -366,6 +366,12 @@ Goal: practise triangulation and full diagnostic knee arthroscopy through a fixe
 Physical setup
 - Box taped/clamped to the table. Front wall: AL hole (high, near top edge) and AM hole, spaced like the AL–AM portals on the Sawbones knee.
 - TOP hole: on the top surface near the front edge = AM portal for figure-of-4. Its distance from AL should equal the AL–AM distance (±1 cm).
+- v25.0 (user's choice, 4 Dec 2026), two OPTIONAL holes so positions look as in theatre:
+  - TOP-AM: on the top surface beside TOP, AL–AM apart (suggested: parallel to the front edge, on the same side as AM is from AL).
+    Extension and valgus lie on their BACK: TOP = AL portal, TOP-AM = AM portal, front of the knee up. TOP is reused (no extra AL hole).
+  - LOW: on the front wall straight BELOW AL, AL–AM apart. Figure-of-4 lies on its LATERAL side: LOW = AL portal, AL = AM portal,
+    front of the knee toward the user, shin across toward the AM side.
+  - Without them the v24 behaviour stays (extension / valgus stand up on AL + AM; figure-of-4 turns toward TOP).
 - Holes covered with slit rubber. Scope rod on right controller, probe rod on left controller (same rods as Sawbones mode).
 - Knee side: same as Sawbones mode by default; setting to switch right/left.
 
@@ -376,6 +382,10 @@ Calibration
 - Each hole stores its wall's inward direction: front holes = horizontal, perpendicular to AL→AM, pointing away from the user; TOP hole = down.
 - Save calibration in localStorage (wrapped in try/catch). On start offer "Use saved calibration".
 - After calibration show AL–AM and AL–TOP distances in cm; warn if they differ by more than 1 cm.
+- v25.0: after TOP the calibration asks for LOW and TOP-AM (A = skip). Box page "Add LOW hole" / "Add TOP-AM hole" calibrates just
+  that hole; "Forget LOW + TOP-AM". They are saved in BOX coordinates (from AL, along AL->AM / up / across), so they stay right after
+  AL / AM / TOP are calibrated again or the box comes back by its anchor. Pairs checked vs AL–AM: TOP–TOP-AM, LOW–AL (AL–TOP only
+  while there is no LOW hole).
 
 Fulcrum lock
 - An instrument is "in" a hole when its rod passes within 1 cm of the hole point and its tip is past that wall. One instrument per hole; either instrument may use any hole.
@@ -400,6 +410,10 @@ Positions (step 3) — switched by a free controller button, animated over ~1 s
 3. 20–30° flexion + valgus (medial compartment opens a few mm; tunable)
 4. Figure-of-4: ~90° flexion + varus (lateral compartment opens; tunable). Whole knee turned around the AL portal so its AM portal sits under the TOP hole.
 - Femur and patella move with position; tibia stays fixed to the box (except the figure-of-4 turn).
+- v25.0: each position lies on its hole pair (js/boxmath.js siteFor / kneePlacement(site)): 90° on AL + AM; extension, valgus on
+  TOP + TOP-AM (on its back); figure-of-4 on LOW + AL (lateral side down). The knee slides to the new pair in 1 s (blendPlacement).
+  Knee position page: where it lies, which hole is which portal, which way the foot points. Monitor: "Scope: use TOP + TOP-AM"
+  when an instrument is in a hole that is not a portal in this position.
 - v22.0 built: positions on the "Knee position…" page (Box page) or left thumbstick press. 90° = the scan as is (~86°).
   Defaults: valgus at 25° flexion opens the medial side 4 mm; figure-of-4 opens the lateral side 4 mm (sliders 0–8 mm, 20–30°).
 

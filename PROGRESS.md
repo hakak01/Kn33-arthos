@@ -1,12 +1,61 @@
 # Progress
 
-## Status (3 Dec 2026, end of session 2)
-- v24.0 (anatomy fixes from the user's box test: ACL, lateral compartment, figure-of-4 hint) BUILT on branch ccr-e47382a1-dn62io
-  (restarted from main after pull request #22 = v23.0 was merged). No pull request yet.
-- Pushed; all Node + browser tests pass. A new pull request is needed to put v24.0 on GitHub Pages (asked the user).
-- Real Quest test pending for v21.0–v24.0 (steps in the entries below).
-- OPEN QUESTION for the user: "supine" extension / valgus in the box needs holes on the TOP surface (see v24.0 "Not built").
-- Next: the user's answer on the box holes; then box step 5 (tasks and scoring) per SPEC.
+## Status (4 Dec 2026)
+- v25.0 (box mode: optional LOW + TOP-AM holes, positions lie as in theatre) BUILT on branch ccr-e47382a1-dn62io (restarted from
+  main after pull request #23 = v24.0 was merged). No pull request yet: one is needed to put v25.0 on GitHub Pages.
+- Real Quest test pending for v21.0–v25.0 (steps in the entries below).
+- Next: the user cuts the two holes and tests v25.0; then box step 5 (tasks and scoring) per SPEC.
+## v25.0 (4 Dec 2026): box mode, LOW + TOP-AM holes (supine extension / valgus, figure-of-4 on its lateral side)
+**Asked (user's answers to the v24.0 question):** 1. Yes to holes on the top surface for supine extension / valgus, but use the
+existing TOP hole as the AL portal so only ONE new hole is needed (TOP-AM). 2. Instead of moving TOP straight above AL, cut a hole
+BELOW AL: in figure-of-4 that LOW hole is the AL portal and the real AL hole is the AM portal.
+**Both work.** Figure-of-4 with the lateral side down needs the AM portal straight above the AL portal, front of the knee toward you:
+LOW (lower) + AL (upper) on the front wall is exactly that, and the rods still go in from the front as in theatre. Supine: front of the
+knee up through the top surface, TOP = AL portal, TOP-AM = AM portal. The leg direction follows from where TOP-AM is cut (right knee:
+TOP-AM parallel to the front edge on the AM side -> femur goes into the box, foot toward you, like standing at the foot of the table;
+TOP-AM behind TOP -> you stand on the lateral side, foot to your right).
+**Built**
+- `js/boxmath.js`: HOLE_IDS al am top low tam (HOLE_NAMES LOW, TOP-AM); boxFrame(al, am, top, eye, extra): the optional holes come from
+  BOX coordinates (toBox / fromBox: from AL along AL->AM, up, across), so they stay right after a new AL / AM / TOP calibration and with
+  the Quest anchor. pairCheck: TOP–TOP-AM and LOW–AL vs AL–AM (AL–TOP only while there is no LOW). SITES front / top / low, sitePair,
+  siteFor (ext + valgus -> top, fig4 -> low, only when both holes of the pair exist), kneePlacement(..., site) (front = as before;
+  top / low: anterior = out of that wall, medial = AL-portal hole -> AM-portal hole, proximal = anterior × medial), blendPlacement
+  (quaternion slerp about the portal midpoint, midpoint on a straight line: 1 s slide), dirWords (foot direction in words), sideOf
+  also gives lowIdealMM. HoleLock skips missing holes and lets go of a forgotten one. depthText(id, f, note).
+- `js/boxmode.js`: calibration AL, AM, TOP, then OPTIONAL LOW, TOP-AM (A = skip; keeps the saved one); setHole('low'|'tam') for one
+  hole; forgetExtras(); aButton(). kneeT(): site from ctx.poseId() (main.js: the position id while positions work, else 90°), 1 s
+  slide between pairs; old figure-of-4 turn toward TOP only without a LOW hole. placeText() (where the knee lies, which hole is which
+  portal, foot direction, hints), fig4Text() (LOW straight below AL check; without LOW: "cut a LOW hole straight below AL"),
+  portalWarn() -> OR monitor "Scope: use TOP + TOP-AM" when an instrument is in a hole that is not a portal now, depthLine
+  "in TOP (AL portal)" / "(not a portal now)". Overlay rings on all holes; holes not used in this position are grey.
+- `js/menu.js`: Box page: "Add LOW hole" / "Add TOP-AM hole" (then "LOW ✓ (redo)"), "Forget LOW + TOP-AM", 5 hole-check buttons
+  (AL AM TOP LOW TOP-AM). Knee position page: placement line (pink). `js/settings.js` box.cal.extra { low, lowHas, tam, tamHas }.
+- Sawbones mode untouched; a box without the new holes behaves as v24.0.
+**Tested (container):** `node tests/boxsites.test.mjs` (new: box coordinates round trip and after a 30° box move, pair checks + text,
+sites, top: front of the knee up / tibia level / foot toward you / portals on TOP + TOP-AM 0.00 mm; low: medial straight up = lateral
+side down 0.0°, foot to your right; LOW 20° off -> 20.0° off lying; TOP-AM behind TOP -> foot to your right; blend rigid, midpoint on
+a straight line, ≤ 3.3 mm per 5 % step; quaternion round trips; LOW / TOP-AM fulcrum lock; forgotten hole) ALL PASS.
+`tests/boxsites.test.cjs` (new, emulator, real atlas): no extra holes = as v24 + hint; Add LOW / Add TOP-AM by touch (saved in box
+coordinates, localStorage); extension slides there (mid-move seen), on its back with portals 0.00 mm on TOP / TOP-AM, registration =
+box knee, femur straight; scope through TOP locked "(AL portal)", contact stop 0.51 mm off with 6.1 mm push; valgus on TOP + TOP-AM;
+figure-of-4 on LOW + AL, 0.0° off lying on its lateral side, foot to your right; scope left in TOP -> monitor "Scope: use LOW + AL",
+scope into LOW "(AL portal)"; overlay 5 rings (unused grey); full calibration with A skipping LOW and TOP-AM keeps them; reload;
+Forget -> front again + "cut a LOW hole" hint; no page errors: ALL PASS.
+Older tests updated for the new flow: box.test.cjs (after TOP the calibration asks for LOW; A, A = skip; depth line "(AL portal)"),
+level.test.cjs (hint now "Cut a LOW hole 4.8 cm straight below AL"). All Node tests pass; browser box, boxsites, level, pose,
+boxcontact, mr pass. Panel screenshots checked: Box page (4-line message, 3-line distances, new buttons) and Knee position page
+(placement line, sliders moved down so their labels do not cover it) fit; long texts were shortened (the panel cuts extra lines).
+**On the Quest (user):**
+1. Cut the two holes (box, front view, right knee: AL on your LEFT):
+   1. LOW: front wall, straight BELOW the AL hole, 4.8 cm lower (centre to centre = your AL–AM spacing). Same rubber slit cover.
+   2. TOP-AM: top surface, 4.8 cm from the TOP hole, in a line parallel to the front edge, on the same side as AM (to the right of TOP).
+2. Enter MR, Box page: "Use saved" (or Calibrate box: after TOP it asks for LOW and TOP-AM; A = skip).
+   With a saved box: press "Add LOW hole", scope through LOW, trigger, swing 3 s; then "Add TOP-AM hole" the same way.
+3. Check the distances line: TOP–TOP-AM and LOW–AL should be within 1 cm of AL–AM. Run the hole check on LOW and TOP-AM (≤ 2 mm).
+4. Knee position page: Extension -> the knee slides to the TOP holes, "lying on its back… Foot points toward you". Scope into TOP,
+   probe into TOP-AM. Valgus: same holes. Figure-of-4 -> "lying on its lateral side", scope into LOW, probe into AL.
+5. Tell me: does each position look and feel right (where the femur / foot go, the view from each portal)?
+
 ## v24.0 (3 Dec 2026): anatomy fixes from the box test
 **Asked (user, after trying the box):** 1. How can the arthroscopic anatomy be made more accurate (steps)? 2. The ACL is inserted too far
 anterior: to enter the medial compartment the scope has to pass through the ACL. 3. At 90° the lateral compartment is too roomy.

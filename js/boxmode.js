@@ -1,6 +1,9 @@
 // Box mode (portal box trainer), step 1: box calibration, fulcrum lock, checks, passthrough overlay.
 // v21.0: swing calibration (default): rod through the hole, handle swung 3 s -> hole = point closest to all rod lines.
 // Step 2: kneeT() = where the atlas knee sits in the box (tibia fixed, portal points on the AL / AM holes).
+// v25.0: optional LOW hole (front wall, straight below AL) and TOP-AM hole (top surface, beside TOP). Extension / valgus then
+// lie on their back on TOP (AL portal) + TOP-AM (AM portal); figure-of-4 lies on its lateral side on LOW (AL portal) + AL
+// (AM portal). The knee slides to the new hole pair in 1 s (boxmath siteFor, kneePlacement(site), blendPlacement).
 // Step 4 (v23.0): afterKnee() = contact. Nothing real is inside the box, so the drawn scope / probe in a hole slide back along
 // their rods to stop on the virtual bone + cartilage (scope also on the menisci; the probe may press a meniscus in by "Meniscus
 // gives"); push = how far the hand is past the stop -> buzz, red picture edge, cartilage hits (maths: js/boxmath.js STOP...).
@@ -10,11 +13,13 @@
 import * as THREE from 'three';
 import * as S from './settings.js';
 import { kneePlacement, turnPlacement, boxFrame, distText, HoleLock, Sampler, LineSampler, linePivot, swingGrade, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M,
+  EXTRA_IDS, siteFor, sideOf, blendPlacement, toBox, SITE_TEXT, dirWords,
   toAnchor, fromAnchor, dirToAnchor, dirFromAnchor, STOP, clearance, nearestPart, stopDepth, giveStop, PushTracker, pushPulse } from './boxmath.js';
 import { gradient } from './sdf.js';
+import { ANIM_S } from './posemath.js';
 
 const RETOUCH_LIMIT_MM = 2;    // target: re-touch of a hole within 2 mm of its saved point
-const STEPS = ['al', 'am', 'top'];
+const STEPS = ['al', 'am', 'top', 'low', 'tam'];   // LOW and TOP-AM are optional (A = skip)
 const COL = { scope: 0x35e0ff, probe: 0xffa040 };
 const NAME = { scope: 'Scope', probe: 'Probe' };
 const FLASH_S = 1.5;           // step 4: "CARTILAGE HIT" stays this long on the OR monitor
@@ -24,12 +29,13 @@ export const GIVE_STEPS = [0, 1, 2, 3, 4, 5];   // "Meniscus gives" button (mm)
 
 export class BoxMode {
   /** ctx: { scene, rod, probe, rodMount, probeMount, scopeTip(), scopeLine() -> { a, d, L } (raw grip), headPos(), frozen(role), pulse(role,k,ms), changed(),
+   *  tibia() (atlas tibia frame), poseTurn() (old figure-of-4 turn 0..1), poseId() (knee position id while positions work, else 'flex90'),
    *  kneeSDF() -> { toScan (Matrix4 room -> scan), hard(x,y,z), men(x,y,z), tissue(p) } | null (step 4: the knee's surfaces) } */
   constructor(ctx) {
     this.c = ctx;
     this.frame = null;                   // active box frame (after calibration or "Use saved calibration")
-    this.step = 'idle';                  // 'idle' | 'al' | 'am' | 'top' (calibrating) | 'retouch'
-    this.retouchId = null;
+    this.step = 'idle';                  // 'idle' | 'al' | 'am' | 'top' | 'low' | 'tam' (calibrating) | 'retouch' | 'one' (one optional hole)
+    this.retouchId = null; this.oneId = null;
     this.sampler = new Sampler(0.5, 0.003);
     this.swing = new LineSampler();       // swing method: rod lines for 3 s
     this._progT = 0;
@@ -64,41 +70,87 @@ export class BoxMode {
   get method() { return S.settings.box.method === 'touch' ? 'touch' : 'swing'; }
 
   // ---------- step 2: knee in the box ----------
-  /** Knee pose { R, t } (scan frame -> room, as reg.T) or null: box mode off, box not calibrated, or no atlas yet. Cached per frame. */
+  /** v25.0: the hole pair the knee sits on for the current position ('front' | 'top' | 'low'). */
+  siteNow() { return siteFor(this.c.poseId ? this.c.poseId() : 'flex90', this.frame); }
+  /** Knee pose { R, t } (scan frame -> room, as reg.T) + portals, site, text… or null: box mode off, box not calibrated, or no atlas
+   *  yet. When the position changes to another hole pair the knee slides there in ANIM_S (as the femur moves, js/kneepose.js). */
   kneeT() {
-    if (!this.on || !this.frame) return null;
+    if (!this.on || !this.frame) { this._site = undefined; this._last = null; this._from = null; return null; }
     const tib = this.c.tibia && this.c.tibia();
     if (!tib) return null;
-    const turn = this.c.poseTurn ? this.c.poseTurn() : 0;   // step 3: figure-of-4 turn of the whole knee (0..1)
-    const key = JSON.stringify([this.frame.origin, this.frame.holes.al.n, this.frame.holes.am.p, this.frame.holes.top.p, tib.J, S.settings.box.portals, turn]);
-    if (key !== this._pk) { this._pk = key; this._place = turnPlacement(kneePlacement(this.frame, tib, S.settings.box.portals), this.frame, turn); }
-    return this._place;
+    const f = this.frame, site = this.siteNow();
+    // step 3 fallback: figure-of-4 WITHOUT a LOW hole turns the whole knee so its AM portal goes toward TOP (0..1)
+    const turn = site === 'front' && !f.holes.low && this.c.poseTurn ? this.c.poseTurn() : 0;
+    const key = JSON.stringify([site, f.holes.al.n, HOLE_IDS.map(id => f.holes[id] ? f.holes[id].p : 0), tib.J, S.settings.box.portals, turn]);
+    if (key !== this._pk) {
+      this._pk = key;
+      const base = kneePlacement(f, tib, S.settings.box.portals, site);
+      this._target = site === 'front' ? turnPlacement(base, f, turn) : base && { ...base, ...sideOf(base, f) };
+    }
+    if (site !== this._site) {           // another hole pair: move there from where the knee is now
+      this._from = this._site !== undefined && this._last ? this._last : null; this._site = site; this._t0 = this.t;
+    }
+    let place = this._target;
+    if (this._from) {
+      const k = (this.t - this._t0) / ANIM_S;
+      if (k >= 1 || !place) this._from = null;
+      else place = blendPlacement(this._from, place, k <= 0 ? 0 : k * k * (3 - 2 * k));
+    }
+    this._last = place;
+    return place;
   }
-  /** v24.0 figure-of-4: how far the knee is from lying on its lateral side, and where the TOP hole would have to be. */
+  /** Figure-of-4 line: on LOW + AL (v25.0), or the old TOP turn with the hint to cut a LOW hole. '' in other positions. */
   fig4Text() {
     const p = this.kneeT();
-    if (!p || p.sideDeg === undefined) return '';
-    if (p.sideDeg <= 15) return `Figure-of-4: knee lies on its lateral side (${Math.round(p.sideDeg)}° off).`;
-    return `Figure-of-4: the knee is ${Math.round(p.sideDeg)}° short of lying on its lateral side. To lie on its side, cut the TOP hole ` +
-      `straight above AL, ${(dist(p.portals.al, p.portals.am) * 100).toFixed(1)} cm higher (yours is ${(p.topIdealMM / 10).toFixed(1)} cm from that spot).`;
+    if (!p || p.sideDeg === undefined || S.settings.box.pose.id !== 'fig4') return '';
+    const sp = (dist(p.portals.al, p.portals.am) * 100).toFixed(1), deg = Math.round(p.sideDeg);
+    if (p.site === 'low') return deg <= 15 ? `Lateral side down (${deg}° off).`   // short: the page shows 4 lines
+      : `Tilted ${deg}°: LOW should be straight below AL, ${sp} cm lower (yours is ${(p.lowIdealMM / 10).toFixed(1)} cm off).`;
+    if (deg <= 15) return `Figure-of-4: lies on its lateral side (${deg}° off).`;
+    return `Figure-of-4: ${deg}° short of lying on its lateral side. Cut a LOW hole ${sp} cm straight below AL and add it on the Box page.`;
+  }
+  /** Knee position page: where the knee lies now, which holes are its portals, which way the foot points; hints for missing holes. */
+  placeText() {
+    const p = this.kneeT(), tib = this.c.tibia && this.c.tibia();
+    if (!p || !tib) return '';
+    const f = this.frame, id = S.settings.box.pose.id, posing = (this.c.poseId ? this.c.poseId() : 'flex90') === id;
+    const R = p.R, u = tib.u, foot = [0, 3, 6].map(r => -(R[r] * u[0] + R[r + 1] * u[1] + R[r + 2] * u[2]));
+    let t = p.turnDeg > 1 ? `Knee turned ${Math.round(p.turnDeg)}° about the AL hole toward TOP (no LOW hole).`   // old figure-of-4 way
+      : `Knee ${SITE_TEXT[p.site]}${p.moving ? ' (moving…)' : ''}: AL portal = ${HOLE_NAMES[p.ids.al]} hole, AM portal = ${HOLE_NAMES[p.ids.am]} hole.`;
+    if (p.site !== 'front') t += ` Foot points ${dirWords(f, foot)}.`;
+    if (posing && (id === 'ext' || id === 'valgus') && !f.holes.tam) t += ' To lie on its back: cut a TOP-AM hole beside TOP (AL–AM apart) and add it on the Box page.';
+    if (id === 'fig4') t += ' ' + this.fig4Text();
+    return t;
+  }
+  /** OR monitor corner: an instrument is in a hole that is not one of the knee's portals now (e.g. still in AL after a move to TOP). */
+  portalWarn() {
+    const p = this.on && this.frame ? this.kneeT() : null;
+    if (!p) return [];
+    const off = ['scope', 'probe'].filter(n => { const id = this.cur[n].id; return id && id !== p.ids.al && id !== p.ids.am; });
+    return off.length ? [`${off.map(n => NAME[n]).join(' + ')}: use`, `${HOLE_NAMES[p.ids.al]} + ${HOLE_NAMES[p.ids.am]}`] : [];
   }
   kneeText() { const p = this.kneeT(); return p ? p.text : (this.on ? (this.frame ? 'Knee: atlas not loaded yet.' : 'Calibrate the box and the knee is placed on the AL and AM holes.') : ''); }
 
   // ---------- calibration ----------
   /** What to do for one hole, in the chosen method. */
   _ask(id) {
-    const H = HOLE_NAMES[id];
+    const H = HOLE_NAMES[id], opt = this.step === id && EXTRA_IDS.includes(id);   // optional step of "Calibrate box"
+    if (opt) return `OPTIONAL ${H} hole (${id === 'low' ? 'front wall, below AL' : 'top, beside TOP'}): ` +   // short: the panel cuts long text
+      (this.method === 'swing' ? 'scope through it, trigger, swing 3 s.' : 'scope tip on its centre, trigger.') +
+      ` A = skip (${S.settings.box.cal.extra[id + 'Has'] ? 'keeps the saved one' : 'no such hole'}).`;
     return this.method === 'swing'
       ? `${H}: push the scope through the ${H} hole (tip 2–5 cm inside the box), press the trigger, then swing the handle in a small circle for 3 s.`
       : `Touch the scope tip to the centre of the ${H} hole, hold still, press the trigger.`;
   }
+  /** Calibration step running (any hole of "Calibrate box"). */
+  calibrating() { return STEPS.includes(this.step); }
   startCalibrate() { this.pts = {}; this.step = 'al'; this.sampler.reset(); this.swing.reset(); this.msg = this._ask('al'); this.c.changed(); }
-  cancel() { this.step = 'idle'; this.retouchId = null; this.sampler.reset(); this.swing.reset(); this.msg = 'Cancelled.'; this.c.changed(); }
+  cancel() { this.step = 'idle'; this.retouchId = null; this.oneId = null; this.sampler.reset(); this.swing.reset(); this.msg = 'Cancelled.'; this.c.changed(); }
   /** Box page button: swing <-> touch (not while a hole is being recorded). */
   toggleMethod() {
     if (this.isBusy()) return;
     S.settings.box.method = this.method === 'swing' ? 'touch' : 'swing'; S.changed();
-    if (this.step !== 'idle') this.msg = this._ask(this.step === 'retouch' ? this.retouchId : this.step);
+    if (this.step !== 'idle') this.msg = this._ask(this.step === 'retouch' ? this.retouchId : this.step === 'one' ? this.oneId : this.step);
     this.c.changed();
   }
 
@@ -106,7 +158,7 @@ export class BoxMode {
     const c = this.saved;
     if (!c.has) return;
     if (this.anchorFrame && this.anchor && this.frame) { this.msg = 'The saved box is already placed by its Quest anchor. Re-touch a hole to check it.'; this.c.changed(); return; }
-    this.frame = this._frameOf(c.al, c.am, c.top, c.nFront); this.anchorFrame = false;
+    this.frame = this._frameOf(c.al, c.am, c.top, c.nFront); this.anchorFrame = false;   // + LOW / TOP-AM if saved
     this.msg = (this.anchorState === 'looking' ? 'Saved box loaded; its Quest anchor is still being looked for (it will move the box when found). '
       : 'Saved box loaded WITHOUT a Quest anchor: the room may have shifted since. ') + 'Re-touch each hole; if FAIL, calibrate again.';
     this.c.changed();
@@ -114,7 +166,32 @@ export class BoxMode {
   _frameOf(al, am, top, nFront) {
     // eye chosen so "away from the user" gives the stored front direction
     const eye = nFront ? [al[0] - nFront[0], al[1] - nFront[1], al[2] - nFront[2]] : null;
-    return boxFrame(al, am, top, eye);
+    return boxFrame(al, am, top, eye, this._extra());
+  }
+  /** v25.0: saved optional holes in box coordinates { low, tam } (null = not cut / not calibrated). */
+  _extra() { const e = S.settings.box.cal.extra; return { low: e.lowHas ? e.low : null, tam: e.tamHas ? e.tam : null }; }
+  /** Same box, optional holes changed: rebuild the frame (keeps an anchored frame anchored). */
+  _rebuild() { if (this.frame) { const h = this.frame.holes; this.frame = this._frameOf(h.al.p, h.am.p, h.top.p, h.al.n); } }
+
+  /** Box page "Add LOW" / "Add TOP-AM": calibrate that one optional hole of the current box (A = cancel). */
+  setHole(id) {
+    if (!EXTRA_IDS.includes(id) || this.isBusy()) return;
+    if (!this.frame) { this.msg = 'Calibrate the box (or Use saved) first.'; this.c.changed(); return; }
+    this.step = 'one'; this.oneId = id; this.retouchId = null; this.sampler.reset(); this.swing.reset();
+    this.msg = this._ask(id) + ' A = cancel.'; this.c.changed();
+  }
+  /** Box page "Forget LOW + TOP-AM": the box has no optional holes any more (positions go back to the front holes). */
+  forgetExtras() {
+    if (this.isBusy()) return;
+    const e = S.settings.box.cal.extra; e.lowHas = false; e.tamHas = false;
+    this._rebuild(); S.changed(); S.save();
+    this.msg = 'LOW and TOP-AM forgotten: extension / valgus stand up on AL + AM, figure-of-4 turns toward TOP.'; this.c.changed();
+  }
+  /** A on the Box page: skip an optional hole during "Calibrate box"; else cancel. */
+  aButton() {
+    if (!this.isBusy() && this.step === 'low') { this.step = 'tam'; this.msg = `LOW skipped. Now ${this._ask('tam')}`; this.c.changed(); return; }
+    if (!this.isBusy() && this.step === 'tam') { this.step = 'idle'; this.msg = 'TOP-AM skipped. Box calibration done.'; this.c.changed(); return; }
+    if (this.step !== 'idle') this.cancel();
   }
 
   retouch(id) {
@@ -156,18 +233,27 @@ export class BoxMode {
       if (b.results.length > 20) b.results.splice(0, b.results.length - 20);
       this.step = 'idle'; this.retouchId = null; S.changed(); return;
     }
+    if (this.step === 'one' || EXTRA_IDS.includes(this.step)) {   // v25.0: an optional hole, stored in box coordinates
+      const id = this.step === 'one' ? this.oneId : this.step, e = S.settings.box.cal.extra;
+      e[id] = toBox(this.frame, p).map(v => Math.round(v * 1e6) / 1e6); e[id + 'Has'] = true;
+      this._rebuild(); S.changed(); S.save();
+      if (this.step === 'low') { this.step = 'tam'; this.msg = `LOW saved${note}. Now ${this._ask('tam')}`; return; }
+      this.step = 'idle'; this.oneId = null;
+      this.msg = `${HOLE_NAMES[id]} saved${note}. ` + (id === 'low' ? 'Figure-of-4 now lies on LOW + AL.' : 'Extension and valgus now lie on TOP + TOP-AM.');
+      return;
+    }
     this.pts[this.step] = [...p];
     const i = STEPS.indexOf(this.step);
     if (i < 2) { this.step = STEPS[i + 1]; this.msg = `${HOLE_NAMES[STEPS[i]]} saved${note}. Now ${this._ask(this.step)}`; return; }
-    // all three touched: build the frame, save it
+    // AL, AM, TOP done: build the frame (saved LOW / TOP-AM kept: they are box coordinates), save it; then the optional holes
     const eye = this.c.headPos();
-    const f = boxFrame(this.pts.al, this.pts.am, this.pts.top, eye);
-    this.frame = f; this.step = 'idle';
+    const f = boxFrame(this.pts.al, this.pts.am, this.pts.top, eye, this._extra());
+    this.frame = f; this.step = 'low';
     const c = S.settings.box.cal;
     c.has = true; c.al = [...this.pts.al]; c.am = [...this.pts.am]; c.top = [...this.pts.top]; c.nFront = [...f.holes.al.n];
     c.date = new Date().toISOString().slice(0, 16); c.method = this.method;
     this.newAnchor(); S.changed(); S.save();   // save now: a new calibration must not be lost if the browser closes
-    this.msg = `Box calibrated and saved (${this.method} method)${note}.`;
+    this.msg = `Box saved${note}. Now ${this._ask('low')}`;   // short: the panel shows 4 lines
   }
 
   // ---------- Quest anchor at AL (v20.2) ----------
@@ -411,12 +497,14 @@ export class BoxMode {
     const show = !!S.settings.box.overlay && !!this.frame;
     this.group.visible = show;
     if (!show) return;
-    const f = this.frame, key = JSON.stringify([f.origin, f.holes.al.n, f.holes.am.p, f.holes.top.p]);
+    const f = this.frame, key = JSON.stringify([f.holes.al.n, HOLE_IDS.map(id => f.holes[id] ? f.holes[id].p : 0)]);
     if (key !== this.built) this._build(f, key);
     const kp = this.kneeT();
     this.kneeMarks.visible = !!kp;
     if (kp) { this.kneeMarks.children[0].position.fromArray(kp.portals.al); this.kneeMarks.children[1].position.fromArray(kp.portals.am); }
-    for (const id of HOLE_IDS) this.rings[id].material.color.setHex(this.cur.scope.id === id ? COL.scope : this.cur.probe.id === id ? COL.probe : 0x6bff6b);
+    // ring colours: instrument in it; green = a portal of the knee now; grey = not used in this position
+    for (const id of Object.keys(this.rings)) this.rings[id].material.color.setHex(this.cur.scope.id === id ? COL.scope : this.cur.probe.id === id ? COL.probe
+      : !kp || id === kp.ids.al || id === kp.ids.am ? 0x6bff6b : 0x8a8a8a);
     for (const name of ['scope', 'probe']) {
       const mount = name === 'scope' ? this.c.rodMount : this.c.probeMount, ln = this.rodLines[name], c = this.cur[name];
       ln.visible = mount.visible;
@@ -435,8 +523,10 @@ export class BoxMode {
     while (this.group.children.length > 1) { const o = this.group.children.pop(); o.geometry && o.geometry.dispose(); }   // child 0 = kneeMarks
     const mat = (c, o = 1) => new THREE.LineBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: o });
     const V = a => new THREE.Vector3(...a), up = new THREE.Vector3(0, 0, 1);
+    this.rings = {};
     for (const id of HOLE_IDS) {
       const h = f.holes[id];
+      if (!h) continue;                  // optional hole not cut
       const ring = new THREE.Mesh(new THREE.TorusGeometry(IN_RADIUS_M, 0.0012, 8, 36), new THREE.MeshBasicMaterial({ color: 0x6bff6b, depthTest: false }));
       ring.position.copy(V(h.p)); ring.quaternion.setFromUnitVectors(up, V(h.n)); ring.renderOrder = 9;
       this.rings[id] = ring; this.group.add(ring);
@@ -457,13 +547,15 @@ export class BoxMode {
 
   // ---------- text for the headset panel / web page ----------
   depthLine(name) {
-    const c = this.cur[name];
-    return `${name === 'scope' ? 'Scope' : 'Probe'}: ${this.on && this.frame ? depthText(c.id, c.f) : 'box mode off or not calibrated'}`;
+    const c = this.cur[name], p = c.id && this.on && this.frame ? this.kneeT() : null;
+    const role = p ? (c.id === p.ids.al ? 'AL portal' : c.id === p.ids.am ? 'AM portal' : 'not a portal now') : '';
+    return `${name === 'scope' ? 'Scope' : 'Probe'}: ${this.on && this.frame ? depthText(c.id, c.f, role) : 'box mode off or not calibrated'}`;
   }
   view() {
     const c = this.saved, f = this.frame;
     const title = this.step === 'idle' ? (f ? 'Box calibrated' : 'Box not calibrated') :
-      this.step === 'retouch' ? `Re-touch ${HOLE_NAMES[this.retouchId]}` : `Calibrating: touch ${HOLE_NAMES[this.step]}`;
+      this.step === 'retouch' ? `Re-touch ${HOLE_NAMES[this.retouchId]}` : this.step === 'one' ? `Adding ${HOLE_NAMES[this.oneId]}` :
+      `Calibrating ${HOLE_NAMES[this.step]}`;   // short: the panel title is one line
     const results = S.settings.box.results.slice(-3).map(r => `${HOLE_NAMES[r.hole]} ${r.mm} mm ${r.pass ? 'ok' : 'FAIL'}`).join(' · ');
     return { title, msg: this.msg, dist: distText(f), saved: c.has ? `Saved: ${c.date.replace('T', ' ')}${c.method ? ' · ' + c.method : ''} · ${this.anchorText()}` : 'No saved calibration', results: results ? `Last hole check: ${results}` : '', warn: !!(f && f.warn), knee: this.kneeText(), kneeWarn: !!(this.kneeT() && this.kneeT().warn) };
   }
