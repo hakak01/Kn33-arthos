@@ -2,7 +2,7 @@
 
 ## Status (4 Dec 2026)
 - v26.0 (DISEASE PLAN phase 1: meniscal tears moved by the probe hook) BUILT on branch ccr-e47382a1-dn62io, on top of v25.0
-  (v25.0 is not merged to main yet). A pull request is needed to put v25.0 + v26.0 on GitHub Pages.
+  (v25.0 was not merged to main). Pull request #24 opened (v25.0 + v26.0) so the user can test on the Quest after merging.
 - Real Quest test pending for v21.0–v26.0 (steps in the entries below).
 - Next: DISEASE PLAN phase 2 (ACL pathology), then phase 3 (the probe as a shaver). Box step 5 (tasks + scoring) still open.
 ## v26.0 (4 Dec 2026): DISEASE PLAN phase 1, meniscal tears you can move with the hook
@@ -35,7 +35,8 @@ hooked, pulled 10 mm -> moved 8.5 mm + UNSTABLE, stop rule sees the moved piece 
 still there (0.9 mm), box mode leaves the held piece out, let go = stays, pushed back = REDUCED; displaced start 9.1 mm; stable
 tear: ≤ 2.2 mm, slips off, springs back; no push into the rim (≤ 0.3 mm); flap lifted from below turns 25° and stays; horizontal
 leaf lifts 1 mm as a bump (0.40 at 35°), never pushed down; radial edge opens 2.8 mm, stops at the other edge, springs back;
-follows the trace warp. ALL PASS. `tests/disease.test.cjs` (new, emulator): see the results below. Older Node tests pass (dent,
+follows the trace warp. ALL PASS. `tests/disease.test.cjs` (new, emulator): all pass (first run, before the cached-mesh fix and the
+CPU line were added; re-run still to do). Browser tests hook, probe, contact, mr, check, tour pass; boxcontact and optics were still running. Older Node tests pass (dent,
 contact, probe, tri, boxstop, atlas). Browser tests updated for 12 tabs (check, optics, probe, tour).
 **Medical sources used:** Weiss CB et al. J Bone Joint Surg Am 1989;71(6):811-22 (PMID 2745476: stable longitudinal tears heal;
 the < 3 mm probing rule is in the paper's text); LaPrade CM et al. Am J Sports Med 2015;43(2):363-9 (PMID 25451789,
