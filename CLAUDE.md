@@ -111,13 +111,35 @@ soft.mjs after). Box knee LEVEL (default; settings.box.pose.level; posemath inp.
 = the closer side's scan gap, so at 90° the condyles sit alike; kneepose setLevel; page button "Condyles: LEVEL / AS SCANNED";
 parts.squashMenisci() after setPose: meniscus vertices down along the tibia up to 0.3 mm under the femur, max 5 mm, then along
 the femur gradient; render only, stop-rule fields unchanged). boxmath sideOf + boxmode fig4Text: figure-of-4 lies on its lateral
-side only with the TOP hole straight above AL (+ AL–AM spacing). Supine extension/valgus would need top-surface holes (asked user).
-Tests: tests/levelpose.test.mjs, tests/level.test.cjs; pose.test.cjs runs with level OFF.
+side only with the TOP hole straight above AL (+ AL–AM spacing). Tests: tests/levelpose.test.mjs, tests/level.test.cjs; pose.test.cjs runs with level OFF.
+v25.0 optional holes (user's answer): LOW (front wall, straight below AL) + TOP-AM (top, beside TOP); boxmath HOLE_IDS al am top low tam,
+boxFrame(.., extra) with extra in BOX coordinates (toBox/fromBox; settings.box.cal.extra { low, lowHas, tam, tamHas }), pairCheck;
+SITES front (AL+AM) / top (TOP = AL portal, TOP-AM = AM portal, front of the knee up) / low (LOW = AL portal, AL = AM portal, lateral
+side down); siteFor(poseId, frame): ext + valgus -> top, fig4 -> low when both holes exist; kneePlacement(frame, tib, portals, site);
+blendPlacement (1 s slide, about the portal midpoint); old turnPlacement only when there is no LOW hole. boxmode: kneeT() site +
+blend (ctx.poseId), setHole / forgetExtras / aButton (A skips LOW, TOP-AM in "Calibrate box"), placeText, portalWarn (monitor),
+depthLine "(AL portal)". Tests: tests/boxsites.test.mjs, tests/boxsites.test.cjs.
+
+## Disease module (DISEASE PLAN in SPEC.md, one phase per session): phase 1 BUILT v26.0
+Phase 1 meniscal tears: js/tearmath.js (plain, Node + app: TEAR_GEOS cut shapes in the meniscus POLAR frame (js/menwarp.js,
+θ 0 ant / 90 med / 180 post; s = 0 free edge … 1 rim; cuts long / horiz (height table hc in tears.json) / radial / flap (flapTri)),
+TEAR_CASES (8: none, mm_long STABLE, mm_bucket, mm_bucket_disp (start 9 mm to the notch), mm_horiz, mm_flap, mm_root, lm_radial;
+move { maxMM, stays, friction, judge, L, sigma, maxDeg }), cutDist (builder), Tear: weights per piece (shift / hinge), movePoint,
+unmove + restOf (inverse, damped from several starts), dist(p, excl) = min(part that stays = intact field with moved pieces'
+regions taken out, each moved piece via restOf), constrain, update(g hook) -> events grab / release / slip / unstable (judge only,
+> 3 mm) / reduced; stays = press ratchets, let go 1 mm back (TEAR_TRACK)). tools/parts/tears.mjs (after atlas.mjs, ~65 s; prints
+numbers only) -> models/atlas/tears/<geo>.glb + tears.json. js/disease.js Disease (main.js `disease`, update before dent.update;
+loads the GLB (Draco), parts.setMeniscusGeometry(key, geo|null) (menIntact keeps the atlas mesh; same material / warp / squash),
+parts.tearHook { key, dist(p, box) } used by menDist(x, y, z, box) + menDistKey; moves only the piece's vertices from a rest copy
+taken when parts.menVersion changes (warp / squash), pushes them out of bone, local normals; buzz on the probe hand; view() /
+monitorLines()). Dent waits while a piece is held (main.js probeOK). Box kneeSDF men = menDist(.., true) (held piece left out).
+Tab "Disease" (12 tabs, x = 20 + i·47): cases, status, Reset case (= A), Show name (monitor), Buzz. settings.disease { caseId,
+showName, buzz }. Tests: tests/tear.test.mjs (Node), tests/disease.test.cjs (emulator; disease-*.png). Next: phase 2 ACL.
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
 - js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
-- js/menu.js: headset panel layout, 10 tabs (Calib, Register, Scope, Parts, Menisci, Optics, Tour, Check, Smooth, Manual).
+- js/menu.js: headset panel layout, 12 tabs (Calib, Register, Scope, Parts, Menisci, Optics, Tour, Check, Probe, Disease, Smooth, Manual).
 - js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor;
   near 0.5 mm, far 150 mm. Stop rule (updateTip): lens pulled back along the shaft to 0.5 mm outside bone/menisci
   (smoothed), joint envelope (soft push), "outside the joint"; debug overlay on the monitor.
@@ -222,6 +244,8 @@ Tests: tests/levelpose.test.mjs, tests/level.test.cjs; pose.test.cjs runs with l
   Probe phase 6: `node tests/tri.test.mjs`; `tests/tri.test.cjs <dir> <url>` (scope ON, 0° lens: views planned for the
   5 drill targets, tip in view, clock position vs the pixels of the hook tip ball, soft tissue / bone hide it, loss, find,
   not-seen path, hint, full drill, skip, stop, results, reload; tri-*.png; ~5 min).
+  Disease phase 1: `node tests/tear.test.mjs`; `tests/disease.test.cjs <dir> <url>` (cases on the tab, torn mesh swapped, hook +
+  pull the bucket handle, stays, Reset, displaced -> reduced, stable tear slips + springs back, other cases, reload; ~5 min).
   Packages: three-0.176.0, three-mesh-bvh-0.9.1, iwer-2.8.0.
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set

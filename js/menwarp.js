@@ -111,6 +111,19 @@ function filled(src, key) {
   });
 }
 
+/** Disease phase 1 (js/tearmath.js): a profile as a function of angle, th -> { rin, rout, hin, hout, hb } (metres),
+ *  gaps filled and linear between bin centres around the ring (the same interpolation as makeWarp). */
+export function profileSampler(P) {
+  const S = {};
+  for (const k of ['rin', 'rout', 'hin', 'hout', 'hb']) if (P[k]) S[k] = filled(P, k);
+  if (!S.hb) S.hb = S.hin.map((x, i) => Math.min(x, S.hout[i]) - 0.006);
+  return th => {
+    const x = th / TAU * NBIN - 0.5, i0 = Math.floor(x), t = x - i0, i = ((i0 % NBIN) + NBIN) % NBIN, j = (i + 1) % NBIN;
+    const at = a => a[i] * (1 - t) + a[j] * t, rin = at(S.rin);
+    return { rin, rout: Math.max(at(S.rout), rin + 0.002), hin: at(S.hin), hout: at(S.hout), hb: at(S.hb) };
+  };
+}
+
 /** Radius map, piecewise linear and increasing: 0 -> 0, a1 -> b1 (inner rim), a2 -> b2 (outer rim), then a constant
  *  shift. rmap(rmap(r, a1, a2, b1, b2), b1, b2, a1, a2) = r (exact inverse). */
 function rmap(r, a1, a2, b1, b2) {

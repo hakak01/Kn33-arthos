@@ -26,7 +26,7 @@ export class Speed {
     this.renderer = renderer;
     this.frames = [];           // [time ms, duration ms] of recent frames
     this.fps = 0; this.worstMS = 0;
-    this.cpu = { scope: 0, eyes: 0, tour: 0, contact: 0, box: 0 };   // smoothed CPU ms per frame (box = box mode contact stop)
+    this.cpu = { scope: 0, eyes: 0, tour: 0, contact: 0, box: 0, disease: 0 };   // smoothed CPU ms per frame (box = box mode contact stop, disease = torn pieces)
     this.gpuMS = null;          // GPU time of the scope picture (null = not available)
     this.tris = 0;              // triangles in the scope picture
     this.goodS = 0; this.changedT = 0; this.ban = {};   // ban[step] = { t: when it was too slow, s: wait (s) }
@@ -116,7 +116,7 @@ export class Speed {
   /** One line for the debug box / panel. */
   text() {
     const c = this.caps(), f = x => x.toFixed(1);
-    return `Speed ${Math.round(this.fps)}/${Math.round(this.hz())} fps · worst ${Math.round(this.worstMS)} ms · CPU scope ${f(this.cpu.scope)} + view ${f(this.cpu.eyes)} + contact ${f(this.cpu.contact)}${this.cpu.box > 0.05 ? ` + box ${f(this.cpu.box)}` : ''} ms` +
+    return `Speed ${Math.round(this.fps)}/${Math.round(this.hz())} fps · worst ${Math.round(this.worstMS)} ms · CPU scope ${f(this.cpu.scope)} + view ${f(this.cpu.eyes)} + contact ${f(this.cpu.contact)}${this.cpu.box > 0.05 ? ` + box ${f(this.cpu.box)}` : ''}${this.cpu.disease > 0.05 ? ` + tear ${f(this.cpu.disease)}` : ''} ms` +
       `${this.gpuMS !== null ? ` · GPU scope ${f(this.gpuMS)} ms` : ''} · ${Math.round(this.tris / 1000)}k tri · ${settings.perf.auto ? `auto step ${this.level} (${c.text})` : 'auto off'}`;
   }
 }

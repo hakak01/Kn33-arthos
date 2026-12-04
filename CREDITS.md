@@ -18,8 +18,12 @@ repository (https://simtk.org/svn/openknee/oks/oks001/dat/Geometry, project page
   infrapatellar fat pad as one surface, medial plica, ligamentum mucosum, synovial fronds) and a cavity field
   (soft.glb, soft.json, soft_cavity.bin). Built on the atlas, so shared under the same licence.
 
+- Disease phase 1 (tools/parts/tears.mjs): torn copies of the fitted atlas menisci (a thin slit cut in: longitudinal,
+  bucket handle, horizontal, flap, root, radial) in models/atlas/tears/ (*.glb, tears.json). Built on the atlas, so shared
+  under the same licence.
+
 Because of the ShareAlike term, **`models/atlas/` (atlas.glb, joint_sdf.bin, manifest.json, soft.glb, soft.json,
-soft_cavity.bin) is shared under CC BY-SA 3.0**
+soft_cavity.bin, tears/) is shared under CC BY-SA 3.0**
 too. This does not change the licence of the rest of the app. The original STL files are not in this repository:
 `tools/atlas/fetch.sh` downloads them.
 

@@ -153,11 +153,17 @@ export function defaults() {
     // drill target. results = saved drills, last 50: { date, timeS, done, skipped, triMeanS, viewPct, losses, blindMM,
     // pathMM, blindTouches, angleDeg, scuffs, reachMM, targets: [{ seeS, triS, touchS, losses, blindMM } | null] }
     tri: { hint: false, marker: true, reachMM: 3, results: [] },
+    // DISEASE PLAN phase 1 (js/disease.js): caseId = the knee's disease (js/tearmath.js TEAR_CASES, 'none' = normal);
+    // showName = the case name on the OR monitor (off = find it yourself); buzz = probe buzz when it takes / loses a torn piece
+    disease: { caseId: 'none', showName: true, buzz: true },
     // BOX MODE (js/boxmode.js, SPEC "Box mode"): on = portal box trainer instead of the Sawbones knee (default off).
     // cal = touched hole centres in the room (m) + front inward direction; results = re-touch checks, last 20.
     // method: 'swing' (v21.0, rod through the hole + swing the handle) or 'touch' (tip on the hole centre)
     box: { on: false, side: 'right', overlay: false, method: 'swing',
       cal: { has: false, date: '', method: '', al: [0, 0, 0], am: [0, 0, 0], top: [0, 0, 0], nFront: [0, 0, -1],
+        // v25.0: optional holes in BOX coordinates (m from AL: along AL->AM, up, across): low = front wall straight below AL
+        // (figure-of-4: AL portal), tam = TOP-AM on the top surface beside TOP (extension / valgus: AM portal; TOP = AL portal)
+        extra: { low: [0, 0, 0], lowHas: false, tam: [0, 0, 0], tamHas: false },
         // v20.2: Quest anchor at AL (saved across MR sessions); rel = the holes in the anchor frame (m), relHas = rel is valid
         anchorId: '', relHas: false, rel: { al: [0, 0, 0], am: [0, 0, 0], top: [0, 0, 0], nFront: [0, 0, -1] } }, results: [],
       // step 2: knee portal points in the tibia frame (mm: medial, proximal, anterior from the joint centre)

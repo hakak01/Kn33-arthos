@@ -1,12 +1,112 @@
 # Progress
 
-## Status (3 Dec 2026, end of session 2)
-- v24.0 (anatomy fixes from the user's box test: ACL, lateral compartment, figure-of-4 hint) BUILT on branch ccr-e47382a1-dn62io
-  (restarted from main after pull request #22 = v23.0 was merged). No pull request yet.
-- Pushed; all Node + browser tests pass. A new pull request is needed to put v24.0 on GitHub Pages (asked the user).
-- Real Quest test pending for v21.0–v24.0 (steps in the entries below).
-- OPEN QUESTION for the user: "supine" extension / valgus in the box needs holes on the TOP surface (see v24.0 "Not built").
-- Next: the user's answer on the box holes; then box step 5 (tasks and scoring) per SPEC.
+## Status (4 Dec 2026)
+- v26.0 (DISEASE PLAN phase 1: meniscal tears moved by the probe hook) BUILT on branch ccr-e47382a1-dn62io, on top of v25.0
+  (v25.0 is not merged to main yet). A pull request is needed to put v25.0 + v26.0 on GitHub Pages.
+- Real Quest test pending for v21.0–v26.0 (steps in the entries below).
+- Next: DISEASE PLAN phase 2 (ACL pathology), then phase 3 (the probe as a shaver). Box step 5 (tasks + scoring) still open.
+## v26.0 (4 Dec 2026): DISEASE PLAN phase 1, meniscal tears you can move with the hook
+**Asked:** a disease module with meniscal tears and ACL pathology (ACL tear); move tears with the hook probe; the probe should also
+act as a shaver. Too big for one session, so SPEC.md now has a DISEASE PLAN (one phase per session): 1 meniscal tears (this),
+2 ACL pathology, 3 probe as a shaver (meniscus), 4 shaver on soft tissue + ACL stumps, 5 case scoring.
+**Built**
+- `js/tearmath.js` (plain JS, Node + app): 6 tear shapes cut in the meniscus' own polar frame, 8 cases (Disease tab):
+  normal; MM vertical longitudinal (posterior horn, 12 mm, 4 mm from the rim = red-white zone, STABLE: moves ≤ 2.2 mm, the hook
+  slips off); MM bucket handle in place (42 mm, unstable, stays where you leave it); MM bucket handle DISPLACED (starts 9 mm
+  toward the notch: push it back = "REDUCED"); MM horizontal cleavage (lift the upper leaf: a local bump, springs back); MM flap
+  (oblique / parrot-beak, 9 mm cut at 45°: flip it about its base, it stays); MM posterior root tear (complete radial ~6 mm from the
+  root, LaPrade type 2: the free end moves); LM radial (60 % of the width: pull an edge, the gap opens). The probe takes hold when
+  the drawn hook presses into a torn piece; the piece follows the press + slide (friction 0.7–0.85) within its limits; UNSTABLE
+  = moved > 3 mm (longitudinal tears only, the probing rule).
+- `tools/parts/tears.mjs` -> `models/atlas/tears/` (6 Draco GLBs, 16–24 k triangles, 35–48 KB each, tears.json): exact distance
+  of the atlas meniscus minus a thin slit (0.45–2 mm), 0.25 mm grid, surface nets, smoothing, simplified with the slit lips held.
+  Checks: shape within 0.03 mm (median) of the atlas away from the cut, slit open 100 % (horizontal 99.6 %), 0 bridged triangles.
+- `js/disease.js` (main.js `disease`): loads a case, swaps the atlas meniscus mesh (js/parts.js setMeniscusGeometry: same wet
+  material, fibres, dents, meniscus trace warp, box squash), moves only the torn piece's vertices (pushed out of bone, local
+  normals), probe-hand buzz (hooked / slipped / unstable / reduced). parts.tearHook: the scope stop rule, the contact check and
+  box mode see the torn meniscus as it is now (moved pieces solid, their old place empty); box mode leaves the held piece out so
+  the drawn probe can carry it. Meniscus dents wait while a piece is held.
+- Headset tab **Disease** (12 tabs now): case list, what the tear is and what to do, live status (moved mm, most, stable /
+  UNSTABLE, last event), Reset case (A does the same), Show name (on the monitor; OFF = find the tear yourself), Buzz. OR monitor: case
+  name + "Hooked inner fragment: 7.6 mm". settings.disease { caseId, showName, buzz } (saved, Export / Import).
+- CREDITS.md: the torn meshes are made from the atlas, so models/atlas/tears/ is CC BY-SA 3.0 like the atlas.
+**Tested (container):** `node tests/tear.test.mjs` (new, real atlas fields): built files + sizes; cut + weights; bucket handle:
+hooked, pulled 10 mm -> moved 8.5 mm + UNSTABLE, stop rule sees the moved piece (−0.9 mm) and its empty place (3.1 mm), rim wall
+still there (0.9 mm), box mode leaves the held piece out, let go = stays, pushed back = REDUCED; displaced start 9.1 mm; stable
+tear: ≤ 2.2 mm, slips off, springs back; no push into the rim (≤ 0.3 mm); flap lifted from below turns 25° and stays; horizontal
+leaf lifts 1 mm as a bump (0.40 at 35°), never pushed down; radial edge opens 2.8 mm, stops at the other edge, springs back;
+follows the trace warp. ALL PASS. `tests/disease.test.cjs` (new, emulator): see the results below. Older Node tests pass (dent,
+contact, probe, tri, boxstop, atlas). Browser tests updated for 12 tabs (check, optics, probe, tour).
+**Medical sources used:** Weiss CB et al. J Bone Joint Surg Am 1989;71(6):811-22 (PMID 2745476: stable longitudinal tears heal;
+the < 3 mm probing rule is in the paper's text); LaPrade CM et al. Am J Sports Med 2015;43(2):363-9 (PMID 25451789,
+doi 10.1177/0363546514559684: root tear types, type 2 = complete radial tear within 9 mm of the root); Anderson AF et al. Am J Sports
+Med 2011;39(5):926-32 (PMID 21411745: ISAKOS tear classification); Arnoczky SP, Warren RF. Am J Sports Med 1982;10(2):90-5
+(PMID 7081532: meniscal blood supply, red-white zones).
+**Limits (phase 1):** the real silicone menisci have no tear, so in Sawbones mode a moved piece is virtual only (the hook feels the
+intact silicone). The slit itself is not in the stop rule (narrower than any instrument). Torn edges are clean cuts (no fraying).
+**On the Quest (user):**
+1. Open the app (after the pull request is merged), enter MR, scope + probe calibrated and the knee registered (or box mode).
+2. Open the **Disease** tab. Press **MM bucket handle**. Look at the posterior horn of the medial meniscus with the scope: a thin
+   dark line about 5 mm in from the rim.
+3. With the probe hand, press the hook gently into the inner piece (short buzz, "Hooked: inner fragment"), then pull it toward the
+   notch. The monitor shows how far it moved; past 3 mm the tab says UNSTABLE. Lift the hook off: the piece stays displaced.
+4. Push it back with the hook until "REDUCED". Press A (or Reset case) to start again.
+5. Try **MM longitudinal** (it should move < 3 mm and slip off: STABLE), **MM flap** (hook under the tip, lift and turn it),
+   **MM horizontal** (hook into the cleavage at the free edge, lift the upper leaf), **LM radial** / **MM root tear** (pull an edge).
+6. Turn **Show name** OFF and ask someone to pick a case: find and name the tear.
+7. Tell me: do the tears look right in the scope (position, size, how the pieces move)? Which ACL pictures do you want first in phase 2?
+
+## v25.0 (4 Dec 2026): box mode, LOW + TOP-AM holes (supine extension / valgus, figure-of-4 on its lateral side)
+**Asked (user's answers to the v24.0 question):** 1. Yes to holes on the top surface for supine extension / valgus, but use the
+existing TOP hole as the AL portal so only ONE new hole is needed (TOP-AM). 2. Instead of moving TOP straight above AL, cut a hole
+BELOW AL: in figure-of-4 that LOW hole is the AL portal and the real AL hole is the AM portal.
+**Both work.** Figure-of-4 with the lateral side down needs the AM portal straight above the AL portal, front of the knee toward you:
+LOW (lower) + AL (upper) on the front wall is exactly that, and the rods still go in from the front as in theatre. Supine: front of the
+knee up through the top surface, TOP = AL portal, TOP-AM = AM portal. The leg direction follows from where TOP-AM is cut (right knee:
+TOP-AM parallel to the front edge on the AM side -> femur goes into the box, foot toward you, like standing at the foot of the table;
+TOP-AM behind TOP -> you stand on the lateral side, foot to your right).
+**Built**
+- `js/boxmath.js`: HOLE_IDS al am top low tam (HOLE_NAMES LOW, TOP-AM); boxFrame(al, am, top, eye, extra): the optional holes come from
+  BOX coordinates (toBox / fromBox: from AL along AL->AM, up, across), so they stay right after a new AL / AM / TOP calibration and with
+  the Quest anchor. pairCheck: TOP–TOP-AM and LOW–AL vs AL–AM (AL–TOP only while there is no LOW). SITES front / top / low, sitePair,
+  siteFor (ext + valgus -> top, fig4 -> low, only when both holes of the pair exist), kneePlacement(..., site) (front = as before;
+  top / low: anterior = out of that wall, medial = AL-portal hole -> AM-portal hole, proximal = anterior × medial), blendPlacement
+  (quaternion slerp about the portal midpoint, midpoint on a straight line: 1 s slide), dirWords (foot direction in words), sideOf
+  also gives lowIdealMM. HoleLock skips missing holes and lets go of a forgotten one. depthText(id, f, note).
+- `js/boxmode.js`: calibration AL, AM, TOP, then OPTIONAL LOW, TOP-AM (A = skip; keeps the saved one); setHole('low'|'tam') for one
+  hole; forgetExtras(); aButton(). kneeT(): site from ctx.poseId() (main.js: the position id while positions work, else 90°), 1 s
+  slide between pairs; old figure-of-4 turn toward TOP only without a LOW hole. placeText() (where the knee lies, which hole is which
+  portal, foot direction, hints), fig4Text() (LOW straight below AL check; without LOW: "cut a LOW hole straight below AL"),
+  portalWarn() -> OR monitor "Scope: use TOP + TOP-AM" when an instrument is in a hole that is not a portal now, depthLine
+  "in TOP (AL portal)" / "(not a portal now)". Overlay rings on all holes; holes not used in this position are grey.
+- `js/menu.js`: Box page: "Add LOW hole" / "Add TOP-AM hole" (then "LOW ✓ (redo)"), "Forget LOW + TOP-AM", 5 hole-check buttons
+  (AL AM TOP LOW TOP-AM). Knee position page: placement line (pink). `js/settings.js` box.cal.extra { low, lowHas, tam, tamHas }.
+- Sawbones mode untouched; a box without the new holes behaves as v24.0.
+**Tested (container):** `node tests/boxsites.test.mjs` (new: box coordinates round trip and after a 30° box move, pair checks + text,
+sites, top: front of the knee up / tibia level / foot toward you / portals on TOP + TOP-AM 0.00 mm; low: medial straight up = lateral
+side down 0.0°, foot to your right; LOW 20° off -> 20.0° off lying; TOP-AM behind TOP -> foot to your right; blend rigid, midpoint on
+a straight line, ≤ 3.3 mm per 5 % step; quaternion round trips; LOW / TOP-AM fulcrum lock; forgotten hole) ALL PASS.
+`tests/boxsites.test.cjs` (new, emulator, real atlas): no extra holes = as v24 + hint; Add LOW / Add TOP-AM by touch (saved in box
+coordinates, localStorage); extension slides there (mid-move seen), on its back with portals 0.00 mm on TOP / TOP-AM, registration =
+box knee, femur straight; scope through TOP locked "(AL portal)", contact stop 0.51 mm off with 6.1 mm push; valgus on TOP + TOP-AM;
+figure-of-4 on LOW + AL, 0.0° off lying on its lateral side, foot to your right; scope left in TOP -> monitor "Scope: use LOW + AL",
+scope into LOW "(AL portal)"; overlay 5 rings (unused grey); full calibration with A skipping LOW and TOP-AM keeps them; reload;
+Forget -> front again + "cut a LOW hole" hint; no page errors: ALL PASS.
+Older tests updated for the new flow: box.test.cjs (after TOP the calibration asks for LOW; A, A = skip; depth line "(AL portal)"),
+level.test.cjs (hint now "Cut a LOW hole 4.8 cm straight below AL"). All Node tests pass; browser box, boxsites, level, pose,
+boxcontact, mr pass. Panel screenshots checked: Box page (4-line message, 3-line distances, new buttons) and Knee position page
+(placement line, sliders moved down so their labels do not cover it) fit; long texts were shortened (the panel cuts extra lines).
+**On the Quest (user):**
+1. Cut the two holes (box, front view, right knee: AL on your LEFT):
+   1. LOW: front wall, straight BELOW the AL hole, 4.8 cm lower (centre to centre = your AL–AM spacing). Same rubber slit cover.
+   2. TOP-AM: top surface, 4.8 cm from the TOP hole, in a line parallel to the front edge, on the same side as AM (to the right of TOP).
+2. Enter MR, Box page: "Use saved" (or Calibrate box: after TOP it asks for LOW and TOP-AM; A = skip).
+   With a saved box: press "Add LOW hole", scope through LOW, trigger, swing 3 s; then "Add TOP-AM hole" the same way.
+3. Check the distances line: TOP–TOP-AM and LOW–AL should be within 1 cm of AL–AM. Run the hole check on LOW and TOP-AM (≤ 2 mm).
+4. Knee position page: Extension -> the knee slides to the TOP holes, "lying on its back… Foot points toward you". Scope into TOP,
+   probe into TOP-AM. Valgus: same holes. Figure-of-4 -> "lying on its lateral side", scope into LOW, probe into AL.
+5. Tell me: does each position look and feel right (where the femur / foot go, the view from each portal)?
+
 ## v24.0 (3 Dec 2026): anatomy fixes from the box test
 **Asked (user, after trying the box):** 1. How can the arthroscopic anatomy be made more accurate (steps)? 2. The ACL is inserted too far
 anterior: to enter the medial compartment the scope has to pass through the ACL. 3. At 90° the lateral compartment is too roomy.

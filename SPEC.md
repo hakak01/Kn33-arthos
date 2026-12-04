@@ -247,6 +247,46 @@ within pushMM of the lens or 2 mm of the probe hook/shaft ignored, last 2 mm ski
 (settings.tri.hint). Page 'probeTri' (Probe tab "Triangulation…"); scope-hand trigger = start, A = skip.
 settings.tri { hint, marker, reachMM, results (last 50) }; page box "Triangulation drill results" + export.
 
+## DISEASE PLAN — pathology cases + the probe as a shaver, one phase per session
+Asked by the user (4 Dec 2026): a disease module with meniscal tears and ACL pathology; move tears with the hook probe; the
+probe should also work as a shaver. Cases are chosen on a new headset tab "Disease" (settings.disease.caseId). Hard surfaces
+stay where the real Sawbones is (KEY RULE); a torn piece that moves is virtual only (the silicone menisci have no tear).
+### Disease Phase 1 — meniscal tears you can move with the hook: BUILT (v26.0)
+- 8 cases (js/tearmath.js TEAR_CASES): normal; MM vertical longitudinal (posterior horn, ~12 mm, 4 mm from the rim, STABLE);
+  MM bucket handle in place (~42 mm); MM bucket handle DISPLACED (starts 9 mm toward the notch); MM horizontal cleavage
+  (posterior horn + body); MM flap (oblique / parrot-beak, 9 mm cut at 45°); MM posterior root tear (complete radial, LaPrade
+  type 2); LM radial (body / posterior horn junction, 60 % of the width).
+- Torn meshes built offline (tools/parts/tears.mjs, ~65 s, after atlas.mjs): exact SDF of the atlas meniscus minus a thin slit
+  (0.45–2 mm), 0.25 mm grid, surface nets, Taubin, meshopt simplify with the slit lips locked, Draco ->
+  models/atlas/tears/<geo>.glb + tears.json (sizes, quality: shape within 0.03 mm away from the cut, slit open, 0 bridges).
+- App (js/disease.js): the torn mesh replaces the atlas meniscus (parts.setMeniscusGeometry: same material, trace warp, squash,
+  dents). Torn pieces: shift (longitudinal inner fragment, horizontal upper leaf as a local bump, radial edges) or hinge (flap).
+  The drawn probe hook presses into a piece = takes hold; the piece follows press + slide (friction), within limits (not into the
+  rim / tibia, maxMM; a stable tear slips off the hook at its limit). Bucket handle + flap stay where left (the press ratchets),
+  others spring back. Events: Hooked / let go / slipped / UNSTABLE (> 3 mm, longitudinal tears only) / REDUCED.
+- Stop rule, contact and box mode use the torn meniscus AS IT IS NOW (parts.tearHook: the part that stays + each moved piece);
+  box mode leaves the held piece out so the drawn probe can carry it. Dents wait while a piece is held.
+- Disease tab: case list, description, live status (moved mm, most, verdict, last event), Reset case (also A), Show name (on the monitor)
+  (off = find it yourself), Buzz. OR monitor: case name + "Hooked inner fragment: x mm".
+### Disease Phase 2 — ACL pathology (next)
+Complete midsubstance tear (two stumps, empty lateral wall), femoral avulsion (stump lying on the PCL), partial tear (AM bundle
+torn, PL intact), chronic tear scarred onto the PCL. Probe tension test: hook the ACL, pull: intact = taut, torn = lax / stumps
+move (same hold-and-move idea as the tears). Built from the atlas ACL band (cut + stumps), case list on the same tab.
+### Disease Phase 3 — the probe as a shaver
+Probe hand switches probe <-> shaver (button + a controller shortcut), shaver model (4.5 mm, window, 30 mm in view), trigger =
+run, window direction from the hand roll. Removes meniscus (torn pieces first) through a removal field + local remesh; the stop
+rule follows; sound + debris in the saline; a stable rim is kept or not (scored later).
+### Disease Phase 4 — shaver on soft tissue + ACL stumps
+Synovium, fat pad, ACL stump debridement; bleeding haze when the soft tissue is shaved; cartilage damage if the window faces it.
+### Disease Phase 5 — case scoring
+Hidden case (name off), diagnosis quiz on the tab, resection quality (rim kept, smooth edge, how much removed), cartilage hits,
+time; results saved like the tour (settings.disease.results) + export.
+Sources for the tear types and rules: Weiss CB et al. Non-operative treatment of meniscal tears. J Bone Joint Surg Am
+1989;71(6):811-22 (PMID 2745476; stable longitudinal tears, the < 3 mm probing rule); LaPrade CM et al. Meniscal root tears: a
+classification system based on tear morphology. Am J Sports Med 2015;43(2):363-9 (PMID 25451789); Anderson AF et al. ISAKOS
+classification of meniscal tears. Am J Sports Med 2011;39(5):926-32 (PMID 21411745); Arnoczky SP, Warren RF. Microvasculature
+of the human meniscus. Am J Sports Med 1982;10(2):90-5 (PMID 7081532; red-white zones).
+
 ## Step 1 — Skeleton + rod: DONE (v1.1)
 See PROGRESS.md.
 
@@ -366,6 +406,12 @@ Goal: practise triangulation and full diagnostic knee arthroscopy through a fixe
 Physical setup
 - Box taped/clamped to the table. Front wall: AL hole (high, near top edge) and AM hole, spaced like the AL–AM portals on the Sawbones knee.
 - TOP hole: on the top surface near the front edge = AM portal for figure-of-4. Its distance from AL should equal the AL–AM distance (±1 cm).
+- v25.0 (user's choice, 4 Dec 2026), two OPTIONAL holes so positions look as in theatre:
+  - TOP-AM: on the top surface beside TOP, AL–AM apart (suggested: parallel to the front edge, on the same side as AM is from AL).
+    Extension and valgus lie on their BACK: TOP = AL portal, TOP-AM = AM portal, front of the knee up. TOP is reused (no extra AL hole).
+  - LOW: on the front wall straight BELOW AL, AL–AM apart. Figure-of-4 lies on its LATERAL side: LOW = AL portal, AL = AM portal,
+    front of the knee toward the user, shin across toward the AM side.
+  - Without them the v24 behaviour stays (extension / valgus stand up on AL + AM; figure-of-4 turns toward TOP).
 - Holes covered with slit rubber. Scope rod on right controller, probe rod on left controller (same rods as Sawbones mode).
 - Knee side: same as Sawbones mode by default; setting to switch right/left.
 
@@ -376,6 +422,10 @@ Calibration
 - Each hole stores its wall's inward direction: front holes = horizontal, perpendicular to AL→AM, pointing away from the user; TOP hole = down.
 - Save calibration in localStorage (wrapped in try/catch). On start offer "Use saved calibration".
 - After calibration show AL–AM and AL–TOP distances in cm; warn if they differ by more than 1 cm.
+- v25.0: after TOP the calibration asks for LOW and TOP-AM (A = skip). Box page "Add LOW hole" / "Add TOP-AM hole" calibrates just
+  that hole; "Forget LOW + TOP-AM". They are saved in BOX coordinates (from AL, along AL->AM / up / across), so they stay right after
+  AL / AM / TOP are calibrated again or the box comes back by its anchor. Pairs checked vs AL–AM: TOP–TOP-AM, LOW–AL (AL–TOP only
+  while there is no LOW hole).
 
 Fulcrum lock
 - An instrument is "in" a hole when its rod passes within 1 cm of the hole point and its tip is past that wall. One instrument per hole; either instrument may use any hole.
@@ -400,6 +450,10 @@ Positions (step 3) — switched by a free controller button, animated over ~1 s
 3. 20–30° flexion + valgus (medial compartment opens a few mm; tunable)
 4. Figure-of-4: ~90° flexion + varus (lateral compartment opens; tunable). Whole knee turned around the AL portal so its AM portal sits under the TOP hole.
 - Femur and patella move with position; tibia stays fixed to the box (except the figure-of-4 turn).
+- v25.0: each position lies on its hole pair (js/boxmath.js siteFor / kneePlacement(site)): 90° on AL + AM; extension, valgus on
+  TOP + TOP-AM (on its back); figure-of-4 on LOW + AL (lateral side down). The knee slides to the new pair in 1 s (blendPlacement).
+  Knee position page: where it lies, which hole is which portal, which way the foot points. Monitor: "Scope: use TOP + TOP-AM"
+  when an instrument is in a hole that is not a portal in this position.
 - v22.0 built: positions on the "Knee position…" page (Box page) or left thumbstick press. 90° = the scan as is (~86°).
   Defaults: valgus at 25° flexion opens the medial side 4 mm; figure-of-4 opens the lateral side 4 mm (sliders 0–8 mm, 20–30°).
 

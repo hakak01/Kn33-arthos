@@ -1,6 +1,7 @@
 // Box mode step 3: knee positions (SPEC.md "Positions"). 90° flexion (as scanned), full extension, valgus at 20–30°
-// flexion (medial opens), figure-of-4 (90° + varus, lateral opens; the whole knee also turns in the box so its AM portal
-// is under the TOP hole: js/boxmath.js turnPlacement, js/boxmode.js kneeT). Switched on the "Knee position" page or
+// flexion (medial opens), figure-of-4 (90° + varus, lateral opens). Where the knee lies in the box is js/boxmode.js kneeT():
+// v25.0 extension / valgus on their back on TOP + TOP-AM, figure-of-4 on its lateral side on LOW + AL (if those holes are
+// calibrated; else the front holes, figure-of-4 turned so its AM portal goes toward TOP: `turn` below, boxmath turnPlacement). Switched on the "Knee position" page or
 // with the LEFT thumbstick press; each change is animated over ~1 s. The tibia stays; the femur and patella move
 // (maths: js/posemath.js; drawing, stop rule, soft tissue: js/parts.js setPose). Only in box mode with the atlas view.
 import * as S from './settings.js';
@@ -100,7 +101,6 @@ export class KneePose {
     const r = this.res, flex = r ? r.flexDeg : m.restFlex, open = r ? r.openMM : 0;
     return `${POSE_NAMES[this.cfg.id]}${this.anim ? ' (moving…)' : ''}: flexion ${flex.toFixed(0)}°` +
       (Math.abs(open) > 0.3 ? ` · ${open > 0 ? 'medial' : 'lateral'} side open ${Math.abs(open).toFixed(1)} mm` : ' · both sides in contact') +
-      (r && m.level ? ` · gaps med ${r.gapMM.med.toFixed(1)} / lat ${r.gapMM.lat.toFixed(1)} mm` : '') +
-      (this.turn > 0.01 ? ` · knee turned for the TOP hole${this.turn < 0.99 ? ` ${Math.round(this.turn * 100)} %` : ''}` : '');
+      (r && m.level ? ` · gaps med ${r.gapMM.med.toFixed(1)} / lat ${r.gapMM.lat.toFixed(1)} mm` : '');   // where it lies: box.placeText()
   }
 }

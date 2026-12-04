@@ -1,12 +1,17 @@
 // Box mode maths (plain JS, no three.js, so Node tests can import it). Metres, room frame (y up).
 // Points and directions are [x, y, z] arrays.
 import { eigSym3 } from './calibmath.js';
-export const HOLE_IDS = ['al', 'am', 'top'];
-export const HOLE_NAMES = { al: 'AL', am: 'AM', top: 'TOP' };
+// v25.0: two OPTIONAL holes. LOW = front wall, straight below AL (figure-of-4: LOW = AL portal, AL = AM portal, so the knee
+// lies on its lateral side). TAM = "TOP-AM" on the top surface beside TOP (extension / valgus lie on their back: TOP = AL portal,
+// TOP-AM = AM portal). They are stored in BOX coordinates (relative to AL / AM), so they stay right when AL / AM / TOP are
+// calibrated again or the box comes back by its Quest anchor.
+export const HOLE_IDS = ['al', 'am', 'top', 'low', 'tam'];
+export const EXTRA_IDS = ['low', 'tam'];
+export const HOLE_NAMES = { al: 'AL', am: 'AM', top: 'TOP', low: 'LOW', tam: 'TOP-AM' };
 export const IN_RADIUS_M = 0.01;    // rod must pass this close to the hole point
 export const PAST_WALL_M = 0.008;   // ... and its tip must be this far past the wall (enter at 8 mm)
 export const LEAVE_DEPTH_M = 0.003; // instrument leaves the hole when depth < 3 mm (gap 3-8 mm: no on/off buzzing from hand tremor)
-export const WARN_DIFF_M = 0.01;    // AL–AM and AL–TOP should be within 1 cm of each other
+export const WARN_DIFF_M = 0.01;    // each portal pair should be spaced like AL–AM (within 1 cm)
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -21,20 +26,37 @@ export const dist = (a, b) => len(sub(a, b));
  * Box frame from the three touched hole centres. origin = AL; x = AL->AM flattened to horizontal; y = up; z = x × y.
  * Inward directions (into the box): front holes = horizontal, perpendicular to x, pointing AWAY from `eye`
  * (the headset position when calibrating, so away from the user); TOP hole = down.
+ * extra (v25.0, optional) = { low, tam }: those holes in box coordinates (toBox), or null when not cut.
  */
-export function boxFrame(al, am, top, eye = null) {
+export function boxFrame(al, am, top, eye = null, extra = null) {
   let x = unit([am[0] - al[0], 0, am[2] - al[2]]);
   if (len(x) < 0.5) x = [1, 0, 0];                  // AL and AM straight above each other: should not happen
   const y = [0, 1, 0], z = cross(x, y);
   let n = z;                                        // horizontal and perpendicular to AL->AM
   if (eye && dot(n, sub(al, eye)) < 0) n = mul(n, -1);   // point away from the user
-  const alAm = dist(al, am), alTop = dist(al, top);
-  return {
-    origin: [...al], x, y, z,
-    holes: { al: { p: [...al], n }, am: { p: [...am], n }, top: { p: [...top], n: [0, -1, 0] } },
-    alAmM: alAm, alTopM: alTop, diffM: Math.abs(alAm - alTop),
-    warn: Math.abs(alAm - alTop) > WARN_DIFF_M,
-  };
+  const f = { origin: [...al], x, y, z, holes: { al: { p: [...al], n }, am: { p: [...am], n }, top: { p: [...top], n: [0, -1, 0] } } };
+  for (const id of EXTRA_IDS) if (extra && extra[id]) f.holes[id] = { p: fromBox(f, extra[id]), n: id === 'tam' ? [0, -1, 0] : n };
+  return pairCheck(f);
+}
+
+/** Room point -> box coordinates [along x, up, along z] from AL (m). */
+export const toBox = (f, p) => { const v = sub(p, f.origin); return [dot(v, f.x), dot(v, f.y), dot(v, f.z)]; };
+/** Box coordinates -> room point. */
+export const fromBox = (f, b) => add(f.origin, add(mul(f.x, b[0]), add(mul(f.y, b[1]), mul(f.z, b[2]))));
+
+/**
+ * Spacing of each portal pair vs AL–AM (the knee's portal spacing): TOP–TOP-AM (extension, valgus), LOW–AL (figure-of-4),
+ * and AL–TOP only while there is no LOW hole (then figure-of-4 turns the knee toward TOP, as in v22–v24).
+ * Adds alAmM, alTopM, diffM, pairs [{ name, m, diffM }], warn.
+ */
+function pairCheck(f) {
+  const H = f.holes, alAm = dist(H.al.p, H.am.p), alTop = dist(H.al.p, H.top.p);
+  const pairs = [];
+  if (!H.low) pairs.push({ name: 'AL–TOP', m: alTop });
+  if (H.tam) pairs.push({ name: 'TOP–TOP-AM', m: dist(H.top.p, H.tam.p) });
+  if (H.low) pairs.push({ name: 'LOW–AL', m: dist(H.low.p, H.al.p) });
+  for (const q of pairs) q.diffM = Math.abs(q.m - alAm);
+  return Object.assign(f, { alAmM: alAm, alTopM: alTop, diffM: Math.abs(alAm - alTop), pairs, warn: pairs.some(q => q.diffM > WARN_DIFF_M) });
 }
 
 // ---------- Quest anchor (v20.2): the saved box follows the real room across MR sessions ----------
@@ -55,9 +77,11 @@ export const dirFromAnchor = (M, v) => fromAnchor(M, v).map((x, i) => x - M[12 +
 /** Text for the distances (cm, 1 decimal), with the 1 cm warning. */
 export function distText(f) {
   if (!f) return 'Box not calibrated.';
-  const cm = v => (v * 100).toFixed(1);
-  return `AL–AM ${cm(f.alAmM)} cm · AL–TOP ${cm(f.alTopM)} cm` +
-    (f.warn ? `\nWARNING: they differ by ${cm(f.diffM)} cm (more than 1 cm). Move the TOP hole or calibrate again.` : '\nDistances match (within 1 cm).');
+  const cm = v => (v * 100).toFixed(1), bad = f.pairs.filter(q => q.diffM > WARN_DIFF_M);
+  const extra = !f.holes.low && !f.holes.tam ? ' · no LOW / TOP-AM hole' : !f.holes.low ? ' · no LOW hole' : !f.holes.tam ? ' · no TOP-AM hole' : '';
+  return `AL–AM ${cm(f.alAmM)} cm · ` + f.pairs.map(q => `${q.name} ${cm(q.m)} cm`).join(' · ') + extra +
+    (bad.length ? `\nWARNING: ${bad.map(q => q.name).join(', ')} differ${bad.length > 1 ? '' : 's'} from AL–AM by more than 1 cm. Move ` +
+      `the hole or calibrate again.` : '\nDistances match (within 1 cm).');
 }
 
 /** Fulcrum: handle point H (rod axis at the controller), rod length L (handle to tip), hole point. */
@@ -90,13 +114,13 @@ export class HoleLock {
     let changed = false;
     if (!frame) { changed = this.id !== null; this.id = null; return { id: null, f: null, changed }; }
     if (this.id) {                                   // inside: stay until the depth is below 0.5 cm
-      const h = frame.holes[this.id], f = fulcrum(H, L, h.p);
-      if (f.depth < LEAVE_DEPTH_M) { this.id = null; changed = true; } else return { id: this.id, f, changed };
+      const h = frame.holes[this.id], f = h && fulcrum(H, L, h.p);
+      if (!h || f.depth < LEAVE_DEPTH_M) { this.id = null; changed = true; } else return { id: this.id, f, changed };   // !h: hole forgotten
     }
     const tip = add(H, mul(dir, L));                 // free rod: is it going into a hole?
     for (const id of HOLE_IDS) {
-      if (taken(id)) continue;
       const h = frame.holes[id];
+      if (!h || taken(id)) continue;                 // optional holes (LOW, TOP-AM) may not be cut
       if (inHole(H, tip, h.p, h.n)) { this.id = id; changed = true; return { id, f: fulcrum(H, L, h.p), changed }; }
     }
     return { id: null, f: null, changed };
@@ -175,10 +199,10 @@ export class LineSampler {
   }
 }
 
-/** Depth line for the panel: 'in AL, depth 7.3 cm (73 mm)' or 'free'. */
-export function depthText(id, f) {
+/** Depth line for the panel: 'in AL, depth 7.3 cm (73 mm)' or 'free'. note (v25.0) = which knee portal this hole is now. */
+export function depthText(id, f, note = '') {
   if (!id || !f) return 'free (not in a hole)';
-  return `in ${HOLE_NAMES[id]}, depth ${(f.depth * 100).toFixed(1)} cm (${Math.round(f.depth * 1000)} mm)`;
+  return `in ${HOLE_NAMES[id]}${note ? ` (${note})` : ''}, depth ${(f.depth * 100).toFixed(1)} cm (${Math.round(f.depth * 1000)} mm)`;
 }
 
 // ---------- Step 2: the atlas knee in the box ----------
@@ -194,39 +218,122 @@ export function tibiaFrame(frameM, frameL) {
 export function tibPoint(tib, mm) {
   return [0, 1, 2].map(i => tib.J[i] + (mm[0] * tib.e2[i] + mm[1] * tib.u[i] + mm[2] * tib.e1[i]) / 1000);
 }
+// ---------- v25.0: which hole pair carries the knee's AL / AM portals ----------
+// front = AL + AM (90°, knee hanging, front of the knee toward you). top = TOP (AL portal) + TOP-AM (AM portal): the knee lies
+// on its back, front of the knee up (extension, valgus). low = LOW (AL portal) + AL (AM portal): the knee lies on its lateral
+// side, front of the knee toward you (figure-of-4). A position uses its own pair only when both holes are calibrated.
+export const SITES = { front: { al: 'al', am: 'am' }, top: { al: 'top', am: 'tam' }, low: { al: 'low', am: 'al' } };
+export const SITE_TEXT = { front: 'hanging at 90° (front of the knee toward you)', top: 'lying on its back (front of the knee up)',
+  low: 'lying on its lateral side (front of the knee toward you)' };
+/** Hole points of a site: { al, am (room points), n (inward direction of the AL-portal hole's wall), ids } or null (hole missing). */
+export function sitePair(frame, site) {
+  const ids = SITES[site], a = frame && ids && frame.holes[ids.al], b = frame && ids && frame.holes[ids.am];
+  return a && b ? { al: a.p, am: b.p, n: a.n, ids } : null;
+}
+/** The site a knee position uses: extension / valgus on TOP + TOP-AM, figure-of-4 on LOW + AL, when those holes exist. */
+export function siteFor(id, frame) {
+  if (!frame) return 'front';
+  if ((id === 'ext' || id === 'valgus') && frame.holes.tam) return 'top';
+  if (id === 'fig4' && frame.holes.low) return 'low';
+  return 'front';
+}
+
 /**
- * Where the knee (scan frame) sits in the room. The proximal tibia is fixed to the box frame at 90° flexion: plateau level
- * (proximal = up), front of the knee toward the user (anterior = -n of the front holes), medial toward AM. The midpoint of the
- * two portal points sits on the midpoint of the AL and AM holes (a spacing difference is shared). Returns
- * { R (9, row-major), t (3), errMM: {al, am}, handedOK, text, warn }.
+ * Where the knee (scan frame) sits in the room. site 'front' (default): the proximal tibia is fixed to the box frame at 90°
+ * flexion: plateau level (proximal = up), front of the knee toward the user (anterior = -n of the front holes), medial toward AM.
+ * Sites 'top' / 'low' (v25.0): front of the knee = out of that pair's wall, medial = its AL-portal hole -> AM-portal hole, the
+ * tibia's long axis follows (proximal = anterior × medial). The midpoint of the two portal points sits on the midpoint of the
+ * two holes (a spacing difference is shared). Returns { R (9, row-major), t (3), errMM: {al, am}, handedOK, text, warn,
+ * portals (room), scan: { al, am } (portal points, scan frame), site, ids }.
  */
-export function kneePlacement(frame, tib, portalsMM = PORTAL_DEFAULT_MM) {
+export function kneePlacement(frame, tib, portalsMM = PORTAL_DEFAULT_MM, site = 'front') {
   if (!frame || !tib) return null;
-  const Y = [0, 1, 0], Z = mul(frame.holes.al.n, -1);       // anterior points toward the user
-  let X = cross(Y, Z);                                       // medial (x of the scan) = Y × Z
-  const handedOK = dot(X, frame.x) > 0;                      // right knee: medial must point from AL toward AM
-  X = unit(X);
+  const pr = sitePair(frame, site);
+  if (!pr) return null;
+  const Z = unit(mul(pr.n, -1));                             // anterior points out of the wall (toward the user / up)
+  let X, Y, handedOK = true;
+  if (site === 'front') {
+    Y = [0, 1, 0]; X = cross(Y, Z);                          // medial (x of the scan) = Y × Z
+    handedOK = dot(X, frame.x) > 0;                          // right knee: medial must point from AL toward AM
+    X = unit(X);
+  } else {
+    const v = sub(pr.am, pr.al);
+    X = unit(sub(v, mul(Z, dot(v, Z))));                     // medial: AL-portal hole -> AM-portal hole, across the wall
+    if (len(X) < 0.5) X = unit(cross([0, 1, 0], Z));
+    Y = cross(Z, X);                                         // proximal (right-handed: X = Y × Z)
+  }
   // R = [X Y Z] · [e2 u e1]ᵀ (columns), row-major
   const Rm = [X, Y, Z], Sm = [tib.e2, tib.u, tib.e1], R = [];
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) R.push(Rm[0][r] * Sm[0][c] + Rm[1][r] * Sm[1][c] + Rm[2][r] * Sm[2][c]);
   const ap = m => [R[0] * m[0] + R[1] * m[1] + R[2] * m[2], R[3] * m[0] + R[4] * m[1] + R[5] * m[2], R[6] * m[0] + R[7] * m[1] + R[8] * m[2]];
   const pal = tibPoint(tib, portalsMM.al), pam = tibPoint(tib, portalsMM.am);
-  const midS = mul(add(pal, pam), 0.5), midR = mul(add(frame.holes.al.p, frame.holes.am.p), 0.5);
+  const midS = mul(add(pal, pam), 0.5), midR = mul(add(pr.al, pr.am), 0.5);
   const t = sub(midR, ap(midS));
   const al = add(ap(pal), t), am = add(ap(pam), t);
-  const errMM = { al: dist(al, frame.holes.al.p) * 1000, am: dist(am, frame.holes.am.p) * 1000 };
+  const errMM = { al: dist(al, pr.al) * 1000, am: dist(am, pr.am) * 1000 };
   const worst = Math.max(errMM.al, errMM.am);
   const warn = !handedOK || worst > 8;
+  const hAL = HOLE_NAMES[pr.ids.al], hAM = HOLE_NAMES[pr.ids.am];
+  const where = site === 'front' ? 'tibia fixed, 90° flexion' : `${SITE_TEXT[site]}, AL portal in ${hAL}, AM portal in ${hAM}`;
   const text = !handedOK ? 'Knee NOT placed right: AL and AM are on the wrong sides for a right knee. Calibrate again with AL on the left as seen from the front.'
-    : `Knee in the box (tibia fixed, 90° flexion). Portal points vs holes: AL ${errMM.al.toFixed(1)} mm, AM ${errMM.am.toFixed(1)} mm` +
-      (worst > 8 ? '. WARNING: the box holes are not spaced like the knee portals (box ' + (frame.alAmM * 1000).toFixed(0) + ' mm, knee ' + (dist(pal, pam) * 1000).toFixed(0) + ' mm).' : '.');
-  return { R, t, errMM, handedOK, text, warn, portals: { al, am } };
+    : `Knee in the box (${where}). Portal points vs holes: AL ${errMM.al.toFixed(1)} mm, AM ${errMM.am.toFixed(1)} mm` +
+      (worst > 8 ? `. WARNING: the box holes are not spaced like the knee portals (box ${(dist(pr.al, pr.am) * 1000).toFixed(0)} mm, knee ${(dist(pal, pam) * 1000).toFixed(0)} mm).` : '.');
+  return { R, t, errMM, handedOK, text, warn, portals: { al, am }, scan: { al: pal, am: pam }, site, ids: pr.ids };
+}
+
+// ---------- v25.0: moving the knee from one hole pair to another (1 s animation) ----------
+/** Row-major rotation matrix -> unit quaternion [x, y, z, w]. */
+export function quatOf(R) {
+  const [a, b, c, d, e, f, g, h, i] = R, tr = a + e + i;
+  let q;
+  if (tr > 0) { const s = 0.5 / Math.sqrt(tr + 1); q = [(h - f) * s, (c - g) * s, (d - b) * s, 0.25 / s]; }
+  else if (a > e && a > i) { const s = 2 * Math.sqrt(1 + a - e - i); q = [0.25 * s, (b + d) / s, (c + g) / s, (h - f) / s]; }
+  else if (e > i) { const s = 2 * Math.sqrt(1 + e - a - i); q = [(b + d) / s, 0.25 * s, (f + h) / s, (c - g) / s]; }
+  else { const s = 2 * Math.sqrt(1 + i - a - e); q = [(c + g) / s, (f + h) / s, 0.25 * s, (d - b) / s]; }
+  const l = Math.hypot(...q); return q.map(v => v / l);
+}
+/** Unit quaternion -> row-major rotation matrix. */
+export function matOf([x, y, z, w]) {
+  return [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+    2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+    2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
+}
+/** Shortest-way blend of two unit quaternions, k = 0..1. */
+export function slerp(a, b, k) {
+  let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  if (d < 0) { b = b.map(v => -v); d = -d; }
+  if (d > 0.9995) { const q = a.map((v, i) => v + (b[i] - v) * k), l = Math.hypot(...q); return q.map(v => v / l); }
+  const th = Math.acos(d), s = Math.sin(th), wa = Math.sin((1 - k) * th) / s, wb = Math.sin(k * th) / s;
+  return a.map((v, i) => v * wa + b[i] * wb);
+}
+/**
+ * Placement part way (k = 0..1) from a to b: the knee turns about its portal midpoint while that midpoint slides straight
+ * from its place in a to its place in b (so it does not swing wide through the room). Returns b's fields with R, t, portals.
+ */
+export function blendPlacement(a, b, k) {
+  if (!a || !b || k >= 1) return b;
+  if (k <= 0) return { ...b, R: a.R, t: a.t, portals: a.portals };
+  const R = matOf(slerp(quatOf(a.R), quatOf(b.R), k));
+  const ap = (M, v) => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]];
+  const mS = mul(add(b.scan.al, b.scan.am), 0.5);
+  const ca = add(ap(a.R, mS), a.t), cb = add(ap(b.R, mS), b.t), c = add(ca, mul(sub(cb, ca), k));
+  const t = sub(c, ap(R, mS));
+  return { ...b, R, t, portals: { al: add(ap(R, b.scan.al), t), am: add(ap(R, b.scan.am), t) }, moving: true };
+}
+
+/** Room direction -> words seen by the user at the front ('toward you', 'away from you', 'to your right', 'to your left', 'up', 'down'). */
+export function dirWords(frame, v) {
+  const away = dot(v, frame.holes.al.n), right = dot(v, frame.x), up = v[1];
+  const m = Math.max(Math.abs(away), Math.abs(right), Math.abs(up));
+  if (m === Math.abs(up)) return up > 0 ? 'up' : 'down';
+  if (m === Math.abs(away)) return away > 0 ? 'away from you' : 'toward you';
+  return right > 0 ? 'to your right' : 'to your left';   // frame.x = AL -> AM = your right for a right knee
 }
 
 // ---------- Step 3: figure-of-4 turn of the whole knee ----------
 /**
- * Figure-of-4: the whole knee turns about its AL portal point so its AM portal goes toward the TOP hole (the shortest
- * turn; medial side up). b = 0..1 (part of the turn, for the 1 s animation). place = kneePlacement() result.
+ * Figure-of-4 WITHOUT a LOW hole (v22–v24 way, kept as the fallback): the whole knee turns about its AL portal point so its
+ * AM portal goes toward the TOP hole (the shortest turn; medial side up). b = 0..1 (part of the turn, for the 1 s animation). place = kneePlacement() result.
  * Returns a new placement { ...place, R, t, portals, turnDeg, topErrMM (AM portal to the TOP hole) }, or place when b = 0.
  */
 export function turnPlacement(place, frame, b) {
@@ -250,14 +357,16 @@ export function turnPlacement(place, frame, b) {
 
 /**
  * v24.0: how well the figure-of-4 knee lies on its LATERAL side (as on the bed in theatre). The portals differ only side
- * to side, so the knee's medial direction is AL -> AM portal; it can only point straight up (lateral side down) if the
- * TOP hole is straight above the AL hole, AL–AM apart. Returns { sideDeg (0 = lying on its lateral side, 90 = upright),
- * topIdealMM (TOP hole -> that ideal spot) }. place = kneePlacement() result (before the turn); amNow = AM portal after it.
+ * to side, so the knee's medial direction is AL -> AM portal; it points straight up (lateral side down) only when the AM-portal
+ * hole is straight above the AL-portal hole. Returns { sideDeg (0 = lying on its lateral side, 90 = upright), topIdealMM (TOP
+ * hole -> straight above AL, AL–AM apart: the old way), lowIdealMM (v25.0: LOW hole -> straight below AL; null = no LOW hole) }.
+ * place = a kneePlacement() result; amNow = its AM portal after a turn.
  */
 export function sideOf(place, frame, amNow = place.portals.am) {
   const al = place.portals.al, med = unit(sub(amNow, al)), sideDeg = Math.acos(Math.max(-1, Math.min(1, med[1]))) * 180 / Math.PI;
-  const ideal = add(frame.holes.al.p, [0, dist(place.portals.al, place.portals.am), 0]);
-  return { sideDeg, topIdealMM: dist(frame.holes.top.p, ideal) * 1000 };
+  const sp = dist(place.portals.al, place.portals.am), A = frame.holes.al.p;
+  return { sideDeg, topIdealMM: dist(frame.holes.top.p, add(A, [0, sp, 0])) * 1000,
+    lowIdealMM: frame.holes.low ? dist(frame.holes.low.p, add(A, [0, -sp, 0])) * 1000 : null };
 }
 
 // ---------- Step 4: contact. Nothing real is inside the box, so the DRAWN instruments stop on the virtual knee ----------

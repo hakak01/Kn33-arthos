@@ -93,7 +93,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     await press('right', 'trigger'); await sleep(1500);
   }
   const f = await page.evaluate(() => __app.box.frame && { n: __app.box.frame.holes.al.n, warn: __app.box.frame.warn, am: __app.box.frame.alAmM, top: __app.box.frame.alTopM, step: __app.box.step, al: __app.box.frame.holes.al.p });
-  ok(f && f.step === 'idle', 'three touches build the box frame');
+  ok(f && f.step === 'low', 'three touches build the box frame (v25.0: then it asks for the optional LOW hole)');
+  await page.evaluate(() => { __app.box.aButton(); __app.box.aButton(); });   // A, A = skip LOW and TOP-AM
+  ok(await page.evaluate(() => __app.box.step === 'idle' && !__app.box.frame.holes.low), 'A twice skips LOW and TOP-AM: done');
   ok(f && Math.abs(f.n[2] + 1) < 1e-6 && Math.abs(f.n[1]) < 1e-6, 'front inward = horizontal, away from the user (-z)');
   ok(f && !f.warn, `distances ok (AL–AM ${(f.am * 100).toFixed(1)} cm, AL–TOP ${(f.top * 100).toFixed(1)} cm)`);
   const dAL = f ? Math.hypot(f.al[0] - AL[0], f.al[1] - AL[1], f.al[2] - AL[2]) * 1000 : 99;
@@ -130,7 +132,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   });
   ok(thru.off < 0.5, `drawn rod passes through the hole (${thru.off.toFixed(2)} mm off)`);
   ok(Math.abs(thru.depthCm - r.depth * 100) < 0.2 && r.depth > 0.01, `depth readout ${(r.depth * 100).toFixed(1)} cm`);
-  ok(await page.evaluate(() => /in AL, depth/.test(__app.box.depthLine('scope'))), 'depth text: ' + await page.evaluate(() => __app.box.depthLine('scope')));
+  ok(await page.evaluate(() => /in AL( \(AL portal\))?, depth/.test(__app.box.depthLine('scope'))), 'depth text: ' + await page.evaluate(() => __app.box.depthLine('scope')));
   // the hand wobbles sideways 6 cm at the handle, tip stays: the rod still goes through the hole
   await page.evaluate(([t, d]) => {
     const T = __app.THREE; const q = __tgt.right.q.clone();
@@ -250,7 +252,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const sw = await page.evaluate(SWp => { const f = __app.box.frame, b = __app.box;
     return { step: b.step, msg: b.msg, err: f && ['al', 'am', 'top'].map(id => Math.hypot(...f.holes[id].p.map((x, i) => x - SWp[id][i])) * 1000), method: __app.settings.box.cal.method,
       n: f && f.holes.al.n, last: b.lastSwing && { rms: b.lastSwing.rmsMM, deg: b.lastSwing.spreadDeg } }; }, SW);
-  ok(sw.step === 'idle' && sw.err && Math.max(...sw.err) < 1.5, `swing: holes found (AL ${sw.err && sw.err[0].toFixed(2)}, AM ${sw.err && sw.err[1].toFixed(2)}, TOP ${sw.err && sw.err[2].toFixed(2)} mm) — ${sw.msg}`);
+  ok(sw.step === 'low' && sw.err && Math.max(...sw.err) < 1.5, `swing: holes found (AL ${sw.err && sw.err[0].toFixed(2)}, AM ${sw.err && sw.err[1].toFixed(2)}, TOP ${sw.err && sw.err[2].toFixed(2)} mm) — ${sw.msg}`);
+  await page.evaluate(() => { __app.box.aButton(); __app.box.aButton(); });   // skip the optional LOW / TOP-AM holes
   ok(sw.method === 'swing' && sw.last && sw.last.deg > 5 && sw.last.rms < 1, `saved as swing; last swing ${sw.last && sw.last.deg.toFixed(1)}°, lines meet ${sw.last && sw.last.rms.toFixed(2)} mm`);
   ok(sw.n && Math.abs(sw.n[2] + 1) < 1e-6, 'front inward still horizontal, away from the user');
   // hole check by swing: AM again -> PASS
