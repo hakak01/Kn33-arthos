@@ -2,7 +2,8 @@
 
 ## Status (4 Dec 2026)
 - v25.0 (box mode: optional LOW + TOP-AM holes, positions lie as in theatre) BUILT on branch ccr-e47382a1-dn62io (restarted from
-  main after pull request #23 = v24.0 was merged). No pull request yet: one is needed to put v25.0 on GitHub Pages.
+  main after pull request #23 = v24.0 was merged). Pushed (commit 41e5ef7); all Node + browser tests pass.
+  No pull request yet: one is needed to put v25.0 on GitHub Pages (asked the user).
 - Real Quest test pending for v21.0–v25.0 (steps in the entries below).
 - Next: the user cuts the two holes and tests v25.0; then box step 5 (tasks and scoring) per SPEC.
 ## v25.0 (4 Dec 2026): box mode, LOW + TOP-AM holes (supine extension / valgus, figure-of-4 on its lateral side)
