@@ -5,9 +5,9 @@ Short on purpose (keep under 40 lines). Full entries for every version: docs/HIS
 - Version: v27.0 (DISEASE PLAN phase 2: ACL pathology probed with the hook).
 - Branch: ccr-e47382a1-dn62io (restarted from main after pull request #24 was merged).
 - On main / GitHub Pages: up to v26.0 (pull request #24: v25.0 box holes + v26.0 meniscal tears).
-- Pull request needed: v27.0 + the docs cleanup (CLAUDE.md, PROGRESS.md, SPEC.md shortened; docs/ archive;
+- Pull request #26 open: v27.0 + the docs cleanup (CLAUDE.md, PROGRESS.md, SPEC.md shortened; docs/ archive;
   tests/setup.sh + tests/run.sh). Merge it to put v27.0 on GitHub Pages.
-- Tests (container): all Node tests pass (`bash tests/run.sh node`); browser tests: see the pull request.
+- Tests (container): `bash tests/run.sh all` = 46 passed, 0 failed (22 Node + 24 browser, 30 min).
 
 ## Quest tests pending (nothing from v21.0 on has been tried on the headset yet)
 - v27.0 Disease tab ACL page: 5 ACL cases, hook tension test. Steps: docs/HISTORY.md ## v27.0
