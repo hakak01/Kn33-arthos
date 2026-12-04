@@ -3,6 +3,7 @@
 ## Status (3 Dec 2026, end of session 2)
 - v24.0 (anatomy fixes from the user's box test: ACL, lateral compartment, figure-of-4 hint) BUILT on branch ccr-e47382a1-dn62io
   (restarted from main after pull request #22 = v23.0 was merged). No pull request yet.
+- Pushed; all Node + browser tests pass. A new pull request is needed to put v24.0 on GitHub Pages (asked the user).
 - Real Quest test pending for v21.0–v24.0 (steps in the entries below).
 - OPEN QUESTION for the user: "supine" extension / valgus in the box needs holes on the TOP surface (see v24.0 "Not built").
 - Next: the user's answer on the box holes; then box step 5 (tasks and scoring) per SPEC.
