@@ -268,10 +268,22 @@ stay where the real Sawbones is (KEY RULE); a torn piece that moves is virtual o
   box mode leaves the held piece out so the drawn probe can carry it. Dents wait while a piece is held.
 - Disease tab: case list, description, live status (moved mm, most, verdict, last event), Reset case (also A), Show name (on the monitor)
   (off = find it yourself), Buzz. OR monitor: case name + "Hooked inner fragment: x mm".
-### Disease Phase 2 — ACL pathology (next)
-Complete midsubstance tear (two stumps, empty lateral wall), femoral avulsion (stump lying on the PCL), partial tear (AM bundle
-torn, PL intact), chronic tear scarred onto the PCL. Probe tension test: hook the ACL, pull: intact = taut, torn = lax / stumps
-move (same hold-and-move idea as the tears). Built from the atlas ACL band (cut + stumps), case list on the same tab.
+### Disease Phase 2 — ACL pathology: BUILT (v27.0)
+- 5 ACL cases (js/aclmath.js ACL_CASES), chosen on the Disease tab's ACL page (settings.disease.aclId; a meniscus case can be on
+  at the same time): normal; complete midsubstance tear (van der List type III: two stumps with frayed "mop" ends + blood, the
+  tibial stump fallen forward); proximal avulsion off the femur (type I: empty lateral wall with a few wisps, the ligament lying
+  back on the PCL); partial tear (AM bundle torn = two short stumps, PL bundle intact but lax at 90°); chronic tear healed onto
+  the PCL (thin pale remnant from the tibia to the PCL, wall empty: false continuity, Crain group 1).
+- Built from the atlas ACL band: tools/parts/acl.mjs measures the fitted atlas ACL + PCL tubes (ring topology -> centre line +
+  ellipse cross-sections) -> models/atlas/acl.json; the app builds each case's mesh from it (stumps = tapered tube pieces with
+  domed torn ends and fibre strands; vertex colours for blood / scar).
+- Probe tension test (same hold-and-move idea as the tears): the drawn hook leg behind the ligament / a stump pushes it the way
+  it moves. Intact = TAUT, firm end point at 2.5 mm (strong buzz), then the hook slips off and it springs back. Torn = LAX:
+  stumps swing about their footprint, stay where left and settle back slowly; femoral avulsion: lift it, "reaches the wall"
+  within 5 mm of its footprint; partial PL bundle / chronic remnant: soft end point at 5 / 6 mm.
+- Box-mode knee positions: each piece has a femur weight (femoral stump follows the femur, tibial stays).
+- Limits: the ACL is virtual soft tissue (the Sawbones has none): it never stops the scope or the probe. The 2.5 / 5 / 6 mm end
+  points are simulator choices. The atlas ACL is 21.9 mm long (real mean ~32 mm, Duthon 2006).
 ### Disease Phase 3 — the probe as a shaver
 Probe hand switches probe <-> shaver (button + a controller shortcut), shaver model (4.5 mm, window, 30 mm in view), trigger =
 run, window direction from the hand roll. Removes meniscus (torn pieces first) through a removal field + local remesh; the stop
@@ -286,6 +298,14 @@ Sources for the tear types and rules: Weiss CB et al. Non-operative treatment of
 classification system based on tear morphology. Am J Sports Med 2015;43(2):363-9 (PMID 25451789); Anderson AF et al. ISAKOS
 classification of meniscal tears. Am J Sports Med 2011;39(5):926-32 (PMID 21411745); Arnoczky SP, Warren RF. Microvasculature
 of the human meniscus. Am J Sports Med 1982;10(2):90-5 (PMID 7081532; red-white zones).
+ACL sources: van der List JP et al. The location of ACL tears: a prevalence study using MRI. Orthop J Sports Med
+2017;5(6):2325967117709966 (doi 10.1177/2325967117709966; types I–V by remnant length, type I 16 %, type III 52 %); Sherman MF
+et al. Am J Sports Med 1991;19(3):243-55 (doi 10.1177/036354659101900307; tear location patterns); Crain EH et al. Variation in
+ACL scar pattern. Arthroscopy 2005;21(1):19-24 (doi 10.1016/j.arthro.2004.09.015; scar onto the PCL 38 %, roof 8 %, lateral wall
+12 %, none 42 %); Sonnery-Cottet B et al. Arthroscopy 2009;25(7):728-32 (doi 10.1016/j.arthro.2008.12.018; isolated AM / PL
+bundle tears at arthroscopy); Temponi EF et al. Rev Bras Ortop 2015;50(1):9-15 (doi 10.1016/j.rboe.2015.02.003; partial tears
+10–27 %, arthroscopic assessment of the remnant); Duthon VB et al. Anatomy of the ACL. Knee Surg Sports Traumatol Arthrosc
+2006;14(3):204-13 (doi 10.1007/s00167-005-0679-9; length ~32 mm, width 7–12 mm, AM tight in flexion).
 
 ## Step 1 — Skeleton + rod: DONE (v1.1)
 See PROGRESS.md.

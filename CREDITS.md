@@ -22,8 +22,12 @@ repository (https://simtk.org/svn/openknee/oks/oks001/dat/Geometry, project page
   bucket handle, horizontal, flap, root, radial) in models/atlas/tears/ (*.glb, tears.json). Built on the atlas, so shared
   under the same licence.
 
+- Disease phase 2 (tools/parts/acl.mjs): the fitted atlas ACL and PCL measured as bands (centre line + cross-sections, in
+  models/atlas/acl.json); the torn ACL cases are built from it in the app (js/aclmath.js). Built on the atlas, so shared under
+  the same licence.
+
 Because of the ShareAlike term, **`models/atlas/` (atlas.glb, joint_sdf.bin, manifest.json, soft.glb, soft.json,
-soft_cavity.bin, tears/) is shared under CC BY-SA 3.0**
+soft_cavity.bin, tears/, acl.json) is shared under CC BY-SA 3.0**
 too. This does not change the licence of the rest of the app. The original STL files are not in this repository:
 `tools/atlas/fetch.sh` downloads them.
 

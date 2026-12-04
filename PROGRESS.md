@@ -1,10 +1,62 @@
 # Progress
 
 ## Status (4 Dec 2026)
-- v26.0 (DISEASE PLAN phase 1: meniscal tears moved by the probe hook) BUILT on branch ccr-e47382a1-dn62io, on top of v25.0
-  (v25.0 was not merged to main). Pull request #24 opened (v25.0 + v26.0) so the user can test on the Quest after merging.
-- Real Quest test pending for v21.0–v26.0 (steps in the entries below).
-- Next: DISEASE PLAN phase 2 (ACL pathology), then phase 3 (the probe as a shaver). Box step 5 (tasks + scoring) still open.
+- v27.0 (DISEASE PLAN phase 2: ACL pathology probed with the hook) BUILT on branch ccr-e47382a1-dn62io. v25.0 + v26.0 are on main
+  (pull request #24 merged); the branch was restarted from main. A new pull request is needed to put v27.0 on GitHub Pages.
+- Real Quest test pending for v21.0–v27.0 (steps in the entries below).
+- Next: DISEASE PLAN phase 3 (the probe as a shaver). Box step 5 (tasks + scoring) still open.
+## v27.0 (4 Dec 2026): DISEASE PLAN phase 2, ACL pathology you can probe with the hook
+**Built**
+- Disease tab now has two pages: the two buttons at the top switch between **Menisci: <case>** and **ACL: <case>**. A meniscus
+  case and an ACL case can be on together. settings.disease.aclId (saved, Export / Import).
+- 5 ACL cases (`js/aclmath.js`):
+  1. **Normal ACL**: the atlas ACL itself.
+  2. **Midsubstance tear** (van der List type III, acute): tibial stump 11.7 mm, femoral stump 6.9 mm, torn ends 9.9 mm apart,
+     frayed "mop" fibres and blood on the ends; the tibial stump has fallen 6.2 mm forward.
+  3. **Femoral avulsion** (type I, acute): lateral wall empty (a few wisps only); the ligament lies back on the PCL, its free end
+     9.5 mm from its footprint.
+  4. **Partial (AM torn)**: AM bundle = two short stumps; PL bundle intact, thinner, lax at 90° (soft end point).
+  5. **Old tear on PCL** (chronic): thin pale remnant from the tibia to the PCL, empty wall: looks continuous, but LAX.
+- Probe tension test: put the hook leg behind the ACL (or a stump) and pull. Intact: **TAUT, firm end point at 2.5 mm** (strong
+  buzz); pull further and the hook slips off; it springs back. Torn: **LAX**; stumps swing about their footprint, stay where you
+  leave them and settle back slowly. Femoral avulsion: lift it back up: "reaches the wall" when its end comes within 5 mm of the
+  femoral footprint (repairable?). Partial PL bundle: soft end point at 5 mm; chronic remnant: soft end point at 6 mm.
+- Panel: case list, what the case is and what to do, live status ("HOOKED the tibial stump: moved 4.4 mm"), verdict ("Probing:
+  TAUT…" / "Probing: LAX…"), last event, Reset case (A), Show name, Buzz. OR monitor: "ACL: <case>" + "Hooked <piece>: x mm".
+- Box mode knee positions: the femoral end of each piece follows the femur, the tibial end stays.
+- `tools/parts/acl.mjs` (dev, 0.4 s) measures the fitted atlas ACL + PCL -> `models/atlas/acl.json` (5 KB): ACL 21.9 mm long,
+  middle 9.8 × 5.1 mm, tibial footprint 27.4 mm in front of the PCL's, femoral footprint 11.0 mm more lateral. `js/acl.js` builds
+  each case from it and takes over the atlas ACL mesh (parts.aclOwner).
+**Tested (container):** `node tests/acl.test.mjs` (new) ALL PASS: band sizes, footprints on bone, every case's mesh (1762–4184
+vertices, faces outward, stumps out of bone), blood / pale colours, intact taut 2.5 mm + slip + spring back, pushed from the
+front, lateral miss = no touch, midsubstance LAX (7.6 mm) + stays + settles, avulsion lifted to the wall, partial soft 5 mm,
+chronic soft 6 mm, posed knee. `tests/acl.test.cjs` (new, Quest emulator) ALL PASS (23 checks): ACL page, scope pictures of
+all 5 cases (acl-*.png, looked at), hook pulls the intact ACL 6.5 mm -> TAUT + firm buzz, midsubstance stump -> LAX, A = reset,
+knee position, MM bucket handle + femoral avulsion together, reload. All Node tests pass. Browser regression: see below.
+**Medical sources used (PubMed):** van der List JP, Mintz DN, DiFelice GS. Orthop J Sports Med 2017;5(6):2325967117709966
+(doi 10.1177/2325967117709966: tear types I–V by remnant length; type I 16 %, type III 52 %); Sherman MF et al. Am J Sports Med
+1991;19(3):243-55 (doi 10.1177/036354659101900307: tear location patterns); Crain EH et al. Arthroscopy 2005;21(1):19-24
+(doi 10.1016/j.arthro.2004.09.015: ACL scar onto the PCL 38 %, roof 8 %, lateral wall 12 %, none 42 %); Sonnery-Cottet B et al.
+Arthroscopy 2009;25(7):728-32 (doi 10.1016/j.arthro.2008.12.018: isolated AM / PL bundle tears seen at arthroscopy);
+Temponi EF et al. Rev Bras Ortop 2015;50(1):9-15 (doi 10.1016/j.rboe.2015.02.003: partial tears 10–27 %); Duthon VB et al.
+Knee Surg Sports Traumatol Arthrosc 2006;14(3):204-13 (doi 10.1007/s00167-005-0679-9: ACL ~32 mm long, 7–12 mm wide; AM bundle
+lengthens, PL shortens in flexion).
+**Limits (phase 2):** the ACL is virtual soft tissue (the Sawbones has none), so it never stops the scope or the probe and the
+hook feels only the buzz. The end point values (2.5 / 5 / 6 mm) are simulator choices, not measured values. The atlas ACL is
+short (21.9 mm; real mean ~32 mm) because it is the Open Knee(s) ACL warped onto this Sawbones. Tour stops on the ACL still point
+at the normal ACL in the torn cases. The PCL is not torn in any case.
+**On the Quest (user):**
+1. Open the app (after the new pull request is merged), enter MR, scope + probe calibrated and the knee registered (or box mode).
+2. Open the **Disease** tab and press **ACL: Normal ACL** at the top. Look into the notch with the scope.
+3. Put the probe hook behind the ACL and pull it forward: it moves about 2.5 mm, a strong buzz, the panel says TAUT.
+4. Press **Midsubstance tear**: look at the two frayed stumps. Hook the tibial stump and push it back: it moves far (LAX).
+   Press A to reset.
+5. Press **Femoral avulsion**: see the empty lateral wall; hook the ligament off the PCL and lift it toward the wall.
+6. Try **Partial (AM torn)** and **Old tear on PCL**: they look continuous in parts, but probing shows a soft end point.
+7. Turn **Show name** OFF and ask someone to pick a case: find and name it.
+8. Tell me: do the ACL cases look and feel right (stump size, colour, how far they move, the end points)? Is 2.5 mm right for a
+   normal ACL under the hook?
+
 ## v26.0 (4 Dec 2026): DISEASE PLAN phase 1, meniscal tears you can move with the hook
 **Asked:** a disease module with meniscal tears and ACL pathology (ACL tear); move tears with the hook probe; the probe should also
 act as a shaver. Too big for one session, so SPEC.md now has a DISEASE PLAN (one phase per session): 1 meniscal tears (this),

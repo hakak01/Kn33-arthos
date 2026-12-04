@@ -120,7 +120,7 @@ blendPlacement (1 s slide, about the portal midpoint); old turnPlacement only wh
 blend (ctx.poseId), setHole / forgetExtras / aButton (A skips LOW, TOP-AM in "Calibrate box"), placeText, portalWarn (monitor),
 depthLine "(AL portal)". Tests: tests/boxsites.test.mjs, tests/boxsites.test.cjs.
 
-## Disease module (DISEASE PLAN in SPEC.md, one phase per session): phase 1 BUILT v26.0
+## Disease module (DISEASE PLAN in SPEC.md, one phase per session): phase 1 BUILT v26.0, phase 2 BUILT v27.0
 Phase 1 meniscal tears: js/tearmath.js (plain, Node + app: TEAR_GEOS cut shapes in the meniscus POLAR frame (js/menwarp.js,
 θ 0 ant / 90 med / 180 post; s = 0 free edge … 1 rim; cuts long / horiz (height table hc in tears.json) / radial / flap (flapTri)),
 TEAR_CASES (8: none, mm_long STABLE, mm_bucket, mm_bucket_disp (start 9 mm to the notch), mm_horiz, mm_flap, mm_root, lm_radial;
@@ -134,12 +134,26 @@ parts.tearHook { key, dist(p, box) } used by menDist(x, y, z, box) + menDistKey;
 taken when parts.menVersion changes (warp / squash), pushes them out of bone, local normals; buzz on the probe hand; view() /
 monitorLines()). Dent waits while a piece is held (main.js probeOK). Box kneeSDF men = menDist(.., true) (held piece left out).
 Tab "Disease" (12 tabs, x = 20 + i·47): cases, status, Reset case (= A), Show name (monitor), Buzz. settings.disease { caseId,
-showName, buzz }. Tests: tests/tear.test.mjs (Node), tests/disease.test.cjs (emulator; disease-*.png). Next: phase 2 ACL.
+showName, buzz }. Tests: tests/tear.test.mjs (Node), tests/disease.test.cjs (emulator; disease-*.png).
+Phase 2 ACL BUILT v27.0: tools/parts/acl.mjs (dev, ~0.4 s, after atlas.mjs; numbers only) fits the atlas ACL + PCL tubes by ring
+topology -> models/atlas/acl.json (centre line, ellipse rings U/a/b, t 0 tibial footprint … 1 femoral; up/ant/med axes; ACL 21.9 mm).
+js/aclmath.js (plain, Node + app): ACL_CASES (intact, acl_mid, acl_fem, acl_partial, acl_chronic), Band (at(t), paramOf), buildAcl
+(geometry: tube() stumps with mop fibres(), blood / pale vertex colours + blotch(); pieces: tent = both ends fixed, D·tentShape,
+limMM, end firm|soft, laxMM, tauS; hinge = stump turned about its footprint A (maxDeg, slow settle); fixed = wall wisps), AclModel
+(one-sided hook contact: 13 leg samples vs the band ellipse, push along the remembered side, release by plain distance, slip
+> 3 mm; events hook / release / slip / end / lax / wall; femur weight fw for box-mode knee positions: blendPt/unblendDir).
+js/acl.js AclDisease (main.js `acl`, load() after parts.load, update(dt) after disease.update): takes over parts.atlasMeshes.acl
+(parts.aclOwner: parts.deform skips the ACL, setPose calls acl.poseChanged()), white color attribute + material.vertexColors,
+swaps the geometry per case, buzz on the probe hand, view() / verdict() / monitorLines() ("ACL: <short>", "Hooked <piece>: x mm").
+ACL is VIRTUAL soft tissue only (never stops the scope / probe; not in contact.js). Page 'diseaseAcl' (Disease tab group buttons
+"Menisci: …" / "ACL: …" at y 78; A = reset). settings.disease.aclId. Tests: tests/acl.test.mjs, tests/acl.test.cjs (acl-*.png).
+Next: phase 3 (the probe as a shaver).
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, rod sliders, Export/Import, debug box.
 - js/main.js: renderer, scene, frame loop, rod mount (smoothed right grip); wires all modules.
-- js/menu.js: headset panel layout, 12 tabs (Calib, Register, Scope, Parts, Menisci, Optics, Tour, Check, Probe, Disease, Smooth, Manual).
+- js/menu.js: headset panel layout, 12 tabs (Calib, Register, Scope, Parts, Menisci, Optics, Tour, Check, Probe, Disease, Smooth, Manual);
+  Disease tab = 2 pages: 'disease' (menisci) and 'diseaseAcl'.
 - js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor;
   near 0.5 mm, far 150 mm. Stop rule (updateTip): lens pulled back along the shaft to 0.5 mm outside bone/menisci
   (smoothed), joint envelope (soft push), "outside the joint"; debug overlay on the monitor.
@@ -246,6 +260,9 @@ showName, buzz }. Tests: tests/tear.test.mjs (Node), tests/disease.test.cjs (emu
   not-seen path, hint, full drill, skip, stop, results, reload; tri-*.png; ~5 min).
   Disease phase 1: `node tests/tear.test.mjs`; `tests/disease.test.cjs <dir> <url>` (cases on the tab, torn mesh swapped, hook +
   pull the bucket handle, stays, Reset, displaced -> reduced, stable tear slips + springs back, other cases, reload; ~5 min).
+  Disease phase 2: `node tests/acl.test.mjs` (bands, built cases, probing maths); `tests/acl.test.cjs <dir> <url>` (ACL page, scope
+  pictures of the 5 cases, hook pulls the intact ACL = TAUT + firm buzz, midsubstance stump = LAX, A = reset, knee position,
+  meniscus + ACL case together, reload; ~2 min).
   Packages: three-0.176.0, three-mesh-bvh-0.9.1, iwer-2.8.0.
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
