@@ -38,8 +38,8 @@ displaced bucket handle shaved. `tests/shaver.test.cjs` (new, Quest emulator, 64
 = one switch), window on the meniscus + trigger = cut (depth, buzz, debris, removed mm³, stop rule follows, cut wall), scope picture
 before / after (2041 pixels changed; looked at: a clean scooped cut), rim KEPT, window turned away = no cut, A = reset, displaced
 bucket handle shaved (torn piece, deeper), new case = whole, soft push radius + contact on the shaver, switch back to the hook,
-sound running, no page errors. All Node tests pass. Older browser tests rerun: disease, acl pass
-(hook, contact, probe, boxcontact: see the next commit / PROGRESS.md).
+sound running, no page errors. All Node tests pass. All Node tests pass (23). Older browser tests
+rerun, all pass: disease, acl, hook, contact, probe, boxcontact (with shaver: 11 passed, 0 failed, 9.5 min).
 **Medical sources used (PubMed):** Lee SJ et al. Am J Sports Med 2006;34(8):1334-44 (doi 10.1177/0363546506286786: segmental
 meniscectomy (rim cut through, loss of hoop tension) = total meniscectomy for contact stress; keep as much meniscus as possible);
 Beaufils P et al. (2016 ESSKA meniscus consensus) Knee Surg Sports Traumatol Arthrosc 2017;25(2):335-346

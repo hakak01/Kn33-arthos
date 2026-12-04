@@ -9,7 +9,8 @@ Short on purpose (keep under 40 lines). Full entries for every version: docs/HIS
 - Shaver: thumbstick FORWARD (probe hand) = probe hook <-> shaver; probe-hand trigger = run; window opposite the hook (turn it
   90° on the Shaver page). Cuts the menisci (torn pieces faster), cut wall + stop rule follow, sound + debris, rim KEPT / thin /
   CUT THROUGH. Known limit: the real silicone meniscus is not cut (hold still to go deeper).
-- Tests (container): all Node tests pass; shaver + related browser tests pass (docs/HISTORY.md ## v28.0).
+- Tests (container): 23 Node tests pass; browser shaver, disease, acl, hook, contact, probe, boxcontact pass
+  (11 passed, 0 failed). Full browser set (`bash tests/run.sh all`) not run this session: run it before a pull request.
 
 ## Quest tests pending (nothing from v21.0 on has been tried on the headset yet)
 - v28.0 Disease tab Shaver page: probe hand as a shaver. Steps: docs/HISTORY.md ## v28.0
