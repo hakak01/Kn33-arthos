@@ -35,7 +35,8 @@ import { makeFrame, toPolar, fromPolar, profileOfSurface, makeWarp } from '../..
 import { parseSDF } from '../../js/sdf.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const SRC = path.join(ROOT, 'tools/atlas/oks001'), PARTS = path.join(ROOT, 'models/parts'), OUT = path.join(ROOT, 'models/atlas');
+const SRC = path.join(ROOT, 'tools/atlas/oks001'), PARTS = path.join(ROOT, 'models/parts');
+const OUT = process.env.ATLAS_OUT ? path.resolve(process.env.ATLAS_OUT) : path.join(ROOT, 'models/atlas');   // ATLAS_OUT=dir: try a build elsewhere first
 const log = (...a) => console.log(...a), t0 = Date.now(), r2 = x => +x.toFixed(2);
 const QUICK = process.argv.includes('--quick');            // skip the SDF (slow); for trying fit settings
 const STAGES = process.argv.includes('--stages') ? path.join(ROOT, 'tools/atlas/stages') : null;   // medial meniscus after each step (.obj, not committed)
@@ -375,6 +376,33 @@ function makeBand(fpA, fpB, { twistDeg, waist = 0.4, nAround = 48, nRings = 44, 
   return { V, T: Uint32Array.from(idx), info: { lengthMM: r2(len), footprintMM2: [Math.round(eA.areaMM2), Math.round(eB.areaMM2)], clearanceMM: r2(clear * 1000), bentMM: r2(Math.hypot(...sub(K, mul(add(cA, cB), 0.5))) * 1000), twistDeg } };
 }
 const off = (G, k) => G.V.subarray(3 * G.off[k], 3 * G.off[k] + FP[k].length);
+// v24.0: the ACL's TIBIAL footprint slides back. On this tibia the atlas put it too far forward: centre at 34 % of the
+// plateau's AP depth, front edge 7 mm behind the front of the plateau, so a scope from the AL portal could not pass in
+// front of the ACL into the medial compartment. Published: front edge 12-15 mm behind the anterior tibial margin, centre
+// ~43 % (Staubli & Rauschning 1994, KSSTA 2:138); centre 37 +/- 5 % (Werner 2016, Knee 23:478). Each footprint point moves
+// ACL_TIB_BACK_M back along the tibia's AP axis, then along the tibia's up axis back onto the bone (same signed gap as before).
+const ACL_TIB_BACK_M = 0.0045;
+{
+  const e1 = menFrame.medial_meniscus.e1, V = off(Gt, 'acl_t');
+  let moved = 0;
+  for (let i = 0; i < V.length; i += 3) {
+    const p0 = [V[i], V[i + 1], V[i + 2]], d0 = tibD(...p0), p = sub(p0, mul(e1, ACL_TIB_BACK_M));
+    const f = s => tibD(...add(p, mul(up, s))) - d0;
+    let best = 0, fa = f(0);
+    if (Math.abs(fa) > 1e-5) {
+      for (let k = 1; k <= 80; k++) {                    // nearest sign change within ±8 mm (0.1 mm steps), then halve
+        let hit = null;
+        for (const s0 of [k * 1e-4, -k * 1e-4]) { const s1 = s0 - Math.sign(s0) * 1e-4; if (f(s0) * f(s1) <= 0) { hit = [s1, s0]; break; } }
+        if (!hit) continue;
+        let [lo, hi] = hit;
+        for (let it = 0; it < 20; it++) { const m = (lo + hi) / 2; if (f(lo) * f(m) <= 0) hi = m; else lo = m; }
+        best = (lo + hi) / 2; break;
+      }
+    }
+    V.set(add(p, mul(up, best)), i); moved++;
+  }
+  log(`ACL tibial footprint: ${moved} points moved ${ACL_TIB_BACK_M * 1000} mm back (along the tibia's AP axis, back onto the bone)`);
+}
 const bands = {
   acl: makeBand(off(Gf, 'acl_f'), off(Gt, 'acl_t'), { twistDeg: 90 }),
   pcl: makeBand(off(Gf, 'pcl_f'), off(Gt, 'pcl_t'), { twistDeg: -60 }),
@@ -465,7 +493,7 @@ const manifest = {
   parts: Object.entries(ATLAS).map(([k, a]) => ({ key: k, name: a.name, color: a.color, roughness: a.rough, follows: a.group, triangles: A[k].T.length / 3,
     hard: Object.values(BONE).flat().includes(k) })),
   fit: { femur: fitF, tibia: fitT, patella: fitP }, menisci: Object.fromEntries(Object.entries(menFit).map(([k, v]) => [k, { ...v, ...menInfo(k) }])),
-  bands: Object.fromEntries(Object.entries(bands).map(([k, b]) => [k, b.info])),
+  bands: Object.fromEntries(Object.entries(bands).map(([k, b]) => [k, k === 'acl' ? { ...b.info, tibialBackMM: ACL_TIB_BACK_M * 1000 } : b.info])),
   sdf: { file: 'joint_sdf.bin', bytes: gz.length, gapMM: 0.5, fields: fields.map(f => ({ key: f.key, parts: f.parts })),
     meanErrMM: +meanErr.toFixed(3), p99ErrMM: +p99.toFixed(3), sideRightPct: +(100 * sideOK / sideN).toFixed(2),
     scanSurfaceMedianMM: q(0.5), scanWithin1mmPct: onPct, scanSurface5to95MM: [q(0.05), q(0.95)] },

@@ -45,7 +45,7 @@ import { tibiaFrame } from './boxmath.js';
 import { KneePose } from './kneepose.js';
 import { effective } from './probemath.js';
 
-const APP_VERSION = 'v23.0 · Box mode: contact (tips stop on the virtual knee, pushes, cartilage hits)';
+const APP_VERSION = 'v24.0 · Anatomy: ACL tibial end 4.5 mm back; box mode: condyles level at 90° (lateral not too roomy), figure-of-4 TOP hole hint';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;

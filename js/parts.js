@@ -223,6 +223,7 @@ export class Parts {
     mesh.geometry.computeVertexNormals();
     mesh.geometry.computeBoundingSphere();
     if (warp) this.menWarp[key] = warp; else delete this.menWarp[key];
+    if (this.menSquashed) this.squashMenisci();   // box mode: squash the new shape again under the femur
   }
 
   /** Load manifest + part files. Resolves false if there are no parts (the scope then shows the plain bone). */
@@ -347,6 +348,58 @@ export class Parts {
     }
     this.placePatella();
     this.deform(F, settle);
+    this.squashMenisci();
+  }
+
+  /** v24.0: where the moved femur presses on a meniscus (box mode positions, condyles LEVEL), the meniscus vertices go down
+   *  along the tibia's up axis to 0.3 mm under the femur, at most 5 mm (real menisci give and slide). Starts from the
+   *  trace-warped shape each time; with the femur as scanned (not posed) the menisci are put back as they were. */
+  squashMenisci() {
+    const B = this.boneSdf && this.boneSdf.fields, up = this.atlas && this.atlas.up, f = this.femInv.elements;
+    const on = !!(this.posed && B && up);
+    if (!on && !this.menSquashed) return;
+    const GAP = 0.0003, MAX = 0.005, fd = (x, y, z) => B.femur.dist(f[0] * x + f[4] * y + f[8] * z + f[12], f[1] * x + f[5] * y + f[9] * z + f[13], f[2] * x + f[6] * y + f[10] * z + f[14]);
+    let moved = 0;
+    for (const key of ['medial_meniscus', 'lateral_meniscus']) {
+      const mesh = this.atlasMeshes[key], src = this.menShape(key);
+      if (!mesh || !src) continue;
+      const pos = mesh.geometry.attributes.position, a = pos.array;
+      a.set(src);
+      if (on) for (let i = 0; i < a.length; i += 3) {
+        let tot = 0, pushed = false;
+        for (let it = 0; it < 12; it++) {
+          const x = a[i], y = a[i + 1], z = a[i + 2], d = fd(x, y, z);
+          if (d >= GAP) break;
+          pushed = true;
+          if (tot < MAX - 1e-6) {                          // first down, under the femur (at most MAX)
+            const st = Math.min(GAP - d + 0.0001, MAX - tot);
+            a[i] -= up[0] * st; a[i + 1] -= up[1] * st; a[i + 2] -= up[2] * st; tot += st;
+          } else {                                         // still inside (steep side of a condyle): out along the femur normal
+            const h = 0.0004, gx = fd(x + h, y, z) - fd(x - h, y, z), gy = fd(x, y + h, z) - fd(x, y - h, z), gz = fd(x, y, z + h) - fd(x, y, z - h);
+            const L = Math.hypot(gx, gy, gz); if (!(L > 0)) break;
+            const k = (GAP - d + 0.0001) / L; a[i] += gx * k; a[i + 1] += gy * k; a[i + 2] += gz * k;
+          }
+        }
+        if (pushed) moved++;
+      }
+      pos.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      if (mesh.geometry.boundsTree) mesh.geometry.boundsTree.refit();
+    }
+    this.menSquashed = on;
+    this.menSquashCount = moved;   // vertices pushed down (tests, debug)
+  }
+  /** Meniscus shape before any squash: as built, or through its trace warp (cached per warp). */
+  menShape(key) {
+    const base = this.menBase[key];
+    if (!base) return null;
+    const w = this.menWarp[key] || null, c = this._menShape || (this._menShape = {});
+    if (!c[key] || c[key].w !== w) {
+      const out = new Float32Array(base.length);
+      for (let i = 0; i < base.length; i += 3) out.set(w ? w.apply([base[i], base[i + 1], base[i + 2]]) : [base[i], base[i + 1], base[i + 2]], i);
+      c[key] = { w, out };
+    }
+    return c[key].out;
   }
 
   /** How much a scan point (as built) follows the femur: 0 tibia … 1 femur (js/posemath.js femurWeight). */

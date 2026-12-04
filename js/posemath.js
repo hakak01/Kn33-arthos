@@ -14,6 +14,12 @@
 //   pole -> tibial tubercle) keeps its length, and moves toward / away from that axis so it sits on the trochlea with the
 //   same gap as in the scan. Of the two tendon solutions, the one nearest a turn of 0.7 × the femur's turn (backwards)
 //   is used: the patella flexes on the femur about 0.7 × as much as the knee flexes.
+// - LEVEL (v24.0, default): the Sawbones scan sits with its femur turned ~8° on the tibia (the ropes allow it), so the
+//   lateral condyle is 5–7 mm off the plateau at 90° ("lateral compartment too roomy"). With inp.level the gaps are
+//   measured femoral cartilage -> TIBIAL cartilage only (tibDist without menisci) and both sides must have the closer
+//   side's scan gap: the femur turns back until both condyles sit on the tibia like the medial one. The menisci are then
+//   squashed out of the femur where it presses on them (js/parts.js squashMenisci). Normal knee at 90°: the lateral side
+//   opens only under varus stress (6.7 ± 1.9 mm, Tokuhara 2004, JBJS Br 86:1133) = the figure-of-4 position here.
 export const PAT_RATIO = 0.7;
 
 const DEG = Math.PI / 180;
@@ -113,7 +119,8 @@ function pick(V, max, keep = null) {
  *   tib { J, e2 (medial), u (proximal), e1 (anterior) } — tibia frame (js/boxmath.js tibiaFrame), scan frame
  *   cartV, cartN — femoral cartilage vertex positions / normals (flat arrays); femV — femur bone vertices
  *   tibV — tibia bone vertices; patV — patella + patellar cartilage vertices AS PLACED (patella sliders applied); patCartV
- *   tibDist(x,y,z) — distance to tibia + cartilage + menisci (m); femDist(x,y,z) — distance to the femur + cartilage AS BUILT
+ *   tibDist(x,y,z) — distance to tibia + cartilage + menisci (m) (with level: tibia + cartilage only);
+ *   femDist(x,y,z) — distance to the femur + cartilage AS BUILT; level — balance both condyles (see LEVEL above)
  * Returns the model, or { error } when a part of it cannot be found.
  */
 export function buildPoseModel(inp) {
@@ -151,6 +158,12 @@ export function buildPoseModel(inp) {
   const Sfast = S.filter((_, i) => i % 4 === 0);
   const m = { tib, axis, centre, hip, restFlex, sgn, S, Sfast, tibDist: inp.tibDist, femDist: inp.femDist };
   m.g0 = gaps(m, I4(), S);
+  m.level = !!inp.level;
+  if (m.level) {                                      // both condyles sit like the closer one (see LEVEL above)
+    m.g0scan = m.g0;
+    const g = Math.min(m.g0.med, m.g0.lat);
+    m.g0 = { med: g, lat: g, all: g };
+  }
   // 4. patella: tubercle (front of the tibia 12–50 mm below the joint centre, near the middle), inferior pole, tendon
   let T = null, best = -Infinity;
   for (let i = 0; i < inp.tibV.length; i += 3) {

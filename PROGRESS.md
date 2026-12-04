@@ -1,10 +1,79 @@
 # Progress
 
-## Status (3 Dec 2026, end of session)
-- v23.0 (box mode step 4, contact) BUILT on branch ccr-e47382a1-dn62io (not on main yet: it goes live on GitHub Pages after a merge).
-  v22.0 (step 3, knee positions) is on main (pull request #21). Earlier: #20 = v21.0, #19 = v20.0-v20.1.
-- Real Quest test still pending for v21.0, v22.0 and v23.0 (steps in the entries below).
-- Next: box step 5 (tasks and scoring: drills, 14-point round, metrics incl. cartilage hits) per SPEC, after the Quest numbers.
+## Status (3 Dec 2026, end of session 2)
+- v24.0 (anatomy fixes from the user's box test: ACL, lateral compartment, figure-of-4 hint) BUILT on branch ccr-e47382a1-dn62io
+  (restarted from main after pull request #22 = v23.0 was merged). No pull request yet.
+- Pushed; all Node + browser tests pass. A new pull request is needed to put v24.0 on GitHub Pages (asked the user).
+- Real Quest test pending for v21.0–v24.0 (steps in the entries below).
+- OPEN QUESTION for the user: "supine" extension / valgus in the box needs holes on the TOP surface (see v24.0 "Not built").
+- Next: the user's answer on the box holes; then box step 5 (tasks and scoring) per SPEC.
+## v24.0 (3 Dec 2026): anatomy fixes from the box test
+**Asked (user, after trying the box):** 1. How can the arthroscopic anatomy be made more accurate (steps)? 2. The ACL is inserted too far
+anterior: to enter the medial compartment the scope has to pass through the ACL. 3. At 90° the lateral compartment is too roomy.
+4. From the AL portal you normally land in the notch. 5. Positions should look supine, not standing; figure-of-4 should lie with the
+lateral side of the knee on the bed.
+**Measured first** (new `tools/parts/anatomy.mjs`: numbers only, tibia frame [medial, proximal, anterior] mm from the joint centre;
+`ATLAS_OUT=dir` checks a trial build):
+- ACL tibial footprint centre at 34 % of the plateau AP depth (52 mm), front edge only 7 mm behind the front of the plateau
+  (published: front edge 12–15 mm, Stäubli & Rauschning 1994 KSSTA 2:138, doi 10.1007/BF01467915; centre 37 ± 5 %, Werner 2016 Knee
+  23:478, doi 10.1016/j.knee.2015.10.009). The straight path AL portal -> medial compartment passed 0.5–1.3 mm from the ACL:
+  a 4 mm scope (2 mm radius) had to go THROUGH it. Confirmed the user's report.
+- At 90° (the scan) the lateral condyle sits 5–7 mm higher than the medial: cartilage gap femur -> tibia medial 2.9 mm, lateral 8.6 mm.
+  The Sawbones femur is turned ~8° on the tibia (at 90° a turn about the AP axis = turning the femur about its own shaft; the ropes
+  allow it). Normal knee: the lateral side opens only under varus stress, 6.7 ± 1.9 mm at 90° (Tokuhara 2004 JBJS Br 86:1133,
+  doi 10.1302/0301-620x.86b8.15246).
+- AL portal default [-24, 12, 32] fits the textbook (1 cm lateral to the tendon, 1 cm above the joint line). The notch (ACL middle)
+  is 34° medial of straight back from it; straight back hits the lateral femoral condyle at 36 mm (before: the scope slid into the
+  too-open lateral compartment). Nothing changed here: aim ~35° toward the AM side, as in theatre.
+**Built**
+- **ACL** (`tools/parts/atlas.mjs`, ACL_TIB_BACK_M = 4.5 mm): the tibial footprint points slide 4.5 mm back along the tibia's AP
+  axis, then back onto the bone; the band is rebuilt (23.8 mm long, path bent 3.6 mm to stay 1.5 mm off bone). Now centre at 40 %,
+  front edge 10.7 mm behind the plateau front; AL -> medial compartment clears the ACL by 3.0 mm (centre path) / 3.9 mm (front path).
+  The rebuild is deterministic: every other atlas mesh is unchanged (0.000 mm). joint_sdf.bin rebuilt (same solids; its box includes
+  the ACL, so the grid moved a little); manifest keeps boneSdf; soft.mjs rerun: only the ligamentum mucosum moved (≤ 0.7 mm,
+  now 2.4 mm off the cruciates). Tour stop "Notch with ACL" moved 0.4 mm onto the new band (`js/tourmath.js`).
+  Scope pictures from the AL portal toward the medial compartment, old vs new (tune page, 32 mm in): the ACL band covers clearly less
+  of the view; the medial plateau and meniscus show.
+- **Box mode: condyles LEVEL** (default ON; `js/posemath.js` inp.level, `js/kneepose.js` setLevel, settings.box.pose.level):
+  the knee model measures gaps femoral cartilage -> TIBIAL cartilage (menisci left out) and both sides must have the closer side's
+  scan gap (3.0 mm). So at 90° the femur turns back until both condyles sit alike: atlas 90° = flexion 87°, gaps 3.0 / 3.0 mm
+  (before 2.9 / 8.6). Extension, valgus and figure-of-4 start from level: valgus opens medial 4 mm, figure-of-4 opens lateral 4 mm
+  (lateral 7.0 vs medial 3.0 mm, close to Tokuhara's 6.7 mm). Menisci: where the femur now presses on them they are SQUASHED
+  (`js/parts.js` squashMenisci: vertices pushed down along the tibia's up axis to 0.3 mm under the femur, max 5 mm, then out along
+  the femur normal on steep sides; from the trace-warped shape each time; restored when the femur is as scanned / box mode off).
+  The meniscus stop-rule field is not squashed (the femur is in front of it there anyway).
+  Knee position page: new button **"Condyles: LEVEL (both sit on the tibia) / AS SCANNED (lateral lifted)"**; status line shows
+  "gaps med x / lat y mm".
+- **Figure-of-4 hint** (`js/boxmath.js` sideOf, `js/boxmode.js` fig4Text, Knee position page in figure-of-4): the knee can only lie
+  on its lateral side if its AM portal is straight above AL, i.e. the TOP hole straight above the AL hole, 4.8 cm higher (AL–AM
+  spacing). The page says how many degrees short of lying the knee is and how far the TOP hole is from that spot.
+**Not built (needs the user's choice): "supine" extension / valgus.** With the AL / AM holes in the FRONT wall the front of the
+knee must face the user (the wall is the skin), so a straight knee has to stand up. Lying it flat (kneecap up) would put the joint
+line 1–3 cm outside the front wall, where the scope cannot reach. Real theatre: the portals face the ceiling in extension. To make
+extension / valgus supine, the box needs a second AL / AM pair on the TOP surface (calibrated like the others) and the app would use
+those holes for those positions. Asked the user.
+**Tested (container):** `node tests/levelpose.test.mjs` (new: made-up knee with the lateral condyle 5 mm high: as scanned stays 5 mm
+open, LEVEL 0.53 / 0.53 mm, extension alike, figure-of-4 + 4.00 mm, valgus + 4.00 mm; TOP straight above AL -> lies on its side 0°,
+TOP beside AL -> 74° off + hint) and `tests/level.test.cjs` (new, emulator, real atlas: default LEVEL, 90° gaps 3.03 / 3.03 mm,
+1046 meniscus vertices pushed, < 1 % left > 0.1 mm inside the femur (deepest 0.35 mm; before up to ~2 mm), lateral meniscus moved
+≤ 6.5 mm; figure-of-4 lateral +4 mm; hint 23° short with this test box, "lies on its lateral side" with TOP straight above AL;
+AS SCANNED = old behaviour (nothing moved, menisci as built); panel button; saved after reload; box off = Sawbones unchanged) pass.
+pose.test.cjs now runs with level OFF (the as-scanned checks). boxcontact.test.cjs: the 90° wait accepts the LEVEL pose; its probe /
+meniscus-give sections (8-9) run AS SCANNED (with LEVEL the lowered femur covers the open meniscus spots that test picks; the give
+logic does not depend on the knee position: 2.99 mm in, dent 2.9 mm), then LEVEL again. All Node tests pass; browser level, tour,
+pose (its known flaky "tour target on the femur" check failed once, passed on the rerun), box, boxcontact, mr, atlas pass.
+**Limit:** the meniscus STOP field is not squashed (only the drawn meniscus is). Where the levelled lateral condyle now sits on the
+lateral meniscus, the probe meets the femoral cartilage there first, which is what a real 90° knee does too.
+**On the Quest (user):**
+1. Box mode, Parts tab: Scope view ATLAS. Box page -> Knee position…: the new button should read "Condyles: LEVEL".
+2. 90°: scope through AL into the lateral compartment: the lateral condyle should now sit on the meniscus / plateau (tight).
+   Press the button to compare with AS SCANNED (the old roomy one).
+3. Scope through AL, aim toward the medial compartment (about 35° toward AM, along the front of the tibia): you should pass in
+   front of the ACL, not through it.
+4. Figure-of-4: read the line on the page. If it says "x° short of lying on its lateral side", the TOP hole must move (straight
+   above AL, 4.8 cm higher) for the knee to lie on its side.
+5. Tell me: lateral compartment tight enough? ACL still in the way? Answer the box-hole question (top-surface holes for supine).
+
 ## v23.0 (3 Dec 2026): box mode STEP 4, contact
 **Asked:** SPEC "Contact (step 4)": scope and probe tips cannot pass through bone or cartilage; on contact a short buzz, a red picture
 edge and a "cartilage hit" count; soft tissue still bends away.

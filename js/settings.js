@@ -163,8 +163,9 @@ export function defaults() {
       // step 2: knee portal points in the tibia frame (mm: medial, proximal, anterior from the joint centre)
       portals: { al: [-24, 12, 32], am: [24, 12, 32] },
       // step 3 (js/kneepose.js): knee position id (flex90 | ext | valgus | fig4), medial opening in valgus (mm), lateral
-      // opening in figure-of-4 (mm), flexion for the valgus position (degrees)
-      pose: { id: 'flex90', valgusMM: 4, varusMM: 4, valgusFlexDeg: 25 },
+      // opening in figure-of-4 (mm), flexion for the valgus position (degrees); level (v24.0) = both condyles sit on the
+      // tibia (the scan has the lateral condyle lifted 5–7 mm at 90°; false = as scanned)
+      pose: { id: 'flex90', valgusMM: 4, varusMM: 4, valgusFlexDeg: 25, level: true },
       // step 4 (contact, js/boxmode.js): on = the drawn scope / probe stop on the virtual bone + cartilage (and the scope on the
       // menisci); hitMM = pushing this far past the stop on cartilage = a "cartilage hit"; giveMM = how far the probe may
       // press a meniscus in (dent / lift); buzz = resistance buzz while pushing; red = red picture edge on contact
