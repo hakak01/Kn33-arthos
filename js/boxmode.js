@@ -17,6 +17,7 @@ import { kneePlacement, turnPlacement, boxFrame, distText, HoleLock, Sampler, Li
   toAnchor, fromAnchor, dirToAnchor, dirFromAnchor, STOP, clearance, nearestPart, stopDepth, giveStop, PushTracker, pushPulse } from './boxmath.js';
 import { gradient } from './sdf.js';
 import { ANIM_S } from './posemath.js';
+import { SHAVER } from './shavermath.js';
 
 const RETOUCH_LIMIT_MM = 2;    // target: re-touch of a hole within 2 mm of its saved point
 const STEPS = ['al', 'am', 'top', 'low', 'tam'];   // LOW and TOP-AM are optional (A = skip)
@@ -419,6 +420,10 @@ export class BoxMode {
     } else {   // probe: the bend is on the rod line; the hook leg and its round tip stick out sideways. A meniscus gives a little.
       const w = this.c.probe.pointsWorld(), t = w.tip.applyMatrix4(M), c = w.corner.applyMatrix4(M), o = t.sub(c).toArray();
       pts = HOOK_K.map(q => ({ o: o.map(x => x * q), r: STOP.probeR, men: true }));
+      if (this.c.probe.tool === 'shaver') {   // disease phase 3: the shaver's round end + window part (on the rod line, 4.5 mm)
+        const s = this.c.probe.shaverWorld(), dm = s.dome.applyMatrix4(M).sub(c).toArray(), dd = s.d.transformDirection(M).toArray();
+        pts = [0, 0.0025, 0.005].map(k => ({ o: dm.map((x, i) => x - dd[i] * k), r: SHAVER.R, men: true }));
+      }
       ({ r, eng } = giveStop(pts, hole, d, k.hard, k.men, this.stopD[name], h.depth, s.giveMM / 1000, this.menEng, p => gradient(k.men, p, 0.0005)));
       this.menEng = eng;
     }

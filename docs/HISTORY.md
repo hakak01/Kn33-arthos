@@ -2,6 +2,66 @@
 Moved from PROGRESS.md on 4 Dec 2026, word for word. Read only when asked or a bug needs it: grep the heading,
 e.g. `grep -n "^## v24.0" docs/HISTORY.md`, then read that entry only.
 
+## v28.0 (4 Dec 2026): DISEASE PLAN phase 3, the probe as a shaver
+**Built**
+- The probe hand can hold a **4.5 mm shaver** instead of the probe hook. Switch: the Disease tab group button
+  **Shaver: IN HAND / off**, the big button on the new **Shaver** page, or push the **probe-hand thumbstick FORWARD** (one push =
+  one switch, a short buzz). settings.shaver { on, winDeg, sound, vol, debris } (saved, Export / Import).
+- Shaver model (`js/shaver.js` ShaverModel): straight 4.5 mm tube on the line of the REAL probe shaft; its round end sits 1.5 mm past
+  the probe's bend. Side window 4.5 mm long (2.4–6.9 mm behind the end), 100° wide. In the scope: steel tube, open window, a blade
+  that spins while running, dark core; the last 30 mm drawn in detail. In the room: grey tube + window mark (orange; green when
+  running; red when cutting).
+- **Trigger (probe hand) = run.** Window direction comes from the hand roll (the window turns with the probe). Default window =
+  opposite the hook, because the back of the real probe is what touches the silicone meniscus. Window 90° buttons turn it.
+- Cutting (`js/shavermath.js` CutGrid): a grid of 0.5 mm points over each meniscus (built shape, before the trace warp, squash and
+  moved torn pieces), so the cut follows the meniscus when the knee moves. Running + window facing the meniscus (within 60°) +
+  touching = a bite (2.2 mm ball in front of the window): about 2 mm deep at 4 mm/s per pass (torn tissue: 3 mm at 10 mm/s). Hold
+  the window still on the tissue (within 1.5 mm) and it goes deeper (1.5 mm/s, up to 6 mm), because the real silicone meniscus
+  stops the hand. A displaced torn piece (bucket handle, flap) is found through Tear.tissueAt and goes faster.
+- What you see: the meniscus surface is hidden where it is cut (shader + 3D texture), and a new cut wall mesh (surface nets in
+  16-point blocks, only the changed blocks rebuilt, at most 3 ms per frame) closes the hole. The stop rule (scope and probe) uses
+  the cut meniscus, so you can put the scope into the hole.
+- Rim check 0.25 s after the last bite (every 3° at half height): **rim KEPT** (≥ 2 mm of outer rim), **thin** (< 2 mm) or
+  **CUT THROUGH** (< 0.5 mm = segmental: loss of hoop tension). Shown on the Shaver page and the OR monitor (thin / cut only).
+  Kept for scoring in phase 5 (shaver.rims()).
+- Sound (Web Audio, no files): motor hum, suction hiss, chewing when cutting (louder with load). On / off and volume on the
+  Shaver page; unlocked by the Enter MR click. Debris: small white bits in the saline, sucked into the window, about a third float
+  free. Buzz on the probe hand while cutting.
+- Shaver page (Disease tab, third group button): switch, status (RUNNING / CUTTING, removed mm³ and %, rim per meniscus), Window
+  90° buttons, Reset shaving (A), Sound, Debris, volume, Buzz, help. A new disease case or Reset case = whole menisci again.
+- While the shaver is in hand: the hook moves nothing (meniscal tears, ACL, dents off); contact and the soft-tissue push use the
+  shaver tube (radius 2.75 mm); in box mode the drawn shaver stops where its end meets the virtual knee.
+**Tested (container):** `node tests/shaver.test.mjs` (new) ALL PASS: shaver frame, cut depth + dwell, bite ball, cut grid on the
+real medial meniscus (76 × 52 × 98 points, 2622 mm³), bite + stop field, byte code, a sweep from 120° to 190° = rim KEPT, cut wall
+(on the cut, faces the removed side), blocks = whole wall (24 blocks, 1996 triangles), thin rim then cut through, reset,
+displaced bucket handle shaved. `tests/shaver.test.cjs` (new, Quest emulator, 64 s) ALL PASS: Shaver page, thumbstick switch (held
+= one switch), window on the meniscus + trigger = cut (depth, buzz, debris, removed mm³, stop rule follows, cut wall), scope picture
+before / after (2041 pixels changed; looked at: a clean scooped cut), rim KEPT, window turned away = no cut, A = reset, displaced
+bucket handle shaved (torn piece, deeper), new case = whole, soft push radius + contact on the shaver, switch back to the hook,
+sound running, no page errors. All Node tests pass. Older browser tests rerun: disease, acl pass
+(hook, contact, probe, boxcontact: see the next commit / PROGRESS.md).
+**Medical sources used (PubMed):** Lee SJ et al. Am J Sports Med 2006;34(8):1334-44 (doi 10.1177/0363546506286786: segmental
+meniscectomy (rim cut through, loss of hoop tension) = total meniscectomy for contact stress; keep as much meniscus as possible);
+Beaufils P et al. (2016 ESSKA meniscus consensus) Knee Surg Sports Traumatol Arthrosc 2017;25(2):335-346
+(doi 10.1007/s00167-016-4407-4: when partial meniscectomy is done, remove as little as possible).
+**Limits (phase 3):** the real silicone meniscus is not cut: the shaver goes deeper when you hold it still, but your hand still
+meets the full silicone (KEY RULE broken here on purpose). The 2 mm "rim kept" limit is a simulator choice, not a published
+value. Phase 4 will add: shaving synovium, fat pad and ACL stumps, bleeding haze, and cartilage damage when the window faces
+cartilage. The window turns with the hand roll only (no separate window dial). Debris and sound are simple effects, not real fluid flow.
+**On the Quest (user):**
+1. Open the app (after the new pull request is merged), enter MR, scope + probe calibrated and the knee registered (or box mode).
+2. Open the **Disease** tab and press **Shaver: off** (third button at the top). Press **Probe hand: PROBE HOOK** to switch, or push
+   the probe-hand thumbstick FORWARD once. You feel a short buzz; the scope shows the shaver instead of the hook.
+3. Put the back of the probe (the window side) on the free edge of the medial meniscus. Look at the window in the scope.
+4. Pull the probe-hand trigger: you hear the motor. Sweep slowly along the free edge: you see the meniscus being cut, bits in the
+   saline and feel a buzz. Hold still to go deeper. Let go of the trigger to stop.
+5. Look at the Shaver page: removed mm³ and the rim (KEPT / thin / CUT THROUGH). Try to cut through the rim on purpose once.
+6. Press A (or Reset shaving). Choose a meniscus case with a displaced bucket handle (Menisci page), switch to the shaver and
+   shave the torn piece: it goes faster.
+7. Press **Window 90° >** twice and back: see the window turn in the scope.
+8. Push the thumbstick forward again: back to the probe hook.
+9. Tell me: is the cutting speed right? Does the sound feel right (too loud / quiet)? Is the window side right on your rod?
+
 ## v27.0 (4 Dec 2026): DISEASE PLAN phase 2, ACL pathology you can probe with the hook
 **Built**
 - Disease tab now has two pages: the two buttons at the top switch between **Menisci: <case>** and **ACL: <case>**. A meniscus

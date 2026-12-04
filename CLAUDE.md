@@ -24,6 +24,7 @@ The user is a surgeon with no coding experience. Use simple English. Explain any
 - Scan: models/knee.glb, true scale in metres (KIRI Engine). Size about 98 × 150 × 187 mm, 40k triangles.
 - User notes: landmarks.txt (rod length from controller front, landmarks 1–7, scale check). App rod length = that + 45 mm (GRIP_TO_FRONT_M).
 - Quest buttons in code: buttons[0] trigger, [1] grip, [3] stick press, [4] A/X, [5] B/Y; axes[2], axes[3] stick.
+- Probe hand: thumbstick forward = probe hook <-> shaver; trigger = shaver run (only while the shaver is in hand).
 "left"/"right" in code are ROLES: xr.left = probe/pointer hand, xr.right = scope hand (settings.hands.swap exchanges them).
 ## Where to look
 - PROGRESS.md = status + next step. SPEC.md = future phases (read only the current phase's section).
@@ -54,6 +55,7 @@ d. Pipe long output through `tail -n 30` or grep for FAIL.  e. Don't re-read a f
 - js/dent.js + js/dentmath.js meniscus dents. js/tri.js + js/trimath.js triangulation drill.
 - js/boxmode.js + js/boxmath.js box mode. js/kneepose.js + js/posemath.js box knee positions.
 - js/disease.js + js/tearmath.js meniscal tears. js/acl.js + js/aclmath.js ACL cases (Disease tab).
+- js/shaver.js + js/shavermath.js probe hand as a 4.5 mm shaver (Disease tab Shaver page; cut grid + cut wall).
 - tools/parts/*.mjs offline builders (Node, `npm ci` there; print numbers only) -> models/. tools/glb_summary.py mesh summary.
 ## Testing
 - `bash tests/setup.sh` once per fresh container: npm packs (three 0.176.0, three-mesh-bvh 0.9.1, iwer 2.8.0) into

@@ -2,11 +2,15 @@
 // settings.hands.swap exchanges the hands, see js/xr.js). Drawn at true scale: shaft 3 mm, hook leg 5 mm.
 // Calibrated with the same steps as the scope (js/calibration.js on settings.probe) + fine adjust (probemath.effective).
 // Probe phase 5: a metal copy on the scope layer, so the hook shows in the arthroscope picture (settings.probe.inScope).
+// DISEASE PLAN phase 3: the same rod can be drawn as a 4.5 mm SHAVER instead (settings.shaver.on, js/shaver.js ShaverModel):
+// on the real shaft line, round end at the real bend, side window turned by the hand roll (settings.shaver.winDeg).
 import * as THREE from 'three';
 import { settings } from './settings.js';
 import { hookFrame, effective, SHAFT_D_M, TIP_R_M } from './probemath.js';
 import { SCOPE_LAYER } from './scope.js';
 import { scopeLook } from './optics.js';
+import { ShaverModel } from './shaver.js';
+import { shaverFrame, SHAVER } from './shavermath.js';
 
 // Probe phase 5: the copy the SCOPE camera sees (layer SCOPE_LAYER only), true scale, satin steel: shaft 3 mm, tapering
 // over the last 2 mm to the bend (1.8 mm), hook leg 1.8 -> 1.4 mm, round tip 1.6 mm. Same tip / bend / shaft line as the
@@ -36,8 +40,14 @@ export class Probe {
     this.scopeGroup.name = 'probe (scope view)';
     for (const m of Object.values(this.scope)) { m.layers.set(SCOPE_LAYER); this.scopeGroup.add(m); }
     this.group.add(this.scopeGroup);
+    // disease phase 3: the shaver (room copy + scope copy), shown instead of the hook while settings.shaver.on
+    this.shaverModel = new ShaverModel(grey, steel);
+    this.group.add(this.shaverModel.room, this.shaverModel.scope);
     this.lost = false;
   }
+
+  /** 'probe' (hook) or 'shaver': what the probe hand holds now. */
+  get tool() { return settings.shaver && settings.shaver.on ? 'shaver' : 'probe'; }
 
   /** Put cylinder m between points a and b (grip frame). */
   seg(m, a, b) {
@@ -49,7 +59,8 @@ export class Probe {
 
   /** Read settings.probe (calibration + fine adjust) and move the meshes. Cheap: nothing to do when nothing changed. */
   apply() {
-    const p = settings.probe, key = JSON.stringify([p.hasTip, p.tipM, p.hookDeg, p.hasAxis, p.axis, p.lenM, p.adjDeg, p.adjMM]);
+    const p = settings.probe, sh = this.tool === 'shaver';
+    const key = JSON.stringify([p.hasTip, p.tipM, p.hookDeg, p.hasAxis, p.axis, p.lenM, p.adjDeg, p.adjMM, sh, settings.shaver.winDeg]);
     this.showInScope();
     if (key === this.key) return;
     this.key = key;
@@ -68,13 +79,25 @@ export class Probe {
     S.elbow.position.fromArray(f.corner);
     S.tip.position.fromArray(f.tip);
     this.tip.material.color.setHex(p.hasTip ? 0x3fe07a : 0xff8a2a);   // green = calibrated, orange = guess
+    // disease phase 3: shaver points (grip frame) + which instrument is drawn
+    const sf = this.sf = shaverFrame(f, e.lenM, settings.shaver.winDeg);
+    this.shaverModel.place(sf);
+    this.shaverL = { end: new THREE.Vector3(...sf.end), dome: new THREE.Vector3(...sf.dome), win: new THREE.Vector3(...sf.win),
+      base: new THREE.Vector3(...sf.base), n: new THREE.Vector3(...sf.n), d: new THREE.Vector3(...sf.d) };
+    for (const m of [this.shaft, this.hook, this.tip]) m.visible = !sh;
+    this.shaverModel.room.visible = sh;
+    this.showInScope();
   }
 
   /** Tracking lost (js/track.js): the frozen probe is drawn red. */
   setLost(on) { this.grey.color.setHex(on ? 0xff4040 : 0xc9d1d6); this.lost = on; this.showInScope(); }
 
   /** Probe phase 5: the scope sees the probe unless switched off (settings.probe.inScope) or frozen (tracking lost). */
-  showInScope() { this.scopeGroup.visible = settings.probe.inScope !== false && !this.lost; }
+  showInScope() {
+    const vis = settings.probe.inScope !== false && !this.lost, sh = this.tool === 'shaver';
+    this.scopeGroup.visible = vis && !sh;
+    if (this.shaverModel) this.shaverModel.scope.visible = vis && sh;
+  }
 
   /** Hook tip in the grip frame / in the room (metres); shaft direction in the room (towards the tip). */
   tipLocal(v = new THREE.Vector3()) { this.apply(); return v.copy(this.tip.position); }
@@ -85,6 +108,22 @@ export class Probe {
     this.group.updateWorldMatrix(true, false);
     const M = this.group.matrixWorld;
     return { tip: this.tip.position.clone().applyMatrix4(M), corner: this.cornerL.clone().applyMatrix4(M), base: this.base.position.clone().applyMatrix4(M) };
+  }
+  /** Disease phase 3: shaver points in the room: end, dome (centre of the round end), win (window centre on the tube), base;
+   *  n = window direction, d = shaft direction (unit). */
+  shaverWorld() {
+    this.apply();
+    this.group.updateWorldMatrix(true, false);
+    const M = this.group.matrixWorld, L = this.shaverL, out = {};
+    for (const k of ['end', 'dome', 'win', 'base']) out[k] = L[k].clone().applyMatrix4(M);
+    for (const k of ['n', 'd']) out[k] = L[k].clone().transformDirection(M);
+    return out;
+  }
+  /** What pushes soft tissue (js/soft.js via scope.probePoints): the hook, or the shaver (thick, its own radius r). */
+  pushPoints() {
+    if (this.tool !== 'shaver') return this.pointsWorld();
+    const s = this.shaverWorld();
+    return { tip: s.dome, corner: s.dome.clone(), base: s.base, r: SHAVER.R + 0.0005 };
   }
   dirWorld(v = new THREE.Vector3()) { this.apply(); return v.copy(this.dir).applyQuaternion(this.group.getWorldQuaternion(new THREE.Quaternion())); }
 }

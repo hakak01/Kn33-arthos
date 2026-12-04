@@ -157,6 +157,10 @@ export function defaults() {
     // phase 2 (js/acl.js): aclId = the ACL case (js/aclmath.js ACL_CASES, 'intact' = normal); both can be on together.
     // showName = the case name on the OR monitor (off = find it yourself); buzz = probe buzz when it takes / loses a torn piece
     disease: { caseId: 'none', aclId: 'intact', showName: true, buzz: true },
+    // DISEASE PLAN phase 3 (js/shaver.js): on = the probe hand holds the SHAVER (else the probe hook); winDeg = window turned
+    // about the shaft from the hook direction (180 = opposite the hook); sound + volume % (motor, suction, cutting); debris =
+    // meniscus bits in the saline. The buzz switch is disease.buzz.
+    shaver: { on: false, winDeg: 180, sound: true, vol: 60, debris: true },
     // BOX MODE (js/boxmode.js, SPEC "Box mode"): on = portal box trainer instead of the Sawbones knee (default off).
     // cal = touched hole centres in the room (m) + front inward direction; results = re-touch checks, last 20.
     // method: 'swing' (v21.0, rod through the hole + swing the handle) or 'touch' (tip on the hole centre)

@@ -43,6 +43,9 @@ export class XRSystem {
     this.rightTriggerHeld = false;  // right trigger held down, laser not on a panel
     this.rightStickX = 0;       // right thumbstick left/right, -1..1 (light post)
     this.onLeftSqueeze = null;  // (down: boolean, state) => {}  left grip button pressed / released
+    this.leftTriggerHeld = false; // disease phase 3: probe-hand trigger held, laser not on a panel (the shaver runs)
+    this.onLeftFlick = null;    // disease phase 3: probe-hand thumbstick pushed FORWARD (probe <-> shaver)
+    this.flickArmed = true;     // the stick must come back to the middle before the next flick
 
     const cmf = new XRControllerModelFactory();
     const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
@@ -139,6 +142,7 @@ export class XRSystem {
     const meshes = panels.map(p => p.mesh);
     let holdExit = false;
     this.rightStickX = 0;
+    this.leftTriggerHeld = false;
     for (const s of this.controllers) {
       if (!s.source) continue;
       const gp = s.source.gamepad;
@@ -170,6 +174,11 @@ export class XRSystem {
         const t = !!(gp && gp.buttons[0] && gp.buttons[0].pressed);
         if (t && !this.lPrev && !h && this.onLeftTrigger) this.onLeftTrigger();
         this.lPrev = t;
+        this.leftTriggerHeld = t && !h;
+        // probe-hand thumbstick pushed forward (axes[3] < -0.8): probe <-> shaver (the scope hand's stick X stays the light post)
+        const sy = gp && gp.axes.length > 3 ? gp.axes[3] || 0 : 0;
+        if (sy < -0.8 && Math.abs(gp.axes[2] || 0) < 0.6 && this.flickArmed) { this.flickArmed = false; if (this.onLeftFlick) this.onLeftFlick(); }
+        else if (Math.abs(sy) < 0.3) this.flickArmed = true;
         const st = !!(gp && gp.buttons[3] && gp.buttons[3].pressed);   // left thumbstick press (the right stick = light post)
         if (st && !this.lStickPrev && this.onLeftStick) this.onLeftStick();
         this.lStickPrev = st;

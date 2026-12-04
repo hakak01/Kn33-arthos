@@ -214,6 +214,7 @@ export class Scope {
     if (!w) return null;
     const M = _m.copy(this.kneeWrap.matrixWorld).invert(), out = {};
     for (const k of ['tip', 'corner', 'base']) out[k] = w[k].applyMatrix4(M).toArray();
+    if (w.r) out.r = w.r;   // disease phase 3: the shaver pushes wider (its radius + 0.5 mm)
     return out;
   }
 

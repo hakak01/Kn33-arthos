@@ -153,6 +153,33 @@ ACL is VIRTUAL soft tissue only (never stops the scope / probe; not in contact.j
 "Menisci: …" / "ACL: …" at y 78; A = reset). settings.disease.aclId. Tests: tests/acl.test.mjs, tests/acl.test.cjs (acl-*.png).
 Next: phase 3 (the probe as a shaver).
 
+## js/shavermath.js · js/shaver.js (disease phase 3: the probe as a shaver)
+Phase 3 BUILT v28.0. js/shavermath.js (plain, Node + app): SHAVER (4.5 mm tube R 2.25 mm; round end 1.5 mm past the probe's bend
+on the REAL shaft line; side window 2.4–6.9 mm behind the end, ±50°, winDeg from the hook (default 180 = opposite the hook: the
+back of the real probe touches); bite sphere 2.2 mm; pass depth 2 mm (torn 3 mm) at 4 (10) mm/s; held still (dwell 1.5 mm)
+deeper at 1.5 mm/s up to 6 mm: the silicone meniscus stops the hand), shaverFrame(hookFrame, lenM, winDeg), biteDepth, biteSphere,
+CutGrid (BUILT frame of one meniscus, 0.5 mm samples, margin 3 mm, R = distance to the removed tissue capped ±3 mm, men = meniscus
+field; bite(c, r) min-union, dist/menAt trilinear, removedMM3/Pct, bytes() RG8 for the shader), CHUNK 16 + chunksOf/chunkCells,
+wallMesh(G, cells) surface nets on R = 0 near the meniscus (faces into the removed side, −∇R normals, blocks join exactly),
+rimOf (every 3° at half height: outer rim -> first removed point; kept ≥ 2 mm, thin, cut < 0.5 mm = segmental) + rimText.
+js/tearmath.js Tear.tissueAt(p) (built point of the tissue, moved piece or not) + tornAt(b). js/shaver.js: shaveUniforms /
+shaveBefore (meniscus material patch after the dent patch: `_sb` attribute = built xyz + w (0 surface, 1 cut wall), 3D texture
+uCutTex RG = cut / meniscus; surface hidden where cut, wall hidden outside the meniscus, 0.06 mm overlap) + shaveAttr (parts.js
+load + setMeniscusGeometry); ShaverModel (js/probe.js: room grey tube + orange window mark (green running, red cutting); scope
+steel tube with window, spinning inner blade, dark core; last 30 mm detailed); Shaver (main.js `shaver`, update after acl.update:
+grids made when switched on (prepare: menDistBuilt fill), window vs nearest meniscus (menDistKey), facing (cos 60°), contact =
+tissue within reach + depth OR window on the uncut meniscus; builtOf: torn case via Tear.tissueAt, else trace warp inverse;
+bite in the built frame; texture part upload (renderer.copyTextureToTexture from a never-drawn Data3DTexture sharing the bytes);
+dirty wall blocks rebuilt ≤ 3 ms per frame (children of the meniscus mesh, same material, placed built -> now: warp, moved torn
+piece, parts.squashPts); rim 0.25 s after the last bite; sound (Web Audio: motor saw 95 Hz, suction hiss, 14 Hz chewing by load;
+unlocked by the Enter MR click); debris (InstancedMesh, scope layer, sucked into the window, a third float free); buzz on the probe
+hand). parts.js: menCut[key] = CutGrid, cutOf (menDist / menDistKey = max(field, −cut)), menDistCut (torn field, js/disease.js),
+squashPts. disease.js: resetN (new case / Reset = whole menisci). Main: hookLive (disease, ACL, dent off while the shaver is in
+hand), probe.pushPoints (soft push radius 2.75 mm), contact.js shaverGaps (tip = end + window 5 mm, shaft from 7 mm), box mode
+shaver stop points. xr.js: leftTriggerHeld (run), onLeftFlick (probe-hand thumbstick forward). Page 'diseaseShave' (Disease tab
+group button "Shaver: …", A = reset shaving). settings.shaver { on, winDeg, sound, vol, debris }. Tests: tests/shaver.test.mjs,
+tests/shaver.test.cjs (shaver-*.png).
+
 # Files
 
 ## index.html
@@ -163,7 +190,7 @@ Next: phase 3 (the probe as a shaver).
 
 ## js/menu.js
 - js/menu.js: headset panel layout, 12 tabs (Calib, Register, Scope, Parts, Menisci, Optics, Tour, Check, Probe, Disease, Smooth, Manual);
-  Disease tab = 2 pages: 'disease' (menisci) and 'diseaseAcl'.
+  Disease tab = 3 pages: 'disease' (menisci), 'diseaseAcl' and 'diseaseShave' (v28.0 shaver).
 
 ## js/scope.js
 - js/scope.js: arthroscope camera at the tip (30° lens, light post, tip spot light, layer 4 only), fisheye OR monitor;
@@ -315,6 +342,10 @@ Next: phase 3 (the probe as a shaver).
   Disease phase 2: `node tests/acl.test.mjs` (bands, built cases, probing maths); `tests/acl.test.cjs <dir> <url>` (ACL page, scope
   pictures of the 5 cases, hook pulls the intact ACL = TAUT + firm buzz, midsubstance stump = LAX, A = reset, knee position,
   meniscus + ACL case together, reload; ~2 min).
+  Disease phase 3: `node tests/shaver.test.mjs` (shaver frame, cut depth, cut grid on the real medial meniscus, wall blocks, rim
+  kept / thin / cut, displaced fragment via Tear.tissueAt); `tests/shaver.test.cjs <dir> <url>` (Shaver page, thumbstick switch,
+  window on the meniscus + trigger = cut, stop rule follows, cut wall, picture, rim, window turned away, A = reset, displaced
+  bucket handle shaved (torn piece), new case = whole, soft push + contact on the shaver; shaver-*.png; ~1 min).
   Packages: three-0.176.0, three-mesh-bvh-0.9.1, iwer-2.8.0.
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
