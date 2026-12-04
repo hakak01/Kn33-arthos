@@ -61,6 +61,14 @@ export function probeGaps(f, g, near) {
   return { tip, hook: segmentGap(f, g.corner, hookEnd, C.hookR, near), shaft: segmentGap(f, shaftStart, g.base, C.shaftR, near) };
 }
 
+/** Disease phase 3: gaps of the SHAVER (a 4.5 mm tube, radius R). g = { dome (centre of its round end), d (shaft direction,
+ *  unit), base }, scan frame. tip = the round end + window part (5 mm), shaft = from 7 mm behind the end to the clamp; no hook. */
+export function shaverGaps(f, g, R, near) {
+  const back = (k) => g.dome.map((x, i) => x - g.d[i] * k);
+  const tip = segmentGap(f, g.dome, back(0.005), R, near);
+  return { tip, hook: { gapM: 1, p: [...g.dome] }, shaft: segmentGap(f, back(0.007), g.base, R, near) };
+}
+
 /** Speed (m/s) of the tip ALONG the surface: velocity v minus its part along the surface normal n (unit). */
 export function slideSpeed(v, n) {
   const k = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];

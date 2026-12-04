@@ -227,6 +227,7 @@ export class Soft {
     U.uTime.value = s.sway ? this.time : 0;
     U.uR.value = s.pushMM / 1000;
     U.uPW.value = probe && s.on ? 1 : 0;
+    U.uPR.value = (probe && probe.r) || PROBE_PUSH_M;   // disease phase 3: the shaver is thicker
     if (probe) {
       U.uPA.value[0].fromArray(probe.tip); U.uPB.value[0].fromArray(probe.corner);       // hook leg
       U.uPA.value[1].fromArray(probe.corner); U.uPB.value[1].fromArray(probe.base);      // shaft

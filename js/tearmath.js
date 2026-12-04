@@ -372,6 +372,28 @@ export class Tear {
     return best;
   }
 
+  /** Disease phase 3 (shaver): the tissue at current point p as BUILT: { b (built point), d (distance as dist()), frag (the
+   *  moved piece it lies in, or null = the part that stays / nothing moved) }. Same choice as dist(): the nearer tissue. */
+  tissueAt(p) {
+    const b0 = this.toBuilt(p);
+    const best = { b: b0, d: this.field(b0), frag: null };
+    if (!this.moved()) return best;
+    const out = this.frags.filter(f => this.fragMoved(f)), P0 = this.polar(b0);
+    for (const f of out) { const rd = this.regionDist(f, P0); if (rd < 0) best.d = Math.max(best.d, -rd); }   // its place is empty
+    let res = best;
+    for (const R of this.restOf(p)) {
+      const P = this.polar(R.b), fb = this.field(R.b);
+      for (const f of out) { const d = Math.max(fb, this.regionDist(f, P)) + R.res; if (d < res.d) res = { b: R.b, d, frag: f }; }
+    }
+    return res;
+  }
+
+  /** Disease phase 3: is built point b in a torn (loose) piece? (any piece's weight above 0.3) */
+  tornAt(b) {
+    const P = this.polar(b);
+    return this.frags.some(f => this.weightOf(f, P, null) > 0.3);
+  }
+
   /** Outward normal of the torn meniscus at p (numeric). */
   grad(p, excl = null) {
     const h = 0.0003, g = [0, 1, 2].map(a => { const P = [...p], M = [...p]; P[a] += h; M[a] -= h; return this.dist(P, excl) - this.dist(M, excl); });

@@ -19,6 +19,8 @@
 //  Disease:    DISEASE PLAN phase 1 (js/disease.js): pick a meniscal tear case; the probe hook moves the torn piece;
 //              live move (mm), stable / unstable, last event; reset; name on the monitor; buzz.
 //              Phase 2 (js/acl.js): "ACL" page (switch at the top): ACL cases; the hook tests the tension (taut / lax).
+//              Phase 3 (js/shaver.js): "Shaver" page: probe hand = probe hook or 4.5 mm shaver, window turn, removed volume,
+//              rim (kept / thin / cut through), reset shaving, sound, volume, debris, buzz.
 //  Manual:     the session-1 rod sliders (fallback), debug lines; "Box mode…" page (calibration, holes incl. the optional
 //              LOW / TOP-AM holes (v25.0), overlay), its
 //              "Knee position…" page and "Contact…" page (box step 4: tips stop on the virtual knee, pushes, cartilage hits).
@@ -679,11 +681,14 @@ export function makeMenu(ctx) {
   const dz = ctx.disease, dv = () => dz.view(), DS = () => S.settings.disease;
   const ac = ctx.acl, av = () => ac.view();
   const shortOf = (L, id) => (L.find(c => c.id === id) || L[0]).short;
-  const groupItems = () => [           // switch between the meniscus page and the ACL page (both cases stay on)
-    { type: 'button', x: 20, y: 78, w: 275, h: 40, size: 18, weight: 700, label: () => `Menisci: ${shortOf(TEAR_CASES, DS().caseId)}`,
+  const sh = ctx.shaver, shv = () => sh.view(), SH = () => S.settings.shaver;
+  const groupItems = () => [           // switch between the meniscus, ACL and shaver pages (the cases stay on)
+    { type: 'button', x: 20, y: 78, w: 185, h: 40, size: 16, weight: 700, label: () => `Menisci: ${shortOf(TEAR_CASES, DS().caseId)}`,
       active: () => tab === 'disease', onPress: () => setTab('disease') },
-    { type: 'button', x: 305, y: 78, w: 275, h: 40, size: 18, weight: 700, label: () => `ACL: ${shortOf(ACL_CASES, DS().aclId)}`,
+    { type: 'button', x: 210, y: 78, w: 180, h: 40, size: 16, weight: 700, label: () => `ACL: ${shortOf(ACL_CASES, DS().aclId)}`,
       active: () => tab === 'diseaseAcl', onPress: () => setTab('diseaseAcl') },
+    { type: 'button', x: 395, y: 78, w: 185, h: 40, size: 16, weight: 700, label: () => `Shaver: ${SH().on ? 'IN HAND' : 'off'}`,
+      active: () => tab === 'diseaseShave', onPress: () => setTab('diseaseShave') },
   ];
   const diseaseItems = [
     ...groupItems(),
@@ -723,6 +728,36 @@ export function makeMenu(ctx) {
     ...debugLines(778, 5),
   ];
 
+  // Shaver page (DISEASE PLAN phase 3, js/shaver.js): the probe hand as a 4.5 mm shaver; removes meniscus
+  const vol = d => () => { SH().vol = Math.max(0, Math.min(100, SH().vol + d)); S.changed(); };
+  const diseaseShaveItems = [
+    ...groupItems(),
+    { type: 'button', x: 20, y: 128, w: 560, h: 64, size: 27, weight: 700, active: () => sh.on, onPress: () => sh.toggle(),
+      label: () => (sh.on ? 'Probe hand: SHAVER   (press = hook)' : 'Probe hand: PROBE HOOK   (press = shaver)') },
+    { type: 'label', x: 24, y: 202, w: 552, h: 34, size: 22, weight: 700, color: '#ffc04d', label: () => shv().title },
+    { type: 'label', x: 30, y: 240, w: 540, h: 192, size: 19, lineHeight: 25, wrap: true, weight: 700, bg: '#0b1418',
+      color: () => shv().color, label: () => shv().lines.join('\n') },
+    { type: 'button', x: 20, y: 442, w: 150, h: 52, size: 20, label: '< Window 90°', onPress: () => sh.turnWindow(-90) },
+    { type: 'label', x: 180, y: 442, w: 240, h: 52, size: 19, color: '#e6eef2',
+      label: () => `Window: ${SH().winDeg === 180 ? 'opposite the hook' : SH().winDeg === 0 ? 'on the hook side' : `${SH().winDeg}° from the hook`}` },
+    { type: 'button', x: 430, y: 442, w: 150, h: 52, size: 20, label: 'Window 90° >', onPress: () => sh.turnWindow(90) },
+    { type: 'button', x: 20, y: 504, w: 180, h: 52, size: 21, weight: 700, label: 'Reset shaving', onPress: () => sh.reset() },
+    { type: 'button', x: 210, y: 504, w: 180, h: 52, size: 21, label: () => `Sound: ${SH().sound ? 'ON' : 'OFF'}`,
+      active: () => SH().sound, onPress: () => { SH().sound = !SH().sound; S.changed(); } },
+    { type: 'button', x: 400, y: 504, w: 180, h: 52, size: 21, label: () => `Debris: ${SH().debris ? 'ON' : 'OFF'}`,
+      active: () => SH().debris, onPress: () => { SH().debris = !SH().debris; S.changed(); } },
+    { type: 'button', x: 20, y: 566, w: 64, h: 44, size: 26, label: '−', onPress: vol(-10) },
+    { type: 'label', x: 94, y: 566, w: 220, h: 44, size: 20, color: '#e6eef2', label: () => `Volume ${SH().vol} %` },
+    { type: 'button', x: 320, y: 566, w: 64, h: 44, size: 26, label: '+', onPress: vol(10) },
+    { type: 'button', x: 400, y: 566, w: 180, h: 44, size: 20, label: () => `Buzz: ${DS().buzz ? 'ON' : 'OFF'}`,
+      active: () => DS().buzz, onPress: () => { DS().buzz = !DS().buzz; S.changed(); } },
+    { type: 'label', x: 24, y: 620, w: 552, h: 150, size: 18, lineHeight: 24, wrap: true, color: '#b8c8d0',
+      label: 'Probe-hand thumbstick FORWARD = probe <-> shaver. Hold the probe-hand trigger = run. The window (orange mark) turns ' +
+        'with your hand: put it on the meniscus to cut (2 mm per pass; hold it still to go deeper; a torn piece goes faster). Take the ' +
+        'torn part back to a stable, smooth rim; do not cut through the rim. A = reset shaving. Pick the tear on the Menisci page.' },
+    ...debugLines(778, 5),
+  ];
+
   // ---------- Manual rod tab (session-1 sliders) ----------
   const rodItems = [
     { type: 'label', x: 24, y: 84, w: 560, h: 30, size: 22, color: '#ffc04d',
@@ -746,7 +781,7 @@ export function makeMenu(ctx) {
     ...debugLines(730, 6),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], disease: [...diseaseItems, ...common()], diseaseAcl: [...diseaseAclItems, ...common()], box: [...boxItems, ...common()], boxPos: [...boxPosItems, ...common()], boxContact: [...boxContactItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], disease: [...diseaseItems, ...common()], diseaseAcl: [...diseaseAclItems, ...common()], diseaseShave: [...diseaseShaveItems, ...common()], box: [...boxItems, ...common()], boxPos: [...boxPosItems, ...common()], boxContact: [...boxContactItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal, words: handWords(S.settings) });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab, pages };   // pages: tests read item labels
