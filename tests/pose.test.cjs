@@ -86,12 +86,15 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     let movF = 0, movT = 0;
     if (f) { const a = soft.geometry.attributes.position.array; for (let i = 0; i < f.w.length; i++) { const d = Math.hypot(a[3 * i] - f.base[3 * i], a[3 * i + 1] - f.base[3 * i + 1], a[3 * i + 2] - f.base[3 * i + 2]);
       if (f.w[i] > 0.95) movF = Math.max(movF, d); if (f.w[i] < 0.002) movT = Math.max(movT, d); } }
+    // ACL (moved by js/acl.js since v27.0, as built in __app.acl.atlasBase): its femoral end follows the femur
+    const aclMoved = () => { const a = A.acl.geometry.attributes.position.array, b = __app.acl.atlasBase || (A.acl.userData.follow || {}).base;
+      let m = 0; if (b) for (let i = 0; i < b.length; i += 3) m = Math.max(m, Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2])); return m * 1000; };
     // tour stop on the femur (no 'follows', femur weight ~1) follows the femur
     const tour = __app.tour; let tourOK = null;
     for (let i = 0; i < 9 && tourOK === null; i++) { const st = tour.point(i, 0), rest = __app.STOPS ? null : null;
       const q = __app.parts.restPoint(...st); if (P.femurW(...q) > 0.95) { const e = new T.Vector3(...q).applyMatrix4(P.femMat); tourOK = Math.hypot(e.x - st[0], e.y - st[1], e.z - st[2]) * 1000; } }
     return { hd: med(hd), cd: med(cd), back: med(back), backMax: Math.max(...back), femMoved: !A.femur.matrix.equals(I), tibStill: A.tibia.matrix.equals(I), patMoved: !A.patella.matrix.equals(P.patSlider()),
-      movF: movF * 1000, movT: movT * 1000, acl: !!(A.acl && A.acl.userData.follow), tourOK };
+      movF: movF * 1000, movT: movT * 1000, acl: aclMoved() > 1 && !!(A.pcl && A.pcl.userData.follow), tourOK };
   });
   ok(ext.femMoved && ext.tibStill && ext.patMoved, 'femur and patella moved, tibia did not');
   ok(ext.hd < 0.3 && ext.cd < 0.3, `stop rule + cartilage check follow the moved femur (median ${ext.hd.toFixed(2)} / ${ext.cd.toFixed(2)} mm at its cartilage)`);

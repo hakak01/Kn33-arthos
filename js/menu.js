@@ -18,6 +18,7 @@
 //              (freeze + warning when a controller is lost, js/track.js) and its live state; debug lines.
 //  Disease:    DISEASE PLAN phase 1 (js/disease.js): pick a meniscal tear case; the probe hook moves the torn piece;
 //              live move (mm), stable / unstable, last event; reset; name on the monitor; buzz.
+//              Phase 2 (js/acl.js): "ACL" page (switch at the top): ACL cases; the hook tests the tension (taut / lax).
 //  Manual:     the session-1 rod sliders (fallback), debug lines; "Box mode…" page (calibration, holes incl. the optional
 //              LOW / TOP-AM holes (v25.0), overlay), its
 //              "Knee position…" page and "Contact…" page (box step 4: tips stop on the virtual knee, pushes, cartilage hits).
@@ -39,6 +40,7 @@ import { DRILL, REACH_STEPS } from './tri.js';
 import { POSE_IDS, POSE_SHORT } from './posemath.js';
 import { HIT_STEPS, GIVE_STEPS } from './boxmode.js';
 import { TEAR_CASES } from './tearmath.js';
+import { ACL_CASES } from './aclmath.js';
 
 const W = 600, H = 1076, PX_PER_M = 1800;
 const LOOK = { off: 'off', see: 'see-thru', solid: 'solid' };
@@ -114,7 +116,8 @@ export function makeMenu(ctx) {
     ['tour', 'Tour'], ['check', 'Check'], ['probe', 'Probe'], ['disease', 'Disease'], ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
     ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 47, y: 14, w: 45, h: 58, size: 10, weight: 700,
-      label: name, active: () => tab === key || (key === 'probe' && tab.startsWith('probe')), onPress: () => setTab(key) })),
+      label: name, active: () => tab === key || (key === 'probe' && tab.startsWith('probe')) || (key === 'disease' && tab.startsWith('disease')),
+      onPress: () => setTab(key) })),
     { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 17, color: '#8fa6b2',
       label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
     { type: 'button', x: 20, y: 980, w: 560, h: 76, size: 34, weight: 700, color: '#a31616', label: 'Exit MR', onPress: ctx.exit },
@@ -674,8 +677,16 @@ export function makeMenu(ctx) {
 
   // ---------- Disease tab (DISEASE PLAN phase 1, js/disease.js): meniscal tear cases; the probe moves the torn piece ----------
   const dz = ctx.disease, dv = () => dz.view(), DS = () => S.settings.disease;
+  const ac = ctx.acl, av = () => ac.view();
+  const shortOf = (L, id) => (L.find(c => c.id === id) || L[0]).short;
+  const groupItems = () => [           // switch between the meniscus page and the ACL page (both cases stay on)
+    { type: 'button', x: 20, y: 78, w: 275, h: 40, size: 18, weight: 700, label: () => `Menisci: ${shortOf(TEAR_CASES, DS().caseId)}`,
+      active: () => tab === 'disease', onPress: () => setTab('disease') },
+    { type: 'button', x: 305, y: 78, w: 275, h: 40, size: 18, weight: 700, label: () => `ACL: ${shortOf(ACL_CASES, DS().aclId)}`,
+      active: () => tab === 'diseaseAcl', onPress: () => setTab('diseaseAcl') },
+  ];
   const diseaseItems = [
-    { type: 'label', x: 24, y: 82, w: 552, h: 38, size: 28, weight: 700, color: '#ffffff', label: 'Disease: meniscal tears' },
+    ...groupItems(),
     ...TEAR_CASES.map((c, i) => ({ type: 'button', align: 'left', x: 20 + (i % 2) * 285, y: 124 + Math.floor(i / 2) * 46, w: 275, h: 40,
       size: 18, weight: 600, label: c.short, active: () => DS().caseId === c.id, onPress: () => dz.setCase(c.id) })),
     { type: 'label', x: 24, y: 312, w: 552, h: 52, size: 21, lineHeight: 26, wrap: true, weight: 700, color: '#ffc04d', label: () => dv().title },
@@ -690,6 +701,25 @@ export function makeMenu(ctx) {
     { type: 'label', x: 24, y: 664, w: 552, h: 104, size: 18, lineHeight: 24, wrap: true, color: '#b8c8d0',
       label: 'Probe hand: press the hook into the torn piece (short buzz = hooked), then pull or push it. Lift the hook off to ' +
         'let go. Bucket handle and flap stay where you leave them; the others spring back. Show name OFF = find it yourself. A = reset.' },
+    ...debugLines(778, 5),
+  ];
+  // ACL page (DISEASE PLAN phase 2, js/acl.js): ACL cases; the probe hook tests the tension
+  const diseaseAclItems = [
+    ...groupItems(),
+    ...ACL_CASES.map((c, i) => ({ type: 'button', align: 'left', x: 20 + (i % 2) * 285, y: 124 + Math.floor(i / 2) * 46, w: 275, h: 40,
+      size: 18, weight: 600, label: c.short, active: () => DS().aclId === c.id, onPress: () => ac.setCase(c.id) })),
+    { type: 'label', x: 24, y: 266, w: 552, h: 52, size: 21, lineHeight: 26, wrap: true, weight: 700, color: '#ffc04d', label: () => av().title },
+    { type: 'label', x: 24, y: 320, w: 552, h: 150, size: 19, lineHeight: 25, wrap: true, color: '#e6eef2', label: () => av().text },
+    { type: 'label', x: 30, y: 474, w: 540, h: 112, size: 20, lineHeight: 27, wrap: true, weight: 700, bg: '#0b1418',
+      color: () => av().color, label: () => [av().status, av().verdict, av().last].filter(Boolean).join('\n') },
+    { type: 'button', x: 20, y: 596, w: 180, h: 56, size: 22, weight: 700, label: 'Reset case', disabled: () => !ac.model, onPress: () => ac.reset() },
+    { type: 'button', x: 210, y: 596, w: 180, h: 56, size: 22, label: () => `Show name: ${DS().showName ? 'ON' : 'OFF'}`,
+      active: () => DS().showName, onPress: () => { DS().showName = !DS().showName; S.changed(); } },
+    { type: 'button', x: 400, y: 596, w: 180, h: 56, size: 22, label: () => `Buzz: ${DS().buzz ? 'ON' : 'OFF'}`,
+      active: () => DS().buzz, onPress: () => { DS().buzz = !DS().buzz; S.changed(); } },
+    { type: 'label', x: 24, y: 664, w: 552, h: 104, size: 18, lineHeight: 24, wrap: true, color: '#b8c8d0',
+      label: 'Probe hand: bring the hook behind the ACL (or a stump) and pull; the hook pushes it the way it moves. Intact = taut, ' +
+        'firm end point (strong buzz). Torn = lax, moves far. Lift the hook off to let go. The meniscus case stays on. A = reset.' },
     ...debugLines(778, 5),
   ];
 
@@ -716,7 +746,7 @@ export function makeMenu(ctx) {
     ...debugLines(730, 6),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], disease: [...diseaseItems, ...common()], box: [...boxItems, ...common()], boxPos: [...boxPosItems, ...common()], boxContact: [...boxContactItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], disease: [...diseaseItems, ...common()], diseaseAcl: [...diseaseAclItems, ...common()], box: [...boxItems, ...common()], boxPos: [...boxPosItems, ...common()], boxContact: [...boxContactItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal, words: handWords(S.settings) });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab, pages };   // pages: tests read item labels

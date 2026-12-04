@@ -377,6 +377,7 @@ export class Parts {
     }
     this.placePatella();
     this.deform(F, settle);
+    if (this.aclOwner) this.aclOwner.poseChanged();   // disease phase 2: js/acl.js moves the ACL with the femur itself
     this.squashMenisci();
   }
 
@@ -444,8 +445,9 @@ export class Parts {
    *  patella. F = femur matrix (array) or null = back to as built. Only when the position changes. */
   deform(F, settle = true) {
     const S = this.soft.meshes, A = this.atlasMeshes;
+    // the ACL is moved by js/acl.js once it has taken it over (disease phase 2: probing, torn cases): parts.aclOwner
     const targets = [[S.synovium, 'smooth'], [S.medial_plica, 'raw'], [S.lig_mucosum, 'line'], [S.fronds, 'pieces'],
-      [A.acl, 'line'], [A.pcl, 'line'], [this.meshes.patellar_tendon, 'tendon']].filter(t => t[0]);
+      [this.aclOwner ? null : A.acl, 'line'], [A.pcl, 'line'], [this.meshes.patellar_tendon, 'tendon']].filter(t => t[0]);
     const P = this.patPose.elements;
     for (const [mesh, mode] of targets) {
       const g = mesh.geometry;
