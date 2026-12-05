@@ -10,7 +10,8 @@
 import * as THREE from 'three';
 import { settings } from './settings.js';
 import { gradient } from './sdf.js';
-import { CONTACT, PARTS, probeGaps, segmentGap, slideSpeed, ContactTracker, pulseFor } from './contactmath.js';
+import { CONTACT, PARTS, probeGaps, shaverGaps, segmentGap, slideSpeed, ContactTracker, pulseFor } from './contactmath.js';
+import { SHAVER } from './shavermath.js';
 
 export const TOUCH_STEPS = [0.5, 1, 1.5, 2];   // "Touch distance" button (mm)
 const FLASH_S = 1.5;                           // "CARTILAGE SCUFF" stays this long on the monitor
@@ -68,9 +69,17 @@ export class Contact {
     // ---- probe ----
     this.live = null;
     if (M && this.probeOK()) {
-      const w = this.probe.pointsWorld(), g = {};
-      for (const k of ['tip', 'corner', 'base']) g[k] = w[k].applyMatrix4(M).toArray();
-      const c = parts(probeGaps(this.dist, g, near));
+      const g = {};
+      let c;
+      if (this.probe.tool === 'shaver') {   // disease phase 3: the shaver (a thick tube, no hook)
+        const s = this.probe.shaverWorld();
+        g.tip = s.dome.applyMatrix4(M).toArray(); g.base = s.base.applyMatrix4(M).toArray(); g.d = s.d.transformDirection(M).toArray();
+        c = parts(shaverGaps(this.dist, { dome: g.tip, d: g.d, base: g.base }, SHAVER.R, near));
+      } else {
+        const w = this.probe.pointsWorld();
+        for (const k of ['tip', 'corner', 'base']) g[k] = w[k].applyMatrix4(M).toArray();
+        c = parts(probeGaps(this.dist, g, near));
+      }
       if (this.prevTip && this.prevNear && dt > 0 && c.tip.gapMM < endMM) {   // tip speed along the surface (fast drag)
         const v = g.tip.map((x, i) => (x - this.prevTip[i]) / dt);
         c.tip.slideMMs = slideSpeed(v, gradient(this.dist, g.tip, 0.0005)) * 1000;

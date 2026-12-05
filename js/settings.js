@@ -157,6 +157,10 @@ export function defaults() {
     // phase 2 (js/acl.js): aclId = the ACL case (js/aclmath.js ACL_CASES, 'intact' = normal); both can be on together.
     // showName = the case name on the OR monitor (off = find it yourself); buzz = probe buzz when it takes / loses a torn piece
     disease: { caseId: 'none', aclId: 'intact', showName: true, buzz: true },
+    // DISEASE PLAN phase 3 (js/shaver.js): on = the probe hand holds the SHAVER (else the probe hook); winDeg = window turned
+    // about the shaft from the hook direction (180 = opposite the hook); sound + volume % (motor, suction, cutting); debris =
+    // meniscus bits in the saline. The buzz switch is disease.buzz.
+    shaver: { on: false, winDeg: 180, sound: true, vol: 60, debris: true },
     // BOX MODE (js/boxmode.js, SPEC "Box mode"): on = portal box trainer instead of the Sawbones knee (default off).
     // cal = touched hole centres in the room (m) + front inward direction; results = re-touch checks, last 20.
     // method: 'swing' (v21.0, rod through the hole + swing the handle) or 'touch' (tip on the hole centre)
@@ -219,13 +223,18 @@ export function load() {
   } catch (e) { console.warn('settings: could not load', e); }
 }
 
+// v29.0: js/calnew.js (NEW calibration, own localStorage key) sets this. While NEW is live in settings.calib / settings.probe,
+// the view puts the OLD values back, so this key never holds the NEW ones. Export also gets the NEW store (calibNew).
+let saveView = (s, forExport) => s;
+export function setSaveView(fn) { saveView = fn; }
+
 export function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(settings)); info.saved = true; } catch (e) { console.warn('settings: could not save', e); }
+  try { localStorage.setItem(KEY, JSON.stringify(saveView(settings, false))); info.saved = true; } catch (e) { console.warn('settings: could not save', e); }
 }
 
 /** Download the settings as a .json file. */
 export function exportJSON() {
-  const blob = new Blob([JSON.stringify(settings, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(saveView(settings, true), null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `knee-mr-settings-${new Date().toISOString().slice(0, 10)}.json`;

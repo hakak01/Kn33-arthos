@@ -27,6 +27,7 @@ import { loadSDF } from './sdf.js';
 import { Soft, SOFT_KEYS, SOFT_SHORT } from './soft.js';
 import { scopeLook, wetMaterial, mainAxis, applyLook, vesselTexture } from './optics.js';
 import { dentUniforms, dentBefore } from './dent.js';
+import { shaveUniforms, shaveBefore, shaveAttr } from './shaver.js';
 import { freeOfVertices } from './dentmath.js';
 import { femurWeight, blendPoint, partialTable, invRigid, apply4 } from './posemath.js';
 
@@ -72,6 +73,7 @@ export class Parts {
     this.menWarp = {};                  // meniscus key -> warp from the trace (js/menwarp.js), or none
     this.menIntact = {};                // disease phase 1: meniscus key -> { geo, base } of the intact mesh while a torn one is shown
     this.tearHook = null;               // disease phase 1: { key, dist(p, box) } distance to the torn meniscus as it is now, or null
+    this.menCut = {};                   // disease phase 3 (js/shaver.js): meniscus key -> CutGrid (built frame) of what the shaver removed
     this.menVersion = 0;                // +1 whenever the meniscus vertices are rewritten (trace warp, squash, new mesh)
     this.soft = new Soft();             // Phase 3 soft tissue (bends away from the scope)
     this.soft.restOf = p => this.restPoint(p[0], p[1], p[2]);
@@ -96,9 +98,15 @@ export class Parts {
       const t = this.tearHook;
       if (t && t.key === key) { d = Math.min(d, t.dist([x, y, z], box)); continue; }   // torn: pieces where they are now
       const w = this.menWarp[key], q = w ? w.invert([x, y, z]) : [x, y, z];
-      d = Math.min(d, F[fk].dist(q[0], q[1], q[2]));
+      d = Math.min(d, this.cutOf(key, F[fk].dist(q[0], q[1], q[2]), q));
     }
     return d;
+  }
+
+  /** Disease phase 3: meniscus distance dm at built point q with the shaved-off tissue taken out (max(dm, −cut)). */
+  cutOf(key, dm, q) {
+    const G = this.menCut[key];
+    return G && G.box ? Math.max(dm, -G.dist(q[0], q[1], q[2])) : dm;
   }
 
   /** Probe phase 5: signed distance (m) to ONE meniscus (key), through its trace warp like menDist. Infinity without it. */
@@ -107,7 +115,7 @@ export class Parts {
     if (!m || !F[m[0]]) return Infinity;
     if (this.tearHook && this.tearHook.key === key) return this.tearHook.dist([x, y, z], false);
     const w = this.menWarp[key], q = w ? w.invert([x, y, z]) : [x, y, z];
-    return F[m[0]].dist(q[0], q[1], q[2]);
+    return this.cutOf(key, F[m[0]].dist(q[0], q[1], q[2]), q);
   }
 
   /** Signed distance (m) to one atlas meniscus AS BUILT (no trace warp), scan frame; Infinity without its field. */
@@ -115,6 +123,8 @@ export class Parts {
     const F = this.atlasSdf && this.atlasSdf.fields[MEN_FIELDS.find(m => m[1] === key)[0]];
     return F ? F.dist(p[0], p[1], p[2]) : Infinity;
   }
+  /** Disease phase 3: menDistBuilt with the shaved-off tissue taken out (the torn meniscus' field, js/disease.js). */
+  menDistCut(key, p) { return this.cutOf(key, this.menDistBuilt(key, p), p); }
 
   /** Probe phase 4: distance (m) from scan point p to the nearest atlas CARTILAGE surface (the patellar cartilage follows
    *  the patella sliders); Infinity without the atlas. js/contact.js: a contact is on cartilage when this is about the
@@ -177,6 +187,7 @@ export class Parts {
         // probe phase 5 (js/dent.js): how free each vertex is (inner edge 1 … outer rim 0) for dents and lifts
         const f = man.menisci && man.menisci[p.key] && man.menisci[p.key].frame;
         if (f) geo.setAttribute('_free', new THREE.BufferAttribute(freeOfVertices(geo.attributes.position.array, f.c, f.u), 1));
+        shaveAttr(geo, this.menBase[p.key]);   // disease phase 3: built positions for the shaver's cut lookup
       }
       if (p.key.includes('cartilage') && geo.computeBoundsTree) geo.computeBoundsTree();   // probe phase 4: cartilage or bone?
     }
@@ -194,9 +205,11 @@ export class Parts {
     if (key.includes('cartilage')) return scopeLook(wetMaterial('cartilage'), 'cartilage');
     if (key.endsWith('meniscus')) {
       const f = man.menisci && man.menisci[key] && man.menisci[key].frame;
-      const U = dentUniforms(), mat = scopeLook(wetMaterial('meniscus'), 'meniscus', { uMenC: { value: new THREE.Vector3(...(f ? f.c : [0, 0, 0])) },
-        uMenU: { value: new THREE.Vector3(...(f ? f.u : man.up || [0, 1, 0])).normalize() } }, dentBefore(U));
+      const U = dentUniforms(), SU = shaveUniforms(), dentP = dentBefore(U), shaveP = shaveBefore(SU);
+      const mat = scopeLook(wetMaterial('meniscus'), 'meniscus', { uMenC: { value: new THREE.Vector3(...(f ? f.c : [0, 0, 0])) },
+        uMenU: { value: new THREE.Vector3(...(f ? f.u : man.up || [0, 1, 0])).normalize() } }, sh => { dentP(sh); shaveP(sh); });
       mat.userData.dentU = U;
+      mat.userData.shaveU = SU;   // disease phase 3: shaved-off parts hidden, cut wall shown (js/shaver.js)
       return mat;
     }
     if (key === 'acl' || key === 'pcl') {
@@ -248,6 +261,7 @@ export class Parts {
       const f = man.menisci && man.menisci[key] && man.menisci[key].frame;
       if (f) geo.setAttribute('_free', new THREE.BufferAttribute(freeOfVertices(geo.userData.base, f.c, f.u), 1));
     }
+    if (geo && !geo.attributes._sb) shaveAttr(geo, geo.userData.base);   // disease phase 3 (js/shaver.js)
     mesh.geometry = g;
     this.menBase[key] = geo ? geo.userData.base : I.base;
     if (this._menShape) delete this._menShape[key];
@@ -385,33 +399,15 @@ export class Parts {
    *  along the tibia's up axis to 0.3 mm under the femur, at most 5 mm (real menisci give and slide). Starts from the
    *  trace-warped shape each time; with the femur as scanned (not posed) the menisci are put back as they were. */
   squashMenisci() {
-    const B = this.boneSdf && this.boneSdf.fields, up = this.atlas && this.atlas.up, f = this.femInv.elements;
-    const on = !!(this.posed && B && up);
+    const on = !!(this.posed && this.boneSdf && this.atlas && this.atlas.up);
     if (!on && !this.menSquashed) return;
-    const GAP = 0.0003, MAX = 0.005, fd = (x, y, z) => B.femur.dist(f[0] * x + f[4] * y + f[8] * z + f[12], f[1] * x + f[5] * y + f[9] * z + f[13], f[2] * x + f[6] * y + f[10] * z + f[14]);
     let moved = 0;
     for (const key of ['medial_meniscus', 'lateral_meniscus']) {
       const mesh = this.atlasMeshes[key], src = this.menShape(key);
       if (!mesh || !src) continue;
       const pos = mesh.geometry.attributes.position, a = pos.array;
       a.set(src);
-      if (on) for (let i = 0; i < a.length; i += 3) {
-        let tot = 0, pushed = false;
-        for (let it = 0; it < 12; it++) {
-          const x = a[i], y = a[i + 1], z = a[i + 2], d = fd(x, y, z);
-          if (d >= GAP) break;
-          pushed = true;
-          if (tot < MAX - 1e-6) {                          // first down, under the femur (at most MAX)
-            const st = Math.min(GAP - d + 0.0001, MAX - tot);
-            a[i] -= up[0] * st; a[i + 1] -= up[1] * st; a[i + 2] -= up[2] * st; tot += st;
-          } else {                                         // still inside (steep side of a condyle): out along the femur normal
-            const h = 0.0004, gx = fd(x + h, y, z) - fd(x - h, y, z), gy = fd(x, y + h, z) - fd(x, y - h, z), gz = fd(x, y, z + h) - fd(x, y, z - h);
-            const L = Math.hypot(gx, gy, gz); if (!(L > 0)) break;
-            const k = (GAP - d + 0.0001) / L; a[i] += gx * k; a[i + 1] += gy * k; a[i + 2] += gz * k;
-          }
-        }
-        if (pushed) moved++;
-      }
+      if (on) moved += this.squashPts(a);
       pos.needsUpdate = true;
       mesh.geometry.computeVertexNormals();
       if (mesh.geometry.boundsTree) mesh.geometry.boundsTree.refit();
@@ -419,6 +415,32 @@ export class Parts {
     this.menSquashed = on;
     this.menSquashCount = moved;   // vertices pushed down (tests, debug)
     this.menVersion++;
+  }
+  /** Squash points a (flat x,y,z array, scan frame) under the moved femur, in place (squashMenisci; disease phase 3: the
+   *  shaver's cut wall, js/shaver.js). Returns how many were pushed. Does nothing unless the femur is posed. */
+  squashPts(a) {
+    const B = this.boneSdf && this.boneSdf.fields, up = this.atlas && this.atlas.up, f = this.femInv.elements;
+    if (!(this.posed && B && up)) return 0;
+    const GAP = 0.0003, MAX = 0.005, fd = (x, y, z) => B.femur.dist(f[0] * x + f[4] * y + f[8] * z + f[12], f[1] * x + f[5] * y + f[9] * z + f[13], f[2] * x + f[6] * y + f[10] * z + f[14]);
+    let moved = 0;
+    for (let i = 0; i < a.length; i += 3) {
+      let tot = 0, pushed = false;
+      for (let it = 0; it < 12; it++) {
+        const x = a[i], y = a[i + 1], z = a[i + 2], d = fd(x, y, z);
+        if (d >= GAP) break;
+        pushed = true;
+        if (tot < MAX - 1e-6) {                          // first down, under the femur (at most MAX)
+          const st = Math.min(GAP - d + 0.0001, MAX - tot);
+          a[i] -= up[0] * st; a[i + 1] -= up[1] * st; a[i + 2] -= up[2] * st; tot += st;
+        } else {                                         // still inside (steep side of a condyle): out along the femur normal
+          const h = 0.0004, gx = fd(x + h, y, z) - fd(x - h, y, z), gy = fd(x, y + h, z) - fd(x, y - h, z), gz = fd(x, y, z + h) - fd(x, y, z - h);
+          const L = Math.hypot(gx, gy, gz); if (!(L > 0)) break;
+          const k = (GAP - d + 0.0001) / L; a[i] += gx * k; a[i + 1] += gy * k; a[i + 2] += gz * k;
+        }
+      }
+      if (pushed) moved++;
+    }
+    return moved;
   }
   /** Meniscus shape before any squash: as built, or through its trace warp (cached per warp). */
   menShape(key) {

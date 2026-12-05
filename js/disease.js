@@ -46,6 +46,7 @@ export class Disease {
     this.rest = null;          // the meniscus vertices before the tear moves them (after trace warp + squash)
     this.restVer = -1;         // parts.menVersion of that copy
     this.dirty = false;        // the piece moved: rewrite its vertices
+    this.resetN = 0;           // +1 on every new case / Reset (js/shaver.js starts with whole menisci again)
   }
 
   /** The case in use (TEAR_CASES entry). */
@@ -79,6 +80,7 @@ export class Disease {
   /** Choose a case (id from TEAR_CASES). Loads its torn mesh, shows it, puts the other meniscus back intact. */
   async setCase(id, save = true) {
     const c = caseById(id), tok = ++this.tok, P = this.parts;
+    this.resetN++;
     settings.disease.caseId = this.want = c.id;
     if (save) saveSettings();
     this.last = ''; this.status = '';
@@ -97,7 +99,7 @@ export class Disease {
     const fr = man[key].frame, other = man[key === 'medial_meniscus' ? 'lateral_meniscus' : 'medial_meniscus'];
     const notch = other ? fr.c.map((x, i) => (x + other.frame.c[i]) / 2) : null;   // between the two menisci
     this.tear = new Tear({ caseDef: c, geo: G, frame: fr, profile: man[key].profile, notch,
-      field: b => P.menDistBuilt(key, b), warp: () => P.menWarp[key] || null });
+      field: b => P.menDistCut(key, b), warp: () => P.menWarp[key] || null });   // phase 3: the shaver's cut taken out
     this.key = key;
     P.setMeniscusGeometry(key, geo);
     this.prepare(geo);
@@ -119,6 +121,7 @@ export class Disease {
 
   /** Start the case again (a displaced piece is displaced again). */
   reset() {
+    this.resetN++;
     if (!this.tear) return;
     this.tear.reset(); this.last = ''; this.dirty = true;
     this.apply(); this.changed();

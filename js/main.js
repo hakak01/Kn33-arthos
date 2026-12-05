@@ -17,6 +17,7 @@
 // Probe phase 6: triangulation metrics + timed 5-target triangulation drill (js/tri.js, Probe tab -> "Triangulation…").
 // DISEASE PLAN phase 1: meniscal tears (js/disease.js, tab Disease): a torn atlas meniscus; the probe hook moves the torn pieces.
 // DISEASE PLAN phase 2: ACL pathology (js/acl.js, Disease tab ACL page): torn ACL shapes; the hook tests tension (taut / lax).
+// DISEASE PLAN phase 3: the probe hand as a 4.5 mm SHAVER (js/shaver.js, Disease tab Shaver page): trigger = run, removes meniscus.
 // All lengths in metres; the user sees mm.
 import * as THREE from 'three';
 import * as S from './settings.js';
@@ -30,7 +31,7 @@ import { ShaftCal } from './shaftcal.js';
 import { ProbeChecker } from './probecheck.js';
 import { InstrumentTrack } from './track.js';
 import { makeMenu, fmtParam } from './menu.js';
-import { Landmarks, parseNotes, DOT_IDS } from './landmarks.js';
+import { Landmarks, parseNotes, DOT_IDS, scanPoint } from './landmarks.js';
 import { Registrar, regSummary } from './registration.js';
 import { Scope, postClock } from './scope.js';
 import { Parts } from './parts.js';
@@ -43,13 +44,15 @@ import { Dent } from './dent.js';
 import { Triangulation } from './tri.js';
 import { Disease } from './disease.js';
 import { AclDisease } from './acl.js';
+import { Shaver } from './shaver.js';
 import { swapHands } from './hands.js';
 import { BoxMode } from './boxmode.js';
 import { tibiaFrame } from './boxmath.js';
 import { KneePose } from './kneepose.js';
 import { effective } from './probemath.js';
+import { CalNew, COL as CN_COL } from './calnew.js';
 
-const APP_VERSION = 'v27.0 · Disease tab: ACL page (intact, midsubstance tear, femoral avulsion, partial AM tear, old tear on the PCL) probed with the hook';
+const APP_VERSION = 'v29.0 · Calibration OLD / NEW (Calib tab): NEW = 5 s pivot in dimple A + tube slide; Compare page';
 const KNEE_URL = 'models/knee.glb';
 const $ = id => document.getElementById(id);
 const NOTES_SRC = `landmarks.txt + ${S.GRIP_TO_FRONT_M * 1000} mm grip-to-front`;
@@ -77,6 +80,24 @@ const tmp = new THREE.Vector3();
 
 // ---------- settings ----------
 S.load();
+// v29.0: NEW calibration method next to the old one (own localStorage key). Loaded now, so the instruments are built with
+// the values of the chosen mode. The hand functions are only called in MR (everything they use exists by then).
+const calNew = new CalNew({
+  grip: role => trustedGrip(role),
+  held: role => (role === 'right' ? xr.rightTriggerHeld : xr.leftTriggerHeld),
+  tipDir: inst => {   // RAW room tip + rod direction of the live instrument
+    const g = trustedGrip(inst === 'scope' ? 'right' : 'left');
+    if (!g) return null;
+    const tip = (inst === 'scope' ? rod.tipLocal(new THREE.Vector3()) : probe.tipLocal(new THREE.Vector3())).applyQuaternion(g.quaternion).add(g.position);
+    const dir = (inst === 'scope' ? new THREE.Vector3(0, 0, -1).applyQuaternion(rod.aim.quaternion) : probe.dir.clone()).applyQuaternion(g.quaternion);
+    return { tip: tip.toArray(), dir: dir.toArray() };
+  },
+  regT: () => reg.T,
+  scanPoint: i => scanPoint(i),
+  names: () => notes.names,
+  haptic: (role, k, ms) => xr.pulse(role, k, ms),
+});
+calNew.load();   // its onChange (panel redraw) is set below, once the panel exists
 let notesLengthM = null;                                // rod length written in landmarks.txt + grip-to-front (metres)
 let notesVisibleM = null;                               // the landmarks.txt length itself: controller front -> tip
 let rodSource = S.info.saved ? 'saved in this browser' : 'default';
@@ -236,19 +257,35 @@ const contact = new Contact({
 });
 // probe phase 5: meniscus dents + lifts under the drawn probe; the probe in the scope picture pushes soft tissue
 const probeLive = () => S.settings.probe.on && probeMount.visible && !probeTrack.frozen;
+const hookLive = () => probeLive() && !S.settings.shaver.on;   // disease phase 3: with the shaver in hand nothing is hooked
 // DISEASE PLAN phase 1: meniscal tears; the drawn probe hook takes hold of a torn piece and moves it (js/disease.js)
-const disease = new Disease({ parts, probe, probeOK: probeLive, toScan: () => pcheck.toScan(), hardDist: (x, y, z) => scope.hardDist(x, y, z),
+const disease = new Disease({ parts, probe, probeOK: hookLive, toScan: () => pcheck.toScan(), hardDist: (x, y, z) => scope.hardDist(x, y, z),
   haptic: (role, k, ms) => xr.pulse(role, k, ms), changed: () => { panelDirty = true; } });
 // DISEASE PLAN phase 2: ACL pathology; the drawn probe hook pushes / pulls the ACL or its stumps (js/acl.js)
-const acl = new AclDisease({ parts, probe, probeOK: probeLive, toScan: () => pcheck.toScan(), haptic: (role, k, ms) => xr.pulse(role, k, ms),
+const acl = new AclDisease({ parts, probe, probeOK: hookLive, toScan: () => pcheck.toScan(), haptic: (role, k, ms) => xr.pulse(role, k, ms),
   changed: () => { panelDirty = true; }, busy: () => disease.holding() });
-const dent = new Dent({ parts, probe, probeOK: () => probeLive() && !disease.holding() && !acl.holding(), toScan: () => pcheck.toScan() });
-scope.probePoints = () => (probeLive() && S.settings.probe.inScope ? probe.pointsWorld() : null);
+const dent = new Dent({ parts, probe, probeOK: () => hookLive() && !disease.holding() && !acl.holding(), toScan: () => pcheck.toScan() });
+// DISEASE PLAN phase 3: the probe hand as a shaver; probe-hand trigger held (not on a panel, not calibrating) = run
+const shaverBlocked = () => probeCal.isRecording() || calib.isRecording() || reg.isBusy() || ['probe', 'probeCheck'].includes(menu.tab());
+const shaver = new Shaver({ parts, probe, disease, probeOK: probeLive, trigger: () => xr.leftTriggerHeld && !shaverBlocked(),
+  toScan: () => pcheck.toScan(), haptic: (role, k, ms) => xr.pulse(role, k, ms), changed: () => { panelDirty = true; }, renderer });
+xr.onLeftFlick = () => { shaver.toggle(); xr.pulse('left', 0.5, 60); };   // probe-hand thumbstick forward = probe <-> shaver
+scope.probePoints = () => (probeLive() && S.settings.probe.inScope ? probe.pushPoints() : null);   // hook or shaver
 // probe phase 6: is the probe tip in the scope picture? session metrics + timed triangulation drill
 const tri = new Triangulation({ parts, scope, probe, rod, contact, probeOK: probeLive, scopeOK: () => rodMount.visible && !rodTrack.frozen,
   toScan: () => pcheck.toScan(), haptic: (role, k, ms) => xr.pulse(role, k, ms) });
 const probeTab = () => ['probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri'].includes(menu.tab());
+// v29.0: while Calibration = NEW the OLD steps must not write into the live (NEW) values: they send you to the NEW page.
+const calPage = () => ['calNew', 'calCompare'].includes(menu.tab());
+function oldBlocked(inst) {
+  if (inst) calNew.setInst(inst);
+  menu.setTab('cal');
+  calNew.say('Calibration = NEW: the old steps are off. Use this page, or switch to OLD.', CN_COL.amber);
+}
+const oldOnly = (o, fn, inst) => { const f = o[fn].bind(o); o[fn] = (...a) => (calNew.isNew() ? oldBlocked(inst) : f(...a)); };
+oldOnly(calib, 'trigger', 'scope'); oldOnly(probeCal, 'trigger', 'probe'); oldOnly(shaft, 'start', 'probe'); oldOnly(check, 'useNewTip', 'scope');
 xr.onLeftTrigger = () => {
+  if (calPage()) { calNew.trigger('left', menu.tab() === 'calCompare'); return; }
   if (calib.isRecording() || reg.isBusy()) return;
   if (menu.tab() === 'probeCheck') pcheck.trigger('probe');
   else if (menu.tab() === 'probe' && !shaft.active()) probeCal.trigger();
@@ -259,9 +296,10 @@ xr.onLeftTrigger = () => {
 const regActive = () => !calib.isRecording() && (menu.tab() === 'reg' || reg.isBusy());
 // On the Menisci tab the trigger is HELD to trace (frame loop) and A picks the next rim.
 // On the Tour tab the trigger starts the tour and A skips a stop. On the Check tab they go to the accuracy check.
-const scopeQuiet = () => ['scope', 'parts', 'men', 'optics', 'tour', 'disease', 'diseaseAcl'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
+const scopeQuiet = () => ['scope', 'parts', 'men', 'optics', 'tour', 'disease', 'diseaseAcl', 'diseaseShave'].includes(menu.tab()) && !calib.isRecording() && !reg.isBusy();
 const checkTab = () => menu.tab() === 'check' && !calib.isRecording() && !reg.isBusy();
 xr.onRightTrigger = () => {
+  if (calPage()) { calNew.trigger('right', menu.tab() === 'calCompare'); return; }
   if (menu.tab() === 'box') { box.trigger(); return; }   // box mode: calibration / re-touch sample
   if (menu.tab() === 'probeCheck') { pcheck.trigger('scope'); return; }   // the scope tip on the same spot
   if (menu.tab() === 'probeTri') { tri.start(); panelDirty = true; return; }   // start the triangulation drill
@@ -275,6 +313,7 @@ xr.onLeftStick = () => {   // box mode: left thumbstick press = next knee positi
   kneePose.next(); xr.pulse('left', 0.3, 30); panelDirty = true;
 };
 xr.onAButton = () => {
+  if (calPage()) { if (menu.tab() === 'calCompare') calNew.cmpNext(); else calNew.next(); return; }
   if (menu.tab() === 'box') { box.aButton(); return; }   // box mode: skip an optional hole (LOW, TOP-AM) or cancel
   if (menu.tab() === 'probeCheck') { pcheck.next(); return; }
   if (menu.tab() === 'probeTri') { tri.skip(); panelDirty = true; return; }
@@ -284,6 +323,7 @@ xr.onAButton = () => {
   if (menu.tab() === 'men' && scopeQuiet()) { men.next(); panelDirty = true; return; }
   if (menu.tab() === 'disease' && scopeQuiet()) { disease.reset(); return; }   // disease: the case from its start again
   if (menu.tab() === 'diseaseAcl' && scopeQuiet()) { acl.reset(); return; }
+  if (menu.tab() === 'diseaseShave' && scopeQuiet()) { shaver.reset(); return; }   // disease phase 3: whole menisci again
   if (scopeQuiet()) return;
   if (regActive()) reg.next(); else { menu.setTab('cal'); calib.next(); }
 };
@@ -424,7 +464,7 @@ function updateScopeInfo() {
   scope.boneMM = reg.T && reg.tipNow ? reg.tipNow.mm : null;
   scope.tourLines = tour.state === 'run' ? tour.monitorLines() : [...tri.monitorLines(), ...tour.monitorLines()];   // bottom left
   scope.contactLines = [...contact.monitorLines(), ...(dent.text() ? [dent.text().replace(/^(\w+) meniscus/, (m, a) => a.slice(0, 3) + '. meniscus')] : []),
-    ...box.monitorLines(), ...disease.monitorLines(), ...acl.monitorLines()];   // box mode step 4: pushing + cartilage hits; disease: the tear, the ACL
+    ...box.monitorLines(), ...disease.monitorLines(), ...acl.monitorLines(), ...shaver.monitorLines()];   // box mode step 4: pushing + cartilage hits; disease: the tear, the ACL
   if (contact.flash) scope.warn.unshift(contact.flash);
   if (box.flash) scope.warn.unshift(box.flash);
   scope.warn.push(...box.portalWarn());   // box mode: an instrument is in a hole that is not a portal in this position
@@ -433,8 +473,9 @@ function updateScopeInfo() {
 
 // ---------- headset panel (5 tabs, js/menu.js) ----------
 let panelDirty = false;
+calNew.onChange = () => { panelDirty = true; };   // v29.0
 const menu = makeMenu({
-  calib, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent, tri, box, kneePose, disease, acl,
+  calib, calNew, reg, debug, check, probeCal, shaft, liveWander, pcheck, contact, dent, tri, box, kneePose, disease, acl, shaver,
   exit: () => xr.exit(),
   swapHands: () => swapHandsNow(),
   swapBusy: () => calib.isRecording() || reg.isBusy() || tour.state === 'run' || tri.drill.state === 'run',
@@ -545,11 +586,13 @@ $('btnImport').onclick = () => $('fileImport').click();
 $('fileImport').onchange = async e => {
   const f = e.target.files[0];
   if (!f) return;
+  calNew.beforeImport();   // v29.0: the imported calibration goes into the OLD place; a file with calibNew brings the NEW one
   try {
     const d = await S.importJSON(f);
+    calNew.afterImport(d);
     if (d && d.kind === 'knee-scope-look') { status(`Scope look "${S.settings.look.name}" imported (calibration unchanged).`); e.target.value = ''; return; }
     rodSource = 'imported'; calib.reset(); reg.reset(); check.reset(); pcheck.reset(); men.refit(); status('Settings imported.');
-  } catch (err) { status('Import failed: ' + err.message); }
+  } catch (err) { calNew.afterImport(null); status('Import failed: ' + err.message); }
   e.target.value = '';
 };
 
@@ -562,7 +605,7 @@ S.onChange(() => {
   scope.applySettings();
   if (parts.manifest) { parts.apply(); scope.usePlain(); refreshPartsInfo(); }
   refreshPageSliders();
-  $('calinfo').textContent = calibText();
+  $('calinfo').textContent = `${calibText()} ${calNew.summary()}.`;
   xr.showModels(S.settings.showControllers);
   if (landmarks) landmarks.refresh();
   refreshRegInfo();
@@ -591,6 +634,7 @@ function status(text) { $('status').textContent = text; }
  * Each controller keeps its own rod calibration (js/hands.js); the registration stays (it is the knee in the room).
  */
 function swapHandsNow() {
+  if (calNew.isNew()) { status('Calibration is NEW: switch it to OLD (Calib tab) before swapping hands.'); calNew.say('Switch to OLD before swapping hands.', CN_COL.amber); return; }
   const how = swapHands(S.settings);
   S.changed();                          // xr.setSwap -> roles follow, rod / probe redraw with their calibrations
   calib.reset(); probeCal.reset(); check.reset(); pcheck.reset(); liveWander.reset();
@@ -651,6 +695,7 @@ arSupported().then(ok => {
   b.disabled = !ok;
   if (!ok) { status('Enter MR needs the Meta Quest Browser (https). On this device you can only view the knee.'); return; }
   b.onclick = async () => {
+    shaver.sound.unlock();   // disease phase 3: browsers start sound only after a click
     try { await xr.enter(); } catch (err) { console.error(err); status('Could not start MR: ' + err.message); }
   };
 });
@@ -660,6 +705,7 @@ renderer.xr.addEventListener('sessionstart', () => {
   scene.background = null;            // passthrough: the real room shows behind
   controls.enabled = false;
   reg.sessionStart(renderer.xr.getSession());
+  calNew.sessionStart();              // dimple A: from now on found through the registration until step 1 runs again
   box.sessionStart(renderer.xr.getSession());     // box mode: the saved box comes back by its Quest anchor
   speed.sessionStart(renderer.xr.getSession());   // asks for 72 Hz, restarts the fps meter
   kneeFloat = false;
@@ -683,6 +729,7 @@ renderer.xr.addEventListener('sessionend', () => {
   probeMount.visible = false;
   if (probeCal.isRecording()) probeCal.stop();
   if (calib.isRecording()) calib.stop();
+  if (calNew.isRecording()) { calNew.go(calNew.step); calNew.cmpNew(); }
   reg.sessionEnd();
   box.sessionEnd();
   check.reset(); pcheck.reset();
@@ -741,6 +788,7 @@ function refreshDebug() {
   const bs = S.settings.box;
   debug.set('box', !bs.on ? 'Box mode off' : !bs.contact.on ? 'Box contact stop OFF' : `Box: ${box.contactLine('scope')} · ${box.contactLine('probe')} · cartilage hits ${box.hitsTotal()}`);
   debug.set('tri', `Triangulation:${!tl ? '—' : tl.why || (tl.inView ? `tip in view ${tl.mm.toFixed(0)} mm` : 'tip not in view')} · drill ${tri.drill.state} · ${S.settings.tri.results.length} saved`);
+  debug.set('shaver', shaver.debugLine());
   debug.set('ver', `${APP_VERSION} · ${inMR ? 'MR' : '3D viewer'}`);
   debug.show();
   if (panel.mesh.visible) panelDirty = true;
@@ -755,7 +803,7 @@ async function start() {
   rod.apply();
   panelDirty = true;
   refreshPageSliders();
-  $('calinfo').textContent = calibText();
+  $('calinfo').textContent = `${calibText()} ${calNew.summary()}.`;
   xr.showModels(S.settings.showControllers);
 
   reg.names = notes.names;
@@ -805,6 +853,7 @@ async function start() {
       shaft.update();                 // probe shaft touches (scope tip in the probe grip frame)
       if (scope.turnPost(xr.rightStickX, dt)) S.changed(); // right thumbstick X = light post (saved when let go)
       calib.update(time / 1000);      // records the raw grip while a calibration step runs
+      calNew.update(time / 1000);     // v29.0 NEW calibration: swirl / slide / dimple A / compare touches
       unBoxReg();                     // box mode: give the registration its own (Sawbones) pose while it updates
       reg.update(time / 1000, renderer.xr.getFrame(), renderer.xr.getReferenceSpace()); // dots, surface, anchor
       box.updateAnchor(renderer.xr.getFrame(), renderer.xr.getReferenceSpace());       // box mode: saved box on its Quest anchor
@@ -831,6 +880,7 @@ async function start() {
       const td = performance.now();
       disease.update(dt);             // disease phase 1: the probe moves torn meniscus pieces (before the dent + scope picture)
       acl.update(dt);                 // disease phase 2: the probe pushes / pulls the ACL or its stumps
+      shaver.update(dt);              // disease phase 3: the shaver cuts meniscus (before the dent + scope picture)
       speed.addCPU('disease', performance.now() - td);
       dent.update(dt);                // probe phase 5: meniscus dent / lift under the probe (before the scope picture)
       scope.render(dt);               // the arthroscope picture, before the headset view
@@ -842,7 +892,7 @@ async function start() {
       speed.addCPU('contact', performance.now() - t2);
       // live numbers on the panel: redraw 10 times a second while recording, or on the Register / Menisci tab
       // (other tabs: 4 times a second with the debug lines; the panel skips the redraw when nothing changed)
-      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri', 'box', 'boxPos', 'boxContact', 'disease', 'diseaseAcl'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
+      if ((calib.isRecording() || probeCal.isRecording() || check.isBusy() || pcheck.isBusy() || ['reg', 'men', 'check', 'probe', 'probeAdj', 'probeCheck', 'probeContact', 'probeTri', 'box', 'boxPos', 'boxContact', 'disease', 'diseaseAcl', 'diseaseShave'].includes(menu.tab())) && time - liveDrawT > 100) { liveDrawT = time; panelDirty = true; }
     } else {
       controls.update();
     }
@@ -860,6 +910,6 @@ start().catch(err => {
 });
 
 // for checking things in the browser console (and automatic tests)
-window.__app = { kneePose, swapHandsNow, effectiveProbe: effective, THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, box, contact, dent, disease, acl, tri, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
+window.__app = { calNew, kneePose, swapHandsNow, effectiveProbe: effective, THREE, scene, camera, renderer, rod, rodMount, probe, probeMount, rodTrack, probeTrack, box, contact, dent, disease, acl, shaver, tri, updateScopeInfo, probeCal, shaft, liveWander, pcheck, xr, calib, reg, check, menu, poseFilter, S, controls, scope, monitor, parts, kneeQ, men, tipScan, tour, speed,
   get settings() { return S.settings; }, get panel() { return panel; }, get knee() { return knee; },
   get landmarks() { return landmarks; }, debug };
