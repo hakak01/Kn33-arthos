@@ -229,6 +229,24 @@ tests/shaver.test.cjs (shaver-*.png).
 ## js/calibmath.js · js/oneeuro.js
 - js/calibmath.js: pure-JS solvers (pivot, axis, 3×3 eigen).  js/oneeuro.js: One Euro filter for the right grip.
 
+## js/calnew.js · js/calnewmath.js (v29.0: NEW calibration method, tried next to the OLD one)
+Setting "Calibration: OLD / NEW" (default OLD; old Calib page button row y 870, or the NEW / Compare pages). The OLD code
+(calibration.js, calibmath.js, shaftcal.js, check.js) is NOT changed. Storage: OLD stays in knee-mr-settings-v1; NEW in its own
+key knee-mr-calib-new-v1 { mode, radiusMM {scope, probe}, cmpDots, scope, probe (SCOPE/PROBE_CAL_KEYS of hands.js + hasPivot,
+pivotTipM, dirDeg, lineMM, travelMM, runs), a (dimple A: room + scan via reg.T), results (Compare rounds, last 30) }. While NEW is
+on, its values are copied INTO settings.calib / settings.probe (every module reads those) and OLD is parked in memory;
+settings.setSaveView puts OLD back when the main key is saved (export adds calibNew). main.js wraps calib.trigger,
+probeCal.trigger, shaft.start, check.useNewTip: in NEW they send you to the NEW page instead. Hand swap blocked in NEW.
+Import: beforeImport (OLD back) / afterImport (calibNew from the file, or the mode as before).
+calnewmath.js (plain): solvePivotNew = algebraic pivot (6×6 normal equations of R·tip − pivot = −t, one outlier pass, reject
+RMS > 1.5 mm, swing ≥ 15°); solveSlide = tube slide (PCA line of the tip points, axis = mean Rᵀd, sign to the tip; ≥ 20 mm
+travel, ≥ 5 runs (countRuns, 10 mm), ≤ 2° / 2 mm); trueTip = pivot + radius × axis; gapGrade green ≤ 2 / amber ≤ 4 / red.
+calnew.js CalNew: pages 'calNew' (menu setTab('cal') shows it while NEW; steps tip 5 s auto-stop -> dimple A saved, axis
+while the trigger is HELD (o.held), check = 0.5 s average of the rod end centre (tip − radius × dir) vs dimple A, radius ±0.25 mm)
+and 'calCompare' (both modes: A + 3 dots (Other dot), tip vs reg.T × scan dot, saved per mode + instrument, mean per mode).
+Dimple A: room point in the MR session it was found, else through the registration (block on the knee board).
+Tests: tests/calnew.test.mjs, tests/calnew.test.cjs.
+
 ## js/settings.js · js/debug.js · tools/glb_summary.py
 - js/settings.js: localStorage + Export/Import JSON.  js/debug.js: debug text.  tools/glb_summary.py: model summary.
 
@@ -347,6 +365,8 @@ tests/shaver.test.cjs (shaver-*.png).
   window on the meniscus + trigger = cut, stop rule follows, cut wall, picture, rim, window turned away, A = reset, displaced
   bucket handle shaved (torn piece), new case = whole, soft push + contact on the shaver; shaver-*.png; ~1 min).
   Packages: three-0.176.0, three-mesh-bvh-0.9.1, iwer-2.8.0.
+- v29.0 `tests/calnew.test.mjs` (pivot, slide, true tip, colours, OLD / NEW keys, compare with a fake hand) and
+  `tests/calnew.test.cjs` (~40 s: simulated rod; swirl, slide with `calNew.held` = test switch, check A, Compare NEW + OLD, reload).
 - Quest 3 emulator IWER (`npm pack iwer`): `new IWER.XRDevice(IWER.metaQuest3).installRuntime({ forceInstall: true })`.
   Buttons 'trigger', 'a-button' (`__dev.controllers.right.updateButtonValue(id, 1)`). IWER's grip is offset from the set
   controller pose (see tests/reg.test.cjs). Ignore ERR_TUNNEL_CONNECTION_FAILED (controller models).

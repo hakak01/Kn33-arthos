@@ -48,6 +48,7 @@ d. Pipe long output through `tail -n 30` or grep for FAIL.  e. Don't re-read a f
 - js/track.js + js/trackguard.js smoothing + tracking-loss freeze. js/hands.js probe/scope hand swap.
 - js/viewer.js knee loader + orbit view. js/landmarks.js dots 1–7. js/registration.js + js/regmath.js MR registration.
 - js/check.js + js/checkmath.js accuracy check (Check tab).
+- js/calnew.js + js/calnewmath.js NEW calibration (Calibration OLD/NEW, own localStorage key; Compare page). Old calib code unchanged.
 - js/scope.js scope camera, stop rule, OR monitor. js/sdf.js SDF lookup. js/optics.js wet materials + saline. js/look.js colour maths.
 - js/parts.js scanned parts + atlas knee (setPose, aclOwner, tearHook). js/menwarp.js meniscus warp. js/meniscus.js meniscus trace.
 - js/soft.js soft tissue that bends. js/tour.js + js/tourmath.js 9-stop diagnostic tour.

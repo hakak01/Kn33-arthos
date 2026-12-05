@@ -2,6 +2,44 @@
 Moved from PROGRESS.md on 4 Dec 2026, word for word. Read only when asked or a bug needs it: grep the heading,
 e.g. `grep -n "^## v24.0" docs/HISTORY.md`, then read that entry only.
 
+## v29.0 (5 Dec 2026): Calibration OLD / NEW (try a new calibration method without losing the old one)
+**Asked:** restore point first (commit "restore point: old calibration", 4561126 = v28.0). Do not delete or change the old
+calibration. Setting "Calibration: Old / New" in the headset menu, separate localStorage keys, default Old. New method with a
+wooden block on the knee board (cone dimple A + a snug straight tube): 1. tip by algebraic pivot, 5 s swirl in A, RMS in mm,
+reject > 1.5 mm, + rod radius along the axis; 2. axis: trigger held while the rod slides in and out of the tube 3 times;
+3. instruments built from the measured tip + axis; 4. session check at A (green ≤ 2, amber 2–4, red > 4 mm). A Compare page in
+both modes: dimple A + the same 3 Sawbones dots, mm error each. Knee lock with dimples B + C and the anchor: later, only if NEW stays.
+**Built**
+- `js/calnewmath.js` (plain): solvePivotNew (algebraic pivot: 6×6 normal equations of R·tip − pivot = −t; one outlier pass;
+  swirl ≥ 15°; REJECTED above 1.5 mm RMS), solveSlide (tip points on the tube line by PCA; axis = mean Rᵀd, so rolling the rod
+  in the tube does no harm; ≥ 20 mm travel, ≥ 5 slides, ≤ 2° spread, ≤ 2 mm off the line), trueTip, gapGrade, countRuns, quatToR.
+- `js/calnew.js` CalNew: own key `knee-mr-calib-new-v1` (mode, rod radius per instrument (default 2 mm, ±0.25 mm buttons),
+  scope + probe NEW values, dimple A, Compare rounds). NEW on: its values are copied into settings.calib / settings.probe
+  (so rod, probe, scope, registration, box mode use them without changes) and OLD is parked; `settings.setSaveView` writes
+  OLD back into the main key on every save; Export JSON adds `calibNew`; Import puts OLD in the old place.
+  NEW page (Calib tab while NEW): Calib: NEW/OLD · Tool: Scope/Probe · Compare…; 1 Tip / 2 Axis / 3 Check A; trigger of the
+  hand that holds the tool. Compare page: A + 3 dots (Other dot changes a dot), tip vs dot on the registered scan, A: rod end
+  centre vs dimple A; rounds saved per mode; "Scope mean: OLD … · NEW …".
+- `js/main.js`: CalNew wired (loaded right after the settings), routes trigger / A on the two pages; old calib.trigger,
+  probeCal.trigger, shaft.start and check.useNewTip are blocked while NEW (they open the NEW page); hand swap blocked while NEW.
+- `js/menu.js`: old Calib page gets a short row "Calibration: OLD (switch)" + "Compare OLD vs NEW…" (debug line moved down);
+  pages calNew + calCompare. `js/settings.js`: setSaveView hook only. Old calibration files unchanged (git diff empty).
+**Tested (container):** `tests/calnew.test.mjs` (new, 30 checks): pivot finds the tip within 0.08 mm, slipping 2.5 mm rejected,
+5° cone refused; slide axis within 0.07°, 1 cycle / 10 mm / 6° tilt refused; true tip; colours; OLD / NEW keys never mixed
+(live change, back to OLD, export, reload, hands swapped refused); session check + compare with a fake hand. ALL PASS.
+`tests/calnew.test.cjs` (new, emulator, simulated rod): switch on the panel, 5 s swirl stops by itself and is accepted, slide
+with the trigger held, true tip = real rod end, the virtual rod uses it, check at A green / 3 mm amber, old key untouched, old
+probe step blocked, Compare NEW 0 mm vs OLD (3 mm off) 3.4 mm, reload keeps NEW, no page errors: ALL PASS.
+All 24 Node tests pass; browser mr, probe, check pass. Panel pictures checked (old Calib page, NEW page, Compare page).
+**On the Quest (user):**
+1. Calib tab: press "Calibration: OLD (switch)" -> the NEW page. Tool: Scope. Set the rod radius (half the rod diameter).
+2. 1 Tip: rod tip deep in dimple A, RIGHT trigger once, swirl in a wide cone; it stops after 5 s. Green ACCEPTED or REJECTED.
+3. A, then 2 Axis: rod in the tube, HOLD the RIGHT trigger, slide in and out 3 times (about 3 cm), let go.
+4. A, then 3 Check A: tip in dimple A, RIGHT trigger: gap in mm (green / amber / red). Tool: Probe and repeat with the LEFT trigger.
+5. Compare…: register the knee if needed, then touch dimple A and dots 3, 4, 6 (or "Other dot"), trigger each, hold still.
+   Press "Calib: NEW" on the same page to switch to OLD and do the same round. Do a few rounds each; read "Scope mean".
+6. Tell me the numbers. NEW stays only if it is better; then dimples B + C and the anchor.
+
 ## v28.0 (4 Dec 2026): DISEASE PLAN phase 3, the probe as a shaver
 **Built**
 - The probe hand can hold a **4.5 mm shaver** instead of the probe hook. Switch: the Disease tab group button

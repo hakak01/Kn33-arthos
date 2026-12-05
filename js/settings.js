@@ -223,13 +223,18 @@ export function load() {
   } catch (e) { console.warn('settings: could not load', e); }
 }
 
+// v29.0: js/calnew.js (NEW calibration, own localStorage key) sets this. While NEW is live in settings.calib / settings.probe,
+// the view puts the OLD values back, so this key never holds the NEW ones. Export also gets the NEW store (calibNew).
+let saveView = (s, forExport) => s;
+export function setSaveView(fn) { saveView = fn; }
+
 export function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(settings)); info.saved = true; } catch (e) { console.warn('settings: could not save', e); }
+  try { localStorage.setItem(KEY, JSON.stringify(saveView(settings, false))); info.saved = true; } catch (e) { console.warn('settings: could not save', e); }
 }
 
 /** Download the settings as a .json file. */
 export function exportJSON() {
-  const blob = new Blob([JSON.stringify(settings, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(saveView(settings, true), null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `knee-mr-settings-${new Date().toISOString().slice(0, 10)}.json`;

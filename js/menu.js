@@ -110,6 +110,7 @@ function setFilterParam(p, v) {
  */
 export function makeMenu(ctx) {
   const { calib, reg, debug } = ctx;
+  const cn = ctx.calNew;   // v29.0 NEW calibration (js/calnew.js)
   let tab = 'cal';
   const view = () => calib.view();
 
@@ -118,7 +119,7 @@ export function makeMenu(ctx) {
     ['tour', 'Tour'], ['check', 'Check'], ['probe', 'Probe'], ['disease', 'Disease'], ['smooth', 'Smooth'], ['rod', 'Manual']];
   const common = () => [
     ...tabs.map(([key, name], i) => ({ type: 'button', x: 20 + i * 47, y: 14, w: 45, h: 58, size: 10, weight: 700,
-      label: name, active: () => tab === key || (key === 'probe' && tab.startsWith('probe')) || (key === 'disease' && tab.startsWith('disease')),
+      label: name, active: () => tab === key || (key === 'cal' && tab.startsWith('cal')) || (key === 'probe' && tab.startsWith('probe')) || (key === 'disease' && tab.startsWith('disease')),
       onPress: () => setTab(key) })),
     { type: 'label', x: 24, y: 940, w: 560, h: 28, size: 17, color: '#8fa6b2',
       label: 'R trigger = record/start · A = next · X = panel here · hold B = exit' },
@@ -149,7 +150,61 @@ export function makeMenu(ctx) {
       label: () => `Rod: ${S.settings.calib.use && S.settings.calib.hasTip ? 'calibrated' : 'manual'}`,
       active: () => S.settings.calib.use && S.settings.calib.hasTip,
       onPress: () => { S.settings.calib.use = !S.settings.calib.use; S.changed(); } },
-    { type: 'label', x: 24, y: 874, w: 560, h: 28, size: 20, color: '#9fe0b0', label: () => `${debug.text()[0]} · ${calibSummary()}` },
+    // v29.0: OLD / NEW calibration switch + Compare page (js/calnew.js)
+    ...modeRow(870),
+    { type: 'label', x: 24, y: 912, w: 560, h: 24, size: 18, color: '#9fe0b0', label: () => `${debug.text()[0]} · ${calibSummary()}` },
+  ];
+
+  // ---------- v29.0 NEW calibration page (Calib tab while Calibration = NEW) + Compare page (both modes), js/calnew.js ----------
+  const nv = () => cn.view(), qv = () => cn.cmpView();
+  function modeRow(y) {   // used on the old Calib page: switch + Compare (short buttons)
+    return [
+      { type: 'button', x: 20, y, w: 275, h: 38, size: 20, weight: 700, label: () => `Calibration: ${cn.isNew() ? 'NEW' : 'OLD'} (switch)`,
+        active: () => cn.isNew(), disabled: () => cn.isRecording(), onPress: () => { cn.toggleMode(); setTab('cal'); } },
+      { type: 'button', x: 305, y, w: 275, h: 38, size: 20, label: 'Compare OLD vs NEW…', onPress: () => setTab('calCompare') },
+    ];
+  }
+  const modeBtn = (x, w) => ({ type: 'button', x, y: 134, w, h: 54, size: 22, weight: 700, label: () => `Calib: ${cn.isNew() ? 'NEW' : 'OLD'}`,
+    active: () => cn.isNew(), disabled: () => cn.isRecording(),
+    onPress: () => { cn.toggleMode(); if (tab !== 'calCompare') setTab('cal'); } });
+  const instBtn = (x, w, get, flip) => ({ type: 'button', x, y: 134, w, h: 54, size: 22, label: () => `Tool: ${get() === 'scope' ? 'Scope' : 'Probe'}`,
+    disabled: () => cn.isRecording(), onPress: flip });
+  const calNewItems = [
+    { type: 'label', x: 24, y: 84, w: 552, h: 44, size: 32, weight: 700, color: '#ffffff', label: () => nv().title },
+    modeBtn(20, 180), instBtn(210, 180, () => cn.inst, () => cn.toggleInst()),
+    { type: 'button', x: 400, y: 134, w: 180, h: 54, size: 22, label: 'Compare…', onPress: () => setTab('calCompare') },
+    ...[['tip', '1 Tip'], ['axis', '2 Axis'], ['check', '3 Check A']].map(([st, name], i) => ({ type: 'button', x: 20 + i * 190, y: 198, w: 180, h: 50,
+      size: 22, label: name, active: () => cn.step === st, disabled: () => cn.isRecording(), onPress: () => cn.go(st) })),
+    { type: 'label', x: 24, y: 258, w: 552, h: 200, size: 26, lineHeight: 33, wrap: true, color: '#e6eef2', label: () => nv().text },
+    { type: 'label', x: 24, y: 462, w: 552, h: 60, size: 24, lineHeight: 29, weight: 700, wrap: true, color: () => nv().liveColor, label: () => nv().live },
+    { type: 'label', x: 30, y: 528, w: 540, h: 122, size: 24, lineHeight: 30, weight: 700, wrap: true,
+      color: () => nv().resultColor, bg: () => (nv().result ? '#0b1418' : null), label: () => nv().result },
+    { type: 'button', x: 20, y: 660, w: 275, h: 70, size: 28, weight: 700, label: () => nv().trig || '—', disabled: () => !nv().trig,
+      active: () => cn.phase === 'rec', onPress: () => cn.trigger(cn.role()) },
+    { type: 'button', x: 305, y: 660, w: 275, h: 70, size: 28, weight: 700, label: () => nv().a || '—', disabled: () => !nv().a, onPress: () => cn.next() },
+    { type: 'button', x: 20, y: 744, w: 90, h: 56, size: 30, label: '−', disabled: () => cn.isRecording(), onPress: () => cn.nudgeRadius(-0.25) },
+    { type: 'label', x: 120, y: 744, w: 360, h: 56, size: 22, align: 'center', color: '#e6eef2', label: () => `Rod radius ${cn.radius().toFixed(2)} mm (+ tip)` },
+    { type: 'button', x: 490, y: 744, w: 90, h: 56, size: 30, label: '+', disabled: () => cn.isRecording(), onPress: () => cn.nudgeRadius(0.25) },
+    { type: 'label', x: 24, y: 814, w: 560, h: 26, size: 19, color: '#9fe0b0', label: () => cn.summary() },
+    { type: 'label', x: 24, y: 846, w: 560, h: 26, size: 19, color: '#9fe0b0', label: () => debug.text()[0] || '' },
+  ];
+  const calCompareItems = [
+    { type: 'label', x: 24, y: 84, w: 552, h: 44, size: 32, weight: 700, color: '#ffffff', label: () => `Compare · now ${cn.isNew() ? 'NEW' : 'OLD'}` },
+    modeBtn(20, 180), instBtn(210, 180, () => cn.cmp.inst, () => cn.cmpToggleInst()),
+    { type: 'button', x: 400, y: 134, w: 180, h: 54, size: 22, label: 'Back', onPress: () => setTab('cal') },
+    ...[0, 1, 2, 3].map(i => ({ type: 'button', x: 20, y: 200 + i * 58, w: i ? 420 : 560, h: 50, size: 21, align: 'left',
+      label: () => qv().rows[i].name, right: () => qv().rows[i].err, rightColor: () => qv().rows[i].color,
+      active: () => qv().rows[i].cur, onPress: () => cn.cmpPick(i) })),
+    ...[1, 2, 3].map(i => ({ type: 'button', x: 450, y: 200 + i * 58, w: 130, h: 50, size: 20, label: 'Other dot',
+      disabled: () => cn.isRecording(), onPress: () => cn.cmpNextDot(i - 1) })),
+    { type: 'label', x: 24, y: 436, w: 552, h: 60, size: 23, lineHeight: 28, weight: 700, wrap: true, color: () => qv().helpColor, label: () => qv().help },
+    { type: 'label', x: 24, y: 502, w: 552, h: 30, size: 21, weight: 700, color: '#ffffff', label: () => qv().summary },
+    ...[0, 1, 2, 3, 4, 5].map(i => ({ type: 'label', x: 24, y: 540 + i * 30, w: 560, h: 28, size: 18, color: '#c8d8dc', label: () => qv().lines[i] || (i ? '' : 'No rounds yet.') })),
+    { type: 'label', x: 24, y: 726, w: 552, h: 84, size: 19, lineHeight: 24, wrap: true, color: '#8fa6b2',
+      label: 'Error = tip to target. Dimple A: centre of the rod end vs dimple A. Dots: tip vs the dot on the registered scan (the registration is shared by both modes).' },
+    { type: 'button', x: 20, y: 820, w: 275, h: 56, size: 22, label: 'New round', disabled: () => cn.isRecording(), onPress: () => cn.cmpNew() },
+    { type: 'button', x: 305, y: 820, w: 275, h: 56, size: 22, label: 'Skip target (A)', disabled: () => cn.isRecording(), onPress: () => cn.cmpNext() },
+    { type: 'label', x: 24, y: 884, w: 560, h: 26, size: 19, color: '#9fe0b0', label: () => debug.text()[0] || '' },
   ];
 
   // ---------- Register tab ----------
@@ -781,8 +836,13 @@ export function makeMenu(ctx) {
     ...debugLines(730, 6),
   );
 
-  const pages = { cal: [...calItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], disease: [...diseaseItems, ...common()], diseaseAcl: [...diseaseAclItems, ...common()], diseaseShave: [...diseaseShaveItems, ...common()], box: [...boxItems, ...common()], boxPos: [...boxPosItems, ...common()], boxContact: [...boxContactItems, ...common()] };
+  const pages = { cal: [...calItems, ...common()], calNew: [...calNewItems, ...common()], calCompare: [...calCompareItems, ...common()], reg: [...regItems, ...common()], scope: [...scopeItems, ...common()], parts: [...partItems, ...common()], men: [...menItems, ...common()], optics: [...opticsItems, ...common()], tour: [...tourItems, ...common()], check: [...checkItems, ...common()], probe: [...probeItems, ...common()], probeAdj: [...probeAdjItems, ...common()], probeCheck: [...probeCheckItems, ...common()], probeContact: [...probeContactItems, ...common()], probeTri: [...probeTriItems, ...common()], smooth: [...smoothItems, ...common()], rod: [...rodItems, ...common()], disease: [...diseaseItems, ...common()], diseaseAcl: [...diseaseAclItems, ...common()], diseaseShave: [...diseaseShaveItems, ...common()], box: [...boxItems, ...common()], boxPos: [...boxPosItems, ...common()], boxContact: [...boxContactItems, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages.cal, words: handWords(S.settings) });
-  function setTab(name) { tab = name; panel.setItems(pages[name]); }
+  function setTab(name) {
+    if (name === 'cal' && cn.isNew()) name = 'calNew';   // v29.0: Calib tab = the NEW page while Calibration = NEW
+    else if (name === 'calNew' && !cn.isNew()) name = 'cal';
+    tab = name; panel.setItems(pages[name]);
+  }
+  if (cn.isNew()) setTab('cal');
   return { panel, setTab, tab: () => tab, pages };   // pages: tests read item labels
 }
